@@ -14,10 +14,17 @@ import {
 import { IntegrationCard } from "@/features/connections/components/integration-card"
 import { GitSitesSection } from "@/features/git-sites/components/git-sites-section"
 import { getGitSites } from "@/features/git-sites/queries"
+import { WpConnectorSection } from "@/features/wp-connector/components/wp-connector-section"
+import { getWpDefaultSiteUrl, getWpSites } from "@/features/wp-connector/queries"
 import { getConnectionsData, getIntegrationStatus } from "@/features/connections/queries"
 import { syncClient, type Db } from "@/features/connections/sync"
 import { getCurrentMember } from "@/lib/auth"
-import { getGoogleReportingEmail, hasGitHubApp, hasZernioApiKey } from "@/lib/env.server"
+import {
+  getGoogleReportingEmail,
+  hasGitHubApp,
+  hasZernioApiKey,
+  isWpConnectorEnabled,
+} from "@/lib/env.server"
 import { findClientSection } from "@/lib/navigation"
 import { can } from "@/lib/roles"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
@@ -53,7 +60,15 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   const canManage = can(member.role, "connections.manage")
   const isAdmin = can(member.role, "integrations.manage")
   const zernioReady = hasZernioApiKey()
-  const [data, gitSites] = await Promise.all([getConnectionsData(client.id), getGitSites(client.id)])
+  // The LeadMaker Connector is a pilot (admins only) until WP_CONNECTOR_ENABLED=1.
+  const wpPilot = !isWpConnectorEnabled()
+  const showWp = !wpPilot || isAdmin
+  const [data, gitSites, wpSites, wpDefaultSite] = await Promise.all([
+    getConnectionsData(client.id),
+    getGitSites(client.id),
+    showWp ? getWpSites(client.id) : Promise.resolve([]),
+    showWp ? getWpDefaultSiteUrl(client.id) : Promise.resolve(null),
+  ])
 
   // Quietly refresh from Zernio after the page is sent when the mirror is old.
   const stale = data.stale
@@ -67,6 +82,17 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
       }
     })
   }
+
+  const wpSection = showWp ? (
+    <WpConnectorSection
+      clientId={client.id}
+      sites={wpSites}
+      canManage={canManage}
+      nowIso={new Date().toISOString()}
+      defaultSiteUrl={wpDefaultSite}
+      pilot={wpPilot}
+    />
+  ) : null
 
   const gitSection = (
     <GitSitesSection
@@ -93,9 +119,13 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           <section className="flex flex-col gap-3">
             <div className="flex flex-col gap-0.5">
               <h2 className="text-[15px] font-semibold tracking-tight">Website</h2>
-              <p className="text-sm text-muted-foreground">A Git-based site, for publishing blog articles from the Content page.</p>
+              <p className="text-sm text-muted-foreground">
+                The client&apos;s website, for SEO edits and publishing blog articles from the
+                Content page.
+              </p>
             </div>
             <ul aria-label="Website" className="flex flex-col divide-y rounded-lg border bg-card">
+              {wpSection}
               {gitSection}
             </ul>
           </section>
@@ -109,7 +139,12 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           canManage={canManage}
           zernioReady={zernioReady}
           agencyEmail={getGoogleReportingEmail()}
-          websiteExtra={gitSection}
+          websiteExtra={
+            <>
+              {wpSection}
+              {gitSection}
+            </>
+          }
           result={{
             result: one(search.result),
             platform: one(search.platform),

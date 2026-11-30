@@ -1,0 +1,20 @@
+{
+  "$schema": "https://playground.wordpress.net/blueprint-schema.json",
+  "meta": {
+    "title": "LeadMaker Connector · Plugin Check",
+    "author": "LeadMaker",
+    "description": "Installs the official Plugin Check plugin next to the mounted LeadMaker Connector and prepares WP-CLI. bin/pcp.mjs then runs the check through tests/wp-cli.php, which prints the results."
+  },
+  "steps": [
+    {
+      "step": "installPlugin",
+      "pluginData": { "resource": "wordpress.org/plugins", "slug": "plugin-check" },
+      "options": { "activate": true }
+    },
+    {
+      "step": "runPHP",
+      "code": "<?php\n// Playground's in-memory filesystem has no file locks and no STDIN; PHPCS (bundled in Plugin Check) uses both.\n// Patched in this throwaway test VM only; the checks themselves are unchanged.\n$dir = '/wordpress/wp-content/plugins/plugin-check/vendor/squizlabs/php_codesniffer/src/';\nforeach ( array( 'Reporter.php' => array( 'LOCK_EX', '0' ), 'Config.php' => array( \"fopen('php://stdin', 'r')\", \"fopen('php://memory', 'r')\" ) ) as $file => $swap ) {\n\tif ( file_exists( $dir . $file ) ) {\n\t\tfile_put_contents( $dir . $file, str_replace( $swap[0], $swap[1], file_get_contents( $dir . $file ) ) );\n\t}\n}\n"
+    },
+    { "step": "wp-cli", "command": "wp plugin list" }
+  ]
+}

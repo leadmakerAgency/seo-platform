@@ -13,8 +13,11 @@ import type { Database } from "./database.types"
  * GitHub access (and, for the team, the signed-in person).
  */
 const PUBLIC_PATHS = ["/login", "/setup", "/auth", "/c", "/onboard", "/integrations/github"]
-/** Server-to-server endpoints that verify their own signature or token. */
-const MACHINE_PATHS = ["/api/webhooks", "/api/cron"]
+/**
+ * Server-to-server endpoints that verify their own signature or token. "/api/wp" is the
+ * LeadMaker Connector plugin: a one-time code (connect) or the site's signature (events).
+ */
+const MACHINE_PATHS = ["/api/webhooks", "/api/cron", "/api/wp"]
 /** Routes a signed-in user has no reason to see. */
 const SIGNED_OUT_ONLY = ["/login", "/setup"]
 

@@ -124,7 +124,8 @@ export async function getContentBase(clientId: string): Promise<ContentBase> {
       wpSiteUrl: s?.wp_site_url ?? null,
       wpDefaultAuthor: s?.wp_default_author ?? null,
       wpDefaultTags: s?.wp_default_tags ?? [],
-      siteKind: s?.site_kind ?? "wordpress",
+      // "wp_connector" (the LeadMaker Connector) arrives with publishing in wp-connector phase 7.
+      siteKind: s?.site_kind === "git" ? "git" : "wordpress",
       gitConnectionId: s?.git_connection_id ?? null,
       gitDefaultAuthor: s?.git_default_author ?? null,
       gitDefaultTags: s?.git_default_tags ?? [],
@@ -433,7 +434,7 @@ function articleOf(a: ArticleDb): ArticleRow {
     wpArticleId: a.wp_article_id,
     wpUrl: a.wp_url,
     wpStatus: a.wp_status,
-    siteKind: a.site_kind,
+    siteKind: a.site_kind === "git" ? "git" : "wordpress",
     gitConnectionId: a.git_connection_id,
     gitRepo: a.git ? `${a.git.owner}/${a.git.repo}` : null,
     gitPath: a.git_path,

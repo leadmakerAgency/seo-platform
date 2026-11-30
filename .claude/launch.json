@@ -6,6 +6,24 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "wp-playground",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "-y",
+        "@wp-playground/cli@3.1.67",
+        "server",
+        "--port=9400",
+        "--php=8.3",
+        "--wp=latest",
+        "--login",
+        "--blueprint=wordpress-plugin/blueprints/e2e.json",
+        "--mount-dir",
+        "wordpress-plugin/leadmaker-connector",
+        "/wordpress/wp-content/plugins/leadmaker-connector"
+      ],
+      "port": 9400
     }
   ]
 }

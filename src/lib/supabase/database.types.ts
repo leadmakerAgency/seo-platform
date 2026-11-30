@@ -6278,6 +6278,111 @@ export type Database = {
           },
         ]
       }
+      wp_connections: {
+        Row: {
+          ajax_url: string | null
+          client_id: string
+          created_at: string
+          created_by: string | null
+          detected: Json
+          home_url: string
+          id: string
+          is_multisite: boolean
+          last_checked_at: string | null
+          last_error: string | null
+          last_seen_at: string | null
+          page_builder: string | null
+          permalinks_pretty: boolean
+          php_version: string | null
+          plugin_version: string | null
+          rest_url: string | null
+          scopes: string[]
+          seo_plugin: Database["public"]["Enums"]["wp_seo_plugin"]
+          seo_plugin_version: string | null
+          site_key: string
+          site_url: string | null
+          status: Database["public"]["Enums"]["wp_connection_status"]
+          transport: Database["public"]["Enums"]["wp_transport"] | null
+          updated_at: string
+          wp_user_id: number | null
+          wp_user_login: string | null
+          wp_version: string | null
+        }
+        Insert: {
+          ajax_url?: string | null
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          detected?: Json
+          home_url: string
+          id?: string
+          is_multisite?: boolean
+          last_checked_at?: string | null
+          last_error?: string | null
+          last_seen_at?: string | null
+          page_builder?: string | null
+          permalinks_pretty?: boolean
+          php_version?: string | null
+          plugin_version?: string | null
+          rest_url?: string | null
+          scopes?: string[]
+          seo_plugin?: Database["public"]["Enums"]["wp_seo_plugin"]
+          seo_plugin_version?: string | null
+          site_key: string
+          site_url?: string | null
+          status?: Database["public"]["Enums"]["wp_connection_status"]
+          transport?: Database["public"]["Enums"]["wp_transport"] | null
+          updated_at?: string
+          wp_user_id?: number | null
+          wp_user_login?: string | null
+          wp_version?: string | null
+        }
+        Update: {
+          ajax_url?: string | null
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          detected?: Json
+          home_url?: string
+          id?: string
+          is_multisite?: boolean
+          last_checked_at?: string | null
+          last_error?: string | null
+          last_seen_at?: string | null
+          page_builder?: string | null
+          permalinks_pretty?: boolean
+          php_version?: string | null
+          plugin_version?: string | null
+          rest_url?: string | null
+          scopes?: string[]
+          seo_plugin?: Database["public"]["Enums"]["wp_seo_plugin"]
+          seo_plugin_version?: string | null
+          site_key?: string
+          site_url?: string | null
+          status?: Database["public"]["Enums"]["wp_connection_status"]
+          transport?: Database["public"]["Enums"]["wp_transport"] | null
+          updated_at?: string
+          wp_user_id?: number | null
+          wp_user_login?: string | null
+          wp_version?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wp_connections_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wp_connections_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       task_list: {
@@ -7182,6 +7287,32 @@ export type Database = {
         Args: { p: Json; p_post_id: string }
         Returns: Json
       }
+      create_wp_connect_code: {
+        Args: { p_client_id: string; p_site_url: string }
+        Returns: Json
+      }
+      hit_rate_limit: {
+        Args: { p_key: string; p_limit: number; p_window_seconds: number }
+        Returns: boolean
+      }
+      onboarding_create_wp_connect_code: {
+        Args: { p_site_url: string; p_token: string }
+        Returns: Json
+      }
+      onboarding_wp_status: { Args: { p_token: string }; Returns: Json }
+      remove_wp_connection: { Args: { p_id: string }; Returns: undefined }
+      wp_connect_preview: { Args: { p_code: string }; Returns: Json }
+      wp_connection_secret: { Args: { p_id: string }; Returns: string }
+      wp_finish_connect: { Args: { p: Json; p_code: string }; Returns: Json }
+      wp_set_status: {
+        Args: {
+          p?: Json
+          p_error: string
+          p_id: string
+          p_status: Database["public"]["Enums"]["wp_connection_status"]
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       ai_tool: "chatgpt" | "perplexity" | "gemini" | "ai_overviews" | "claude"
@@ -7251,7 +7382,7 @@ export type Database = {
       connect_method: "oauth" | "invite"
       connect_source: "team" | "onboarding"
       content_media_kind: "image" | "video" | "document"
-      content_site_kind: "wordpress" | "git"
+      content_site_kind: "wordpress" | "git" | "wp_connector"
       content_status:
         | "draft"
         | "scheduled"
@@ -7429,6 +7560,9 @@ export type Database = {
         | "gbp_post"
         | "review_request"
         | "ai_fix"
+      wp_connection_status: "connected" | "needs_attention" | "removed"
+      wp_seo_plugin: "yoast" | "rankmath" | "aioseo" | "seopress" | "tsf" | "none" | "other"
+      wp_transport: "rest" | "rest_route" | "ajax"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -7629,7 +7763,7 @@ export const Constants = {
       connect_method: ["oauth", "invite"],
       connect_source: ["team", "onboarding"],
       content_media_kind: ["image", "video", "document"],
-      content_site_kind: ["wordpress", "git"],
+      content_site_kind: ["wordpress", "git", "wp_connector"],
       content_status: [
         "draft",
         "scheduled",
@@ -7817,6 +7951,9 @@ export const Constants = {
         "review_request",
         "ai_fix",
       ],
+      wp_connection_status: ["connected", "needs_attention", "removed"],
+      wp_seo_plugin: ["yoast", "rankmath", "aioseo", "seopress", "tsf", "none", "other"],
+      wp_transport: ["rest", "rest_route", "ajax"],
     },
   },
 } as const

@@ -312,6 +312,18 @@ export function describeActivity(entry: ActivityLike): string {
       return `disconnected the Git site ${str(m.repo)}`
     case "connection.site_problem":
       return `found a problem with the Git site ${str(m.repo)}${str(m.error) ? `: ${str(m.error)}` : ""}`
+    case "connection.wp_connected":
+      return str(m.via) === "check"
+        ? `reconnected the WordPress site ${str(m.site)} (it answers again)`
+        : `connected the WordPress site ${str(m.site)} with the LeadMaker Connector${str(m.via) === "onboarding" ? " from the onboarding link" : ""}`
+    case "connection.wp_removed":
+      return str(m.reason) === "reconnected"
+        ? `replaced the connection to ${str(m.site)} (the site was connected again)`
+        : str(m.reason)
+          ? `disconnected the WordPress site ${str(m.site)} (${str(m.reason)})`
+          : `disconnected the WordPress site ${str(m.site)}`
+    case "connection.wp_problem":
+      return `found a problem with the WordPress site ${str(m.site)}${str(m.error) ? `: ${str(m.error)}` : ""}`
     case "content.article_failed":
       return `couldn't publish the article “${str(m.title)}”${str(m.error) ? `: ${str(m.error)}` : ""}`
     case "content.article_deleted":

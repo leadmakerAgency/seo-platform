@@ -112,6 +112,14 @@ export type GitHubAppConfig = {
   privateKey: string
 }
 
+/**
+ * The LeadMaker Connector (WordPress plugin) for everyone who manages connections. Until then it's
+ * a pilot: only admins see it (docs/plans/wp-connector/12-rollout.md). Not a secret.
+ */
+export function isWpConnectorEnabled(): boolean {
+  return process.env.WP_CONNECTOR_ENABLED === "1"
+}
+
 /** True when the app can sign in and swap install codes (the token option works without it). */
 export function hasGitHubApp(): boolean {
   return Boolean(

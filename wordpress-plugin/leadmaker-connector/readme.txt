@@ -1,0 +1,61 @@
+=== LeadMaker Connector ===
+Contributors: leadmaker
+Tags: seo, meta description, publishing, agency
+Requires at least: 6.0
+Tested up to: 7.1
+Requires PHP: 7.4
+Stable tag: 1.0.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Connects your site to LeadMaker so your SEO team can update page titles and meta descriptions and publish articles, without sharing your password.
+
+== Description ==
+
+The LeadMaker Connector lets the LeadMaker SEO team work on your site safely:
+
+* Check your pages and posts for SEO problems.
+* Update SEO titles, meta descriptions and other SEO settings. Works with Yoast SEO, Rank Math, All in One SEO, SEOPress and The SEO Framework, or on its own.
+* Publish blog articles with their images, categories and SEO settings.
+* Manage redirects and business details for search engines.
+
+You stay in control:
+
+* You choose what LeadMaker can do, and can switch anything off.
+* Every change is listed in the activity log.
+* You can disconnect at any time.
+* LeadMaker never needs your password.
+
+== Installation ==
+
+1. Download the plugin zip from your LeadMaker onboarding page.
+2. In WordPress, go to Plugins → Add New Plugin → Upload Plugin.
+3. Choose the zip file, click Install Now, then Activate.
+4. Open LeadMaker in the left menu and paste your connection code, or use the Connect button on your onboarding page.
+
+== Frequently Asked Questions ==
+
+= I don't see "Upload Plugin" =
+
+You need to be an Administrator. Some hosts and WordPress.com plans also block plugin uploads; ask your web developer or host, or invite LeadMaker as a user instead.
+
+= Does the plugin slow down my site? =
+
+No. It adds nothing to your pages unless you turn on business details for search engines or the site has no SEO plugin.
+
+= What does LeadMaker see? =
+
+Your pages, posts and their SEO settings. Never visitor data, user accounts or passwords.
+
+= How do I disconnect? =
+
+Open LeadMaker in the left menu and click Disconnect, or deactivate the plugin.
+
+== Privacy ==
+
+Nothing is sent anywhere until an administrator connects the site. Once connected, the plugin shares post and page content, SEO settings, and basic site facts (WordPress, PHP and plugin versions, the active SEO plugin) with LeadMaker (https://leadmaker.agency). It does not share visitor data, user email addresses or passwords.
+
+== Changelog ==
+
+= 1.0.0 =
+* First release: admin page, connection code entry, scope switches and activity log.

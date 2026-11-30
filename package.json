@@ -10,7 +10,13 @@
     "typecheck": "next typegen && tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "icons": "node scripts/build-icons.mjs && prettier --write src/components/icons/index.tsx"
+    "icons": "node scripts/build-icons.mjs && prettier --write src/components/icons/index.tsx",
+    "wp:build": "node wordpress-plugin/bin/build.mjs",
+    "wp:lint": "node wordpress-plugin/bin/lint.mjs",
+    "wp:phpcs": "node wordpress-plugin/bin/phpcs.mjs",
+    "wp:test": "node wordpress-plugin/bin/test.mjs",
+    "wp:pcp": "node wordpress-plugin/bin/pcp.mjs",
+    "wp:pot": "node wordpress-plugin/bin/pot.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.11.0",

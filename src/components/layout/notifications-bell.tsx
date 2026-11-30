@@ -61,7 +61,7 @@ function describe(n: NotificationItem) {
       : `Your scheduled post for ${n.client?.name ?? "a client"} is live`
   }
   if (n.kind === "site_connection_problem") {
-    return `${n.client?.name ?? "A client"}'s website connection (Git site) needs attention`
+    return `${n.client?.name ?? "A client"}'s website connection needs attention`
   }
   if (n.kind === "backlink_follow_up") {
     return `Backlink listings for ${n.client?.name ?? "a client"} need a follow-up today`

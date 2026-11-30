@@ -1,0 +1,85 @@
+/* LeadMaker Connector admin page. Uses WordPress admin colours; no external fonts. */
+
+.lmc-wrap .lmc-title {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.lmc-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+	gap: 16px;
+	margin-top: 16px;
+}
+
+.lmc-card {
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	border-radius: 4px;
+	padding: 16px 20px;
+	box-sizing: border-box;
+	min-width: 0;
+}
+
+.lmc-card h2 {
+	margin-top: 0;
+	font-size: 1.15em;
+}
+
+.lmc-log {
+	margin-top: 16px;
+}
+
+.lmc-label {
+	display: block;
+	font-weight: 600;
+	margin-bottom: 6px;
+}
+
+.lmc-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.lmc-code {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	max-width: 100%;
+}
+
+.lmc-scopes {
+	margin: 0 0 12px;
+}
+
+.lmc-scopes li {
+	margin-bottom: 10px;
+}
+
+.lmc-scopes label {
+	display: flex;
+	gap: 8px;
+	align-items: flex-start;
+}
+
+.lmc-scopes input[type="checkbox"] {
+	margin-top: 3px;
+}
+
+.lmc-scopes strong,
+.lmc-muted {
+	display: block;
+}
+
+.lmc-muted {
+	color: #646970;
+}
+
+.lmc-status--ok::before {
+	content: "\2713\00a0";
+	color: #00a32a;
+	font-weight: 700;
+}

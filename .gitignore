@@ -42,3 +42,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# WordPress plugin build output and PHP dev tooling
+/wordpress-plugin/dist/
+/wordpress-plugin/vendor/
+/wordpress-plugin/composer.lock

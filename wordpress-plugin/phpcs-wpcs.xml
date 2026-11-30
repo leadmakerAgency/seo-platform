@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<ruleset name="LeadMaker Connector (WPCS)">
+	<description>WordPress Coding Standards for the LeadMaker Connector. phpcs.xml.dist adds PHP 7.4 compatibility on top; bin/phpcs.mjs runs this part inside Playground.</description>
+
+	<rule ref="WordPress-Extra"/>
+	<rule ref="WordPress-Docs"/>
+
+	<config name="minimum_wp_version" value="6.0"/>
+
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="leadmaker-connector"/>
+			</property>
+		</properties>
+	</rule>
+
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="leadmaker_connector"/>
+				<element value="LeadMaker\Connector"/>
+			</property>
+		</properties>
+	</rule>
+
+	<!-- Class files are named class-*.php and hold namespaced classes. -->
+	<rule ref="WordPress.Files.FileName">
+		<properties>
+			<property name="strict_class_file_names" value="false"/>
+		</properties>
+	</rule>
+</ruleset>

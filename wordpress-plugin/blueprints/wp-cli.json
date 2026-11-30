@@ -1,0 +1,9 @@
+{
+  "$schema": "https://playground.wordpress.net/blueprint-schema.json",
+  "meta": {
+    "title": "LeadMaker Connector · WP-CLI",
+    "author": "LeadMaker",
+    "description": "Prepares WP-CLI in Playground so tests/wp-cli.php can run a command and print its output."
+  },
+  "steps": [{ "step": "wp-cli", "command": "wp cli version" }]
+}

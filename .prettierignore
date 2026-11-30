@@ -3,3 +3,7 @@ node_modules
 src/components/ui
 src/lib/supabase/database.types.ts
 package-lock.json
+# WordPress plugin: follows the WordPress coding standards, not Prettier
+wordpress-plugin/leadmaker-connector
+wordpress-plugin/dist
+wordpress-plugin/vendor

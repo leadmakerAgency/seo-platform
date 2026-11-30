@@ -1,0 +1,20 @@
+{
+  "$schema": "https://playground.wordpress.net/blueprint-schema.json",
+  "meta": {
+    "title": "LeadMaker Connector · end-to-end",
+    "author": "LeadMaker",
+    "description": "A local WordPress with the mounted plugin active, pointed at the stand-in Shockwave (scripts/wp-connector-e2e.ts) on http://localhost:3999."
+  },
+  "landingPage": "/wp-admin/admin.php?page=leadmaker-connector",
+  "features": { "networking": true },
+  "steps": [
+    {
+      "step": "defineWpConfigConsts",
+      "consts": {
+        "LEADMAKER_CONNECTOR_API_BASE": "http://localhost:3999",
+        "WP_ENVIRONMENT_TYPE": "local"
+      }
+    },
+    { "step": "activatePlugin", "pluginPath": "leadmaker-connector/leadmaker-connector.php" }
+  ]
+}
