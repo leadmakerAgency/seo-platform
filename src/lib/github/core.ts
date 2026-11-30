@@ -225,7 +225,8 @@ export class GitHub {
       id: num(r.id) ?? 0,
       fullName: str(r.full_name) ?? `${owner}/${repo}`,
       defaultBranch: str(r.default_branch) ?? "main",
-      // Installation tokens don't return permissions; the app's grant says it can push.
+      // A hint only: for app installation tokens and fine-grained tokens this reflects the user or
+      // repo role, not what the token may do. canWrite() is the real test.
       canPush: r.permissions === undefined ? true : perms.push === true || perms.admin === true || perms.maintain === true,
       private: r.private === true,
       htmlUrl: str(r.html_url) ?? `https://github.com/${owner}/${repo}`,
@@ -285,6 +286,21 @@ export class GitHub {
   }
 
   // ---- Writing: one commit for many files --------------------------------
+
+  /**
+   * Whether this token can write to the repo. Creates a tiny blob: blobs are only stored, never
+   * added to a commit or branch, so the repo and its history don't change. Needs "Contents: Read
+   * and write"; a read-only token or app gets 403/404.
+   */
+  async canWrite(owner: string, repo: string): Promise<boolean> {
+    try {
+      await this.request("POST", `/repos/${owner}/${repo}/git/blobs`, { content: "LeadMaker write check\n", encoding: "utf-8" }, { retry: true })
+      return true
+    } catch (e) {
+      if (e instanceof GitHubError && (e.code === "forbidden" || e.code === "not_found" || e.code === "auth")) return false
+      throw e
+    }
+  }
 
   async commitFiles(input: CommitInput): Promise<CommitResult> {
     const { owner, repo, branch } = input

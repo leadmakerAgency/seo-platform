@@ -123,7 +123,15 @@ async function guessUrlPattern(gh: GitHub, owner: string, repo: string, branch: 
 /** Reads a repo: access, branch, CMS config, the blog collection and Set up site defaults. */
 export async function discoverSite(gh: GitHub, owner: string, repo: string, branchWanted?: string | null): Promise<Discovery> {
   const info = await gh.getRepo(owner, repo)
-  if (!info.canPush) throw new GitHubError("LeadMaker can read this repo but can't write to it.", 403, "forbidden")
+  // The repo's `permissions.push` describes the user's role, not the app's or token's rights:
+  // test writing for real (a blob that never reaches a commit).
+  if (!(await gh.canWrite(owner, repo))) {
+    throw new GitHubError(
+      "LeadMaker can read this repo but can't write to it. The LeadMaker Publisher app (or the token) needs “Contents: Read and write”, and on GitHub the new permission must be accepted for the installation.",
+      403,
+      "forbidden",
+    )
+  }
   let branch = branchWanted || info.defaultBranch
   let found = await findConfig(gh, owner, repo, branch)
   let config: CmsConfig | null = null

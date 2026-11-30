@@ -303,6 +303,20 @@ async function main() {
     assert.ok(ids.includes(777))
   })
 
+  await ok("write access is tested for real, not read from permissions.push", async () => {
+    // The repo says push: false (the user's role), but the app may write: the blob test decides.
+    const yes = mock(({ method, path }) =>
+      method === "POST" && path === "/repos/o/r/git/blobs" ? { status: 201, body: { sha: "b".repeat(40) } } : { body: { permissions: { push: false } } },
+    )
+    assert.equal(await yes.gh.canWrite("o", "r"), true)
+    const readOnly = mock(() => ({ status: 403, body: { message: "Resource not accessible by integration" } }))
+    assert.equal(await readOnly.gh.canWrite("o", "r"), false)
+    const gone = mock(() => ({ status: 404, body: { message: "Not Found" } }))
+    assert.equal(await gone.gh.canWrite("o", "r"), false)
+    const down = mock(() => ({ status: 500, body: {} }))
+    await assert.rejects(down.gh.canWrite("o", "r"), (e: unknown) => e instanceof GitHubError && e.code === "server")
+  })
+
   // ---- Phase 4: discovery and mapping --------------------------------------
 
   const sasdr = asConfig(parseCmsConfig(fixture("south-africa-sdr-config.yml"), "leadmakerAgency/South-Africa-SDR"))
