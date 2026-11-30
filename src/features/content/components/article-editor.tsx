@@ -132,6 +132,9 @@ export function ArticleEditor({
   const [date, setDate] = useState(start0.date)
   const [time, setTime] = useState(start0.time || "09:00")
   const [saved, setSaved] = useState<"saved" | "saving" | "dirty" | "error">("saved")
+  // The version of the last save. Saves don't reload the page, so `article.version` (the page's
+  // data) can be behind: buttons that compare versions must use the newest of the two.
+  const [savedVersion, setSavedVersion] = useState<number | null>(null)
   const [pending, start] = useTransition()
   const dirty = useRef(false)
   const saving = useRef<Promise<string | null> | null>(null)
@@ -209,6 +212,7 @@ export function ArticleEditor({
         return null
       }
       setSaved(dirty.current ? "dirty" : "saved")
+      setSavedVersion(r.data.version)
       if (!id) {
         setId(r.data.id)
         // Keep the editor (and the cursor) where it is; only the address changes.
@@ -271,7 +275,9 @@ export function ArticleEditor({
   })
   const words = wordsOf(html)
   const publishAt = date && time ? zonedToUtc(date, time, tz) : null
-  const changedSinceSent = Boolean(article && article.sentVersion !== null && article.version > article.sentVersion) || saved === "dirty" || saved === "error"
+  const version = Math.max(article?.version ?? 0, savedVersion ?? 0)
+  const changedSinceSent =
+    Boolean(article && article.sentVersion !== null && version > article.sentVersion) || saved === "dirty" || saved === "error"
   const wpEdit = article?.wpArticleId && settings.wpSiteUrl ? `${settings.wpSiteUrl.replace(/\/+$/, "")}/wp-admin/post.php?post=${encodeURIComponent(article.wpArticleId)}&action=edit` : null
 
   // Questions come first, outside the transition (a dialog opened inside one never shows).
