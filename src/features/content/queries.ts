@@ -568,6 +568,45 @@ export async function getMedia(clientId: string): Promise<MediaRow[]> {
   }))
 }
 
+/**
+ * Just-uploaded files as the editors show them, so an upload never needs a page refresh (a
+ * refresh can restart an editor whose address changed after its first save, and drop what
+ * wasn't saved yet).
+ */
+export async function getMediaRows(clientId: string, ids: string[]): Promise<MediaRow[]> {
+  const want = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 20)
+  if (!want.length) return []
+  const db = await createSupabaseServerClient()
+  const { data } = await db
+    .from("content_media")
+    .select("id, kind, mime, file_name, bytes, width, height, duration_s, alt_text, title, storage_path, thumb_path, created_at, creator:team_members!content_media_created_by_fkey(full_name, email)")
+    .eq("client_id", clientId)
+    .in("id", want)
+  const rows = data ?? []
+  const paths = rows.map((m) => (m.kind === "image" ? m.storage_path : m.thumb_path)).filter((p): p is string => Boolean(p))
+  const signed = new Map<string, string>()
+  if (paths.length) {
+    const { data: urls } = await db.storage.from("content-media").createSignedUrls(paths, 60 * 60)
+    for (const u of urls ?? []) if (u.path && u.signedUrl) signed.set(u.path, u.signedUrl)
+  }
+  return rows.map((m) => ({
+    id: m.id,
+    kind: m.kind,
+    mime: m.mime,
+    fileName: m.file_name,
+    bytes: m.bytes,
+    width: m.width,
+    height: m.height,
+    durationS: m.duration_s === null ? null : Number(m.duration_s),
+    altText: m.alt_text,
+    title: m.title,
+    createdAt: m.created_at,
+    createdBy: nameOf(m.creator),
+    previewUrl: signed.get(m.kind === "image" ? m.storage_path : (m.thumb_path ?? "")) ?? null,
+    usedIn: 0,
+  }))
+}
+
 /** True when posts or articles are waiting on Zernio and the page should look again soon. */
 export async function needsReconcile(clientId: string): Promise<boolean> {
   const db = await createSupabaseServerClient()

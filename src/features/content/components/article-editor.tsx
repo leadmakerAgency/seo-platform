@@ -45,6 +45,7 @@ import { cn } from "@/lib/utils"
 import {
   deleteArticleDraft,
   deleteArticleFromWordPress,
+  loadMediaRows,
   markSeoPasted,
   publishArticle,
   saveArticle,
@@ -140,7 +141,12 @@ export function ArticleEditor({
   const destReady = isGit ? Boolean(gitSite?.ready) : hasWordPress && Boolean(settings.wpBlogId)
   const liveLink = isGit ? (article?.liveUrl ?? null) : (article?.wpUrl ?? null)
   const readOnly = !canWrite || status === "publishing"
-  const images = useMemo(() => media.filter((m) => m.kind === "image"), [media])
+  // Files uploaded in this editor, shown straight away (an upload never refreshes the page).
+  const [uploaded, setUploaded] = useState<MediaRow[]>([])
+  const images = useMemo(
+    () => [...uploaded.filter((u) => !media.some((m) => m.id === u.id)), ...media].filter((m) => m.kind === "image"),
+    [media, uploaded],
+  )
   const featuredRow = images.find((m) => m.id === featured) ?? null
 
   const editor = useEditor({
@@ -190,12 +196,12 @@ export function ArticleEditor({
     [id, title, slug, editor, html, excerpt, tags, featured, seoTitle, meta, focus, keywordId, topic, author, date, time, tz, isGit, gitSite, authorName],
   )
 
-  const save = useCallback(async (): Promise<string | null> => {
+  const save = useCallback(async (patch?: Partial<ArticleInput>): Promise<string | null> => {
     if (saving.current) await saving.current
     const run = (async () => {
       setSaved("saving")
       dirty.current = false
-      const r = await saveArticle(clientId, input())
+      const r = await saveArticle(clientId, { ...input(), ...patch })
       if (!r.ok) {
         dirty.current = true
         setSaved("error")
@@ -217,6 +223,22 @@ export function ArticleEditor({
       saving.current = null
     }
   }, [clientId, input, id, listHref])
+
+  /**
+   * Reload the page's data without losing work: after the first save the address changes
+   * (/articles/new → /articles/<id>), and a refresh then restarts this editor from the database,
+   * so anything not saved yet would be dropped. Save first.
+   */
+  const refreshSaved = useCallback(async () => {
+    if (id && dirty.current) await save()
+    router.refresh()
+  }, [id, save, router])
+
+  /** The featured image is saved the moment it's chosen (library, upload or remove). */
+  const chooseFeatured = (mid: string | null) => {
+    field(setFeatured)(mid)
+    if (id) void save({ featuredMediaId: mid })
+  }
 
   // Autosave while typing, and before leaving.
   useEffect(() => {
@@ -273,7 +295,7 @@ export function ArticleEditor({
           const c = r.fieldErrors?.conflict
           if (c === "changed" || c === "missing") setConflict({ kind: c, op: "publish" })
           toast.error(r.error, { duration: 10_000 })
-          router.refresh()
+          await refreshSaved()
           return
         }
         toast.success(
@@ -290,13 +312,17 @@ export function ArticleEditor({
       },
       {
         title: mode === "now" ? `Publish on ${siteLabel} now?` : `Schedule for ${formatInZone(publishAt!, tz)}?`,
-        description: isGit
-          ? mode === "now"
-            ? `It's committed to ${gitSite?.repo ?? "the repo"} with its images, and the site rebuilds. It's usually live within a couple of minutes.`
-            : "It's committed at that time (within 5 minutes), then the site rebuilds. You can still edit or unschedule it here."
-          : mode === "now"
-            ? "The article goes live on the client's site right away."
-            : "WordPress publishes it at that time by itself. You can still edit or unschedule it here.",
+        description:
+          (isGit
+            ? mode === "now"
+              ? `It's committed to ${gitSite?.repo ?? "the repo"} with its images, and the site rebuilds. It's usually live within a couple of minutes.`
+              : "It's committed at that time (within 5 minutes), then the site rebuilds. You can still edit or unschedule it here."
+            : mode === "now"
+              ? "The article goes live on the client's site right away."
+              : "WordPress publishes it at that time by itself. You can still edit or unschedule it here.") +
+          (featured
+            ? ""
+            : " Heads-up: there's no featured image, so the post has no thumbnail on the blog list or when it's shared."),
         action: mode === "now" ? "Publish now" : "Schedule",
       },
     )
@@ -318,7 +344,7 @@ export function ArticleEditor({
         setConflict(null)
         toast.success(c.op === "unpublish" ? "Unpublished on the site" : "Sent to the site")
       } else toast.error(r.error)
-      router.refresh()
+      await refreshSaved()
     })
   }
 
@@ -492,7 +518,7 @@ export function ArticleEditor({
                       if (c === "changed" || c === "missing") setConflict({ kind: c, op: "update" })
                       toast.error(r.error)
                     }
-                    router.refresh()
+                    await refreshSaved()
                   })}>
                     <Send />
                     Update on {siteLabel}
@@ -505,7 +531,7 @@ export function ArticleEditor({
                       if (c === "changed" || c === "missing") setConflict({ kind: c, op: "unpublish" })
                       toast.error(r.error)
                     }
-                    router.refresh()
+                    await refreshSaved()
                   }, {
                     title: "Unpublish this article?",
                     description: isGit
@@ -533,7 +559,7 @@ export function ArticleEditor({
                       const r = await unpublishArticle(article!.id)
                       if (r.ok) toast.success(isGit ? "Unscheduled. It's a draft again." : "Unscheduled. It's a WordPress draft now.")
                       else toast.error(r.error)
-                      router.refresh()
+                      await refreshSaved()
                     })}>
                       Unschedule
                     </Button>
@@ -556,7 +582,7 @@ export function ArticleEditor({
                   const r = await deleteArticleFromWordPress(article!.id)
                   if (r.ok) toast.success(`Deleted from ${siteLabel}`)
                   else toast.error(r.error)
-                  router.refresh()
+                  await refreshSaved()
                 }, {
                   title: `Delete it from ${siteLabel}?`,
                   description: isGit
@@ -696,7 +722,7 @@ export function ArticleEditor({
               {!featuredRow.altText && <p className="text-xs text-warning">No alt text. Add it in the Media tab.</p>}
               {featuredRow.bytes > 10 * 1024 * 1024 && <p className="text-xs text-danger">Over 10 MB: {isGit ? "too large to commit to the site" : "WordPress won't take it as a featured image"}.</p>}
               {!readOnly && (
-                <Button size="sm" variant="ghost" className="w-fit" onClick={() => field(setFeatured)(null)}>
+                <Button size="sm" variant="ghost" className="w-fit" onClick={() => chooseFeatured(null)}>
                   <X />
                   Remove
                 </Button>
@@ -722,7 +748,7 @@ export function ArticleEditor({
                   <ul className="grid max-h-[300px] grid-cols-3 gap-2 overflow-y-auto">
                     {images.map((m) => (
                       <li key={m.id}>
-                        <button type="button" className="w-full rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => field(setFeatured)(m.id)} aria-label={`Use ${m.title || m.fileName}`}>
+                        <button type="button" className="w-full rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => chooseFeatured(m.id)} aria-label={`Use ${m.title || m.fileName}`}>
                           <MediaThumb m={m} />
                         </button>
                       </li>
@@ -733,9 +759,12 @@ export function ArticleEditor({
               <UploadButton
                 clientId={clientId}
                 accept="image/jpeg,image/png,image/webp,image/gif"
+                refreshPage={false}
                 onUploaded={(mid) => {
-                  field(setFeatured)(mid)
-                  router.refresh()
+                  chooseFeatured(mid)
+                  void loadMediaRows(clientId, [mid]).then((r) => {
+                    if (r.ok) setUploaded((u) => [...r.data.rows, ...u.filter((x) => x.id !== mid)])
+                  })
                 }}
               />
             </div>

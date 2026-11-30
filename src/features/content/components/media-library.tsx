@@ -45,15 +45,18 @@ export function UploadButton({
   label = "Upload",
   variant = "outline",
   accept = ACCEPT_ATTR,
+  refreshPage = true,
 }: {
   clientId: string
   onUploaded?: (id: string) => void
   label?: string
   variant?: "default" | "outline"
   accept?: string
+  /** false inside the editors: they add the new file themselves instead of reloading the page. */
+  refreshPage?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
-  const { upload, busy } = useMediaUpload(clientId)
+  const { upload, busy } = useMediaUpload(clientId, { refreshPage })
   const onFiles = async (files: FileList | null) => {
     for (const f of Array.from(files ?? []).slice(0, 20)) {
       const r = await upload(f)

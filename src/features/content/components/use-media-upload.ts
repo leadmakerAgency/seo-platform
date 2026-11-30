@@ -90,7 +90,9 @@ export function checkFile(file: File): string | null {
   return null
 }
 
-export function useMediaUpload(clientId: string) {
+/** `refreshPage: false` in the editors (see recordMedia). */
+export function useMediaUpload(clientId: string, opts: { refreshPage?: boolean } = {}) {
+  const refreshPage = opts.refreshPage !== false
   const [busy, setBusy] = useState(0)
 
   const upload = useCallback(
@@ -129,7 +131,7 @@ export function useMediaUpload(clientId: string) {
           height: meta.height,
           durationS: meta.durationS === null ? null : Math.round(meta.durationS * 100) / 100,
           thumbPath,
-        })
+        }, { refreshPage })
         if (!r.ok) {
           await sb.storage.from("content-media").remove([path, ...(thumbPath ? [thumbPath] : [])])
           return { ok: false, error: r.error }
@@ -139,7 +141,7 @@ export function useMediaUpload(clientId: string) {
         setBusy((n) => n - 1)
       }
     },
-    [clientId],
+    [clientId, refreshPage],
   )
 
   /** An image inside an article: a permanent public URL WordPress can show. */

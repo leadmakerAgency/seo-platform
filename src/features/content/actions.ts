@@ -34,6 +34,7 @@ import { checkTarget, slugify, type Issue, type MediaLite, type PostPlatform, ty
 import { cleanArticleHtml, htmlToText } from "./sanitize"
 import { articleStatusOf, pushMediaToZernio, setupWordPress, storeArticle, storePost, zernioProblem } from "./server"
 import { gitDelete, gitPublishNow, gitSchedule, gitUnpublish, gitUpdate } from "@/features/git-sites/article"
+import { getMediaRows, type MediaRow } from "./queries"
 
 // ---------------------------------------------------------------------------
 // Guards
@@ -476,6 +477,8 @@ export async function recordMedia(
     durationS?: number | null
     thumbPath?: string | null
   },
+  /** false inside the editors: a page refresh there can restart the editor and drop unsaved work. */
+  opts: { refreshPage?: boolean } = {},
 ): Promise<ActionResult<{ id: string }>> {
   const g = await guard("content.write")
   if ("error" in g) return { ok: false, error: g.error }
@@ -494,8 +497,16 @@ export async function recordMedia(
     },
   })
   if (error) return { ok: false, error: dbMessage(error, "Couldn't save the file. Try again.") }
-  refresh()
+  if (opts.refreshPage !== false) refresh()
   return { ok: true, data: { id: data as string } }
+}
+
+/** Just-uploaded files for an editor (instead of refreshing the page). */
+export async function loadMediaRows(clientId: string, ids: string[]): Promise<ActionResult<{ rows: MediaRow[] }>> {
+  const g = await guard("content.write")
+  if ("error" in g) return { ok: false, error: g.error }
+  if (!isUuid(clientId) || !Array.isArray(ids)) return { ok: false, error: "Unknown client." }
+  return { ok: true, data: { rows: await getMediaRows(clientId, ids) } }
 }
 
 export async function updateMedia(clientId: string, id: string, input: { altText?: string; title?: string }): Promise<ActionResult> {

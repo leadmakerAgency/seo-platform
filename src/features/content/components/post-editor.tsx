@@ -41,6 +41,7 @@ import {
   deletePost,
   duplicatePost,
   editPublishedText,
+  loadMediaRows,
   retryFailedPost,
   savePost,
   schedulePost,
@@ -107,12 +108,23 @@ function Writer({
   post,
   initialDate,
   accounts,
-  media,
+  media: libraryMedia,
   settings,
   canWrite,
   events,
 }: Common & { post: PostRow | null; initialDate: string | null; accounts: ContentAccount[] }) {
   const router = useRouter()
+  // A page refresh restarts this editor once its address changed after the first save, and would
+  // drop unsaved work, so uploads add their file here instead of reloading the page.
+  const [uploaded, setUploaded] = useState<MediaRow[]>([])
+  const media = useMemo(
+    () => [...uploaded.filter((u) => !libraryMedia.some((m) => m.id === u.id)), ...libraryMedia],
+    [uploaded, libraryMedia],
+  )
+  const addUploaded = (id: string) =>
+    void loadMediaRows(clientId, [id]).then((r) => {
+      if (r.ok) setUploaded((u) => [...r.data.rows, ...u.filter((x) => x.id !== id)])
+    })
   const confirm = useConfirm()
   const tz = settings.timezone
   const startWhen = post?.scheduledFor ? utcToZoned(post.scheduledFor, tz) : { date: initialDate ?? "", time: initialDate ? "09:00" : "" }
@@ -385,6 +397,7 @@ function Writer({
                   clientId={clientId}
                   canWrite={canWrite}
                   onChange={(patch) => setDraft(a.id, patch)}
+                  onUploaded={addUploaded}
                 />
               )
             })()
@@ -400,9 +413,10 @@ function Writer({
                 <MediaPicker media={media} chosen={mediaIds} onPick={(id) => setMediaIds((m) => (m.includes(id) ? m : [...m, id].slice(0, 20)))} />
                 <UploadButton
                   clientId={clientId}
+                  refreshPage={false}
                   onUploaded={(id) => {
                     setMediaIds((m) => [...m, id].slice(0, 20))
-                    startTransition(() => router.refresh())
+                    addUploaded(id)
                   }}
                 />
               </div>
@@ -725,6 +739,7 @@ function AccountPanel({
   clientId,
   canWrite,
   onChange,
+  onUploaded,
 }: {
   account: ContentAccount
   draft: TargetDraft
@@ -734,6 +749,8 @@ function AccountPanel({
   clientId: string
   canWrite: boolean
   onChange: (patch: Partial<TargetDraft>) => void
+  /** Adds a just-uploaded file to the editor's list (instead of a page refresh). */
+  onUploaded: (id: string) => void
 }) {
   const p = a.platform as PostPlatform
   const s = draft.settings
@@ -768,7 +785,14 @@ function AccountPanel({
           {canWrite && (
             <div className="flex gap-2">
               <MediaPicker media={media} chosen={draft.customMediaIds ?? []} onPick={(id) => onChange({ customMediaIds: [...(draft.customMediaIds ?? []), id].slice(0, 20) })} />
-              <UploadButton clientId={clientId} onUploaded={(id) => onChange({ customMediaIds: [...(draft.customMediaIds ?? []), id].slice(0, 20) })} />
+              <UploadButton
+                clientId={clientId}
+                refreshPage={false}
+                onUploaded={(id) => {
+                  onChange({ customMediaIds: [...(draft.customMediaIds ?? []), id].slice(0, 20) })
+                  onUploaded(id)
+                }}
+              />
             </div>
           )}
           <MediaStrip ids={draft.customMediaIds ?? []} byId={byId} canWrite={canWrite} onChange={(ids) => onChange({ customMediaIds: ids })} />
