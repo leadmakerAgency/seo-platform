@@ -1,27 +1,11 @@
 import "server-only"
 
 import { createSupabaseServerClient } from "@/lib/supabase/server"
+import type { WpSite } from "./types"
+
+export { SEO_PLUGIN_LABEL, type WpSite } from "./types"
 
 /** Connector sites of a client for Connections (RLS: team members who can see the client). */
-
-export type WpSite = {
-  id: string
-  homeUrl: string
-  status: "connected" | "needs_attention" | "removed"
-  lastError: string | null
-  lastSeenAt: string | null
-  lastCheckedAt: string | null
-  pluginVersion: string | null
-  wpVersion: string | null
-  phpVersion: string | null
-  seoPlugin: "yoast" | "rankmath" | "aioseo" | "seopress" | "tsf" | "none" | "other"
-  seoPluginVersion: string | null
-  pageBuilder: string | null
-  scopes: string[]
-  transport: "rest" | "rest_route" | "ajax" | null
-  wpUserLogin: string | null
-  createdAt: string
-}
 
 const COLUMNS =
   "id, home_url, status, last_error, last_seen_at, last_checked_at, plugin_version, wp_version, php_version, seo_plugin, seo_plugin_version, page_builder, scopes, transport, wp_user_login, created_at"
@@ -63,14 +47,4 @@ export async function getWpDefaultSiteUrl(clientId: string): Promise<string | nu
     .eq("client_id", clientId)
     .maybeSingle()
   return data?.url ?? null
-}
-
-export const SEO_PLUGIN_LABEL: Record<WpSite["seoPlugin"], string> = {
-  yoast: "Yoast SEO",
-  rankmath: "Rank Math",
-  aioseo: "All in One SEO",
-  seopress: "SEOPress",
-  tsf: "The SEO Framework",
-  none: "No SEO plugin",
-  other: "Another SEO plugin",
 }

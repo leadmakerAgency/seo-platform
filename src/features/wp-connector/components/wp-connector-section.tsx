@@ -30,7 +30,7 @@ import { Label } from "@/components/ui/label"
 import { formatRelative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { checkWpSite, createWpConnectCode, removeWpSite, type ConnectCode } from "../actions"
-import { SEO_PLUGIN_LABEL, type WpSite } from "../queries"
+import { SEO_PLUGIN_LABEL, type WpSite } from "../types"
 
 type Props = {
   clientId: string
