@@ -413,6 +413,135 @@ $r = Router::handle( lmc_signed( $ping ), $ping );
 lmc_check( 'deleted approver refused', 403 === $r['status'] && 'forbidden' === $r['body']['error']['code'], $r );
 update_option( 'lmc_connection', $saved, false );
 
+// 6b. Site info and the page inventory (phase 4).
+use LeadMaker\Connector\Content_Ops;
+use LeadMaker\Connector\Seo_Reader;
+
+function lmc_op( $op, $args = array() ) {
+	$body = wp_json_encode(
+		array(
+			'op'   => $op,
+			'args' => $args,
+		)
+	);
+	return Router::handle( lmc_signed( $body ), $body );
+}
+
+$words      = trim( str_repeat( 'Pool cleaning tips for summer. ', 70 ) ); // 350 words
+$home_id    = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Home', 'post_content' => '<p>Welcome</p>' ) );
+$about_id   = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'About &amp; Team', 'post_content' => $words ) );
+$builder_id = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Landing', 'post_content' => '' ) );
+$post_id    = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Summer guide', 'post_content' => "<!-- wp:paragraph --><p>$words</p><!-- /wp:paragraph -->", 'post_excerpt' => 'Short.' ) );
+$draft_id   = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'draft', 'post_title' => 'Draft idea' ) );
+$secret_id  = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Members', 'post_content' => 'hidden words here', 'post_password' => 'pw' ) );
+$trash_id   = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Old post' ) );
+wp_trash_post( $trash_id );
+update_post_meta( $builder_id, '_elementor_edit_mode', 'builder' );
+wp_set_post_terms( $post_id, array( 'Guides', 'Summer' ), 'post_tag' );
+update_option( 'show_on_front', 'page' );
+update_option( 'page_on_front', $home_id );
+$menu_id = wp_create_nav_menu( 'Main ' . wp_generate_password( 4, false ) );
+wp_update_nav_menu_item(
+	$menu_id,
+	0,
+	array(
+		'menu-item-object-id' => $about_id,
+		'menu-item-object'    => 'page',
+		'menu-item-type'      => 'post_type',
+		'menu-item-status'    => 'publish',
+	)
+);
+set_theme_mod( 'nav_menu_locations', array( 'primary' => $menu_id ) );
+Content_Ops::reset_context();
+
+$r    = lmc_op( 'site.info' );
+$info = $r['body']['data'];
+lmc_check(
+	'site.info: versions, theme, health flags',
+	200 === $r['status'] && $info['blog_public'] === true && 'none' === $info['seo_plugin']['slug'] && $home_id === $info['front_page']['id']
+		&& isset( $info['theme']['name'], $info['plugins'][0]['slug'], $info['timezone'] ) && in_array( 'page', $info['post_types'], true )
+		&& ! in_array( 'attachment', $info['post_types'], true ) && $info['counts']['post'] >= 2 && LeadMaker\Connector\VERSION === $info['plugin_version'],
+	$info
+);
+lmc_check( 'site.info lists our plugin as active, nothing secret', in_array( 'leadmaker-connector', wp_list_pluck( array_filter( $info['plugins'], static function ( $p ) { return $p['active']; } ), 'slug' ), true ) && false === strpos( wp_json_encode( $info ), (string) get_option( 'admin_email' ) ) );
+update_option( 'blog_public', '0' );
+lmc_check( 'site.info: discourage search engines detected', false === lmc_op( 'site.info' )['body']['data']['blog_public'] );
+update_option( 'blog_public', '1' );
+
+$r     = lmc_op( 'content.list', array( 'per_page' => 2 ) );
+$list  = $r['body']['data'];
+$total = (int) $list['total'];
+lmc_check( 'content.list pages through items', 200 === $r['status'] && 2 === count( $list['items'] ) && $total >= 6 && (int) ceil( $total / 2 ) === $list['pages'], $list );
+$all = array();
+for ( $p = 1; $p <= $list['pages']; $p++ ) {
+	foreach ( lmc_op( 'content.list', array( 'per_page' => 2, 'page' => $p ) )['body']['data']['items'] as $item ) {
+		$all[ $item['id'] ] = $item;
+	}
+}
+lmc_check( 'content.list: every item once, sorted by ID', count( $all ) === $total && array_keys( $all ) === array_values( array_map( 'intval', array_keys( $all ) ) ) );
+lmc_check( 'content.list: trash excluded by default, drafts included', ! isset( $all[ $trash_id ] ) && isset( $all[ $draft_id ] ) && 'draft' === $all[ $draft_id ]['status'] );
+lmc_check( 'content.list: front page and menu flags', $all[ $home_id ]['is_front_page'] && ! $all[ $home_id ]['in_menu'] && $all[ $about_id ]['in_menu'] );
+lmc_check( 'content.list: titles decoded, words counted', 'About & Team' === $all[ $about_id ]['title'] && 350 === $all[ $about_id ]['word_count'] && 350 === $all[ $post_id ]['word_count'], array( $all[ $about_id ]['title'], $all[ $about_id ]['word_count'], $all[ $post_id ]['word_count'] ) );
+lmc_check( 'content.list: page builder detected, no word count', 'elementor' === $all[ $builder_id ]['builder'] && null === $all[ $builder_id ]['word_count'] && null === $all[ $post_id ]['builder'] );
+lmc_check( 'content.list: dates and URLs', 1 === preg_match( '/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $all[ $post_id ]['modified_gmt'] ) && 0 === strpos( $all[ $post_id ]['url'], home_url() ) && null === $all[ $draft_id ]['published_gmt'] );
+lmc_check( 'content.list: password-protected flagged', $all[ $secret_id ]['password_protected'] && ! $all[ $post_id ]['password_protected'] );
+$trash = lmc_op( 'content.list', array( 'status' => array( 'trash' ) ) )['body']['data']['items'];
+lmc_check( 'content.list: trash on request', 1 === count( $trash ) && $trash_id === $trash[0]['id'] && 'trash' === $trash[0]['status'] );
+$future = lmc_op( 'content.list', array( 'modified_after' => gmdate( 'c', time() + 3600 ) ) );
+$past   = lmc_op( 'content.list', array( 'modified_after' => '2000-01-01T00:00:00Z' ) );
+lmc_check( 'content.list: modified_after (never-edited drafts included)', 0 === $future['body']['data']['total'] && $total === $past['body']['data']['total'], array( $future['body'], $past['body']['data']['total'], $total ) );
+lmc_check( 'never-edited draft has a modified date', null !== $all[ $draft_id ]['modified_gmt'] );
+lmc_check( 'content.list: bad date and bad types refused', 400 === lmc_op( 'content.list', array( 'modified_after' => 'soon' ) )['status'] && 400 === lmc_op( 'content.list', array( 'types' => array( 'attachment', 'nav_menu_item' ) ) )['status'] );
+lmc_check( 'content.list: page size capped at 100', 100 === lmc_op( 'content.list', array( 'per_page' => 5000 ) )['body']['data']['per_page'] );
+
+$got = lmc_op( 'content.get', array( 'id' => $post_id ) )['body']['data'];
+lmc_check( 'content.get: content, excerpt and tags', false !== strpos( $got['content_html'], 'wp:paragraph' ) && 'Short.' === $got['excerpt'] && array( 'Guides', 'Summer' ) === $got['tags'], $got );
+lmc_check( 'content.get: no HTML for builder pages or protected posts', null === lmc_op( 'content.get', array( 'id' => $builder_id ) )['body']['data']['content_html'] && null === lmc_op( 'content.get', array( 'id' => $secret_id ) )['body']['data']['content_html'] );
+lmc_check( 'content.get: unknown id', 404 === lmc_op( 'content.get', array( 'id' => 999999 ) )['status'] && 'not_found' === lmc_op( 'content.get', array( 'id' => 999999 ) )['body']['error']['code'] );
+
+// SEO fields from each SEO plugin's storage.
+update_post_meta( $post_id, 'rank_math_title', 'Summer pool guide' );
+update_post_meta( $post_id, 'rank_math_description', 'How to keep a pool clean all summer.' );
+update_post_meta( $post_id, 'rank_math_focus_keyword', 'pool cleaning, summer pool' );
+update_post_meta( $post_id, 'rank_math_robots', array( 'noindex', 'nofollow' ) );
+$rm = Seo_Reader::read( $post_id, 'rankmath' );
+lmc_check( 'Rank Math fields', 'Summer pool guide' === $rm['title'] && 'pool cleaning' === $rm['focus_keyword'] && $rm['noindex'] && $rm['nofollow'] && ! $rm['template'], $rm );
+update_post_meta( $post_id, '_seopress_titles_title', '%%post_title%% | Acme' );
+update_post_meta( $post_id, '_seopress_robots_index', 'yes' );
+$sp = Seo_Reader::read( $post_id, 'seopress' );
+lmc_check( 'SEOPress fields and template flag', $sp['noindex'] && $sp['template'], $sp );
+update_post_meta( $post_id, '_genesis_noindex', '1' );
+update_post_meta( $post_id, '_genesis_description', 'TSF description' );
+$tsf = Seo_Reader::read( $post_id, 'tsf' );
+lmc_check( 'The SEO Framework fields', $tsf['noindex'] && 'TSF description' === $tsf['description'] && null === $tsf['focus_keyword'] && ! Seo_Reader::supports_focus( 'tsf' ), $tsf );
+global $wpdb;
+$wpdb->query( "CREATE TABLE IF NOT EXISTS {$wpdb->prefix}aioseo_posts (id integer primary key, post_id integer, title text, description text, keyphrases text, canonical_url text, robots_default integer, robots_noindex integer, robots_nofollow integer)" );
+$wpdb->insert( $wpdb->prefix . 'aioseo_posts', array( 'post_id' => $post_id, 'title' => 'AIO title', 'description' => '', 'keyphrases' => '{"focus":{"keyphrase":"pool tips"}}', 'canonical_url' => '', 'robots_default' => 0, 'robots_noindex' => 1, 'robots_nofollow' => 0 ) );
+$aio = Seo_Reader::read( $post_id, 'aioseo' );
+lmc_check( 'All in One SEO fields (its own table)', 'AIO title' === $aio['title'] && 'pool tips' === $aio['focus_keyword'] && $aio['noindex'] && null === $aio['description'], $aio );
+$none = Seo_Reader::read( $about_id, 'aioseo' );
+lmc_check( 'All in One SEO: no row means defaults', null === $none['title'] && ! $none['noindex'] );
+
+update_post_meta( $post_id, '_yoast_wpseo_title', '%%title%% %%sep%% %%sitename%%' );
+update_post_meta( $post_id, '_yoast_wpseo_metadesc', 'Keep your pool clean.' );
+update_post_meta( $post_id, '_yoast_wpseo_meta-robots-noindex', '1' );
+update_post_meta( $post_id, '_yoast_wpseo_focuskw', 'pool' );
+define( 'WPSEO_VERSION', '26.1' );
+$info = lmc_op( 'site.info' )['body']['data'];
+lmc_check( 'Yoast detected', 'yoast' === $info['seo_plugin']['slug'] && 'Yoast SEO' === $info['seo_plugin']['name'] && $info['seo_plugin']['supports_focus'] && home_url( '/sitemap_index.xml' ) === $info['sitemaps']['seo_plugin'], $info['seo_plugin'] );
+$items = lmc_op( 'content.list', array( 'types' => array( 'post' ), 'per_page' => 100 ) )['body']['data']['items'];
+$seo   = array_values( array_filter( $items, static function ( $i ) use ( $post_id ) { return $i['id'] === $post_id; } ) )[0]['seo'];
+lmc_check( 'content.list carries Yoast fields', $seo['template'] && 'Keep your pool clean.' === $seo['description'] && $seo['noindex'] && 'pool' === $seo['focus_keyword'], $seo );
+
+// The site owner switches reading off.
+$settings                           = Settings::get();
+$settings['scopes']['content.read'] = false;
+Settings::save( $settings );
+$r = lmc_op( 'content.list' );
+lmc_check( 'reading switched off: content ops refused', 403 === $r['status'] && 'scope_disabled' === $r['body']['error']['code'] && 200 === lmc_op( 'ping' )['status'] );
+$settings['scopes']['content.read'] = true;
+Settings::save( $settings );
+
 // Events to LeadMaker are signed.
 $_POST    = array( 'lmc_scopes' => array( 'content.read', 'seo.write', 'posts.write' ) );
 $_REQUEST = array( '_wpnonce' => wp_create_nonce( 'lmc_save_settings' ) );

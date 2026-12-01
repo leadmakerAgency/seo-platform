@@ -3,6 +3,8 @@ import { NextResponse } from "next/server"
 import { checkGitDeploy } from "@/features/git-sites/deploy"
 import { runGitSend } from "@/features/git-sites/publish"
 import { checkGitConnection } from "@/features/git-sites/server"
+import { checkWpConnection } from "@/features/wp-connector/server"
+import { runConnectorJobs } from "@/features/wp-connector/sync"
 import type { Db } from "@/lib/dataforseo/client"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 
@@ -12,7 +14,8 @@ import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/
  * 1. Git-site articles whose scheduled time has come are committed (static sites hide future
  *    posts until the next build, so nothing is committed early);
  * 2. builds of recent commits are checked until the post is live (or failed);
- * 3. once a day, each Git site's connection is checked.
+ * 3. once a day, each Git site's connection is checked;
+ * 4. LeadMaker Connector sites: the daily health check and due page syncs (docs/plans/wp-connector/04).
  * Each part has a time budget so one run stays well under a minute.
  */
 export const maxDuration = 60
@@ -28,7 +31,7 @@ export async function POST(request: Request) {
 
   const started = Date.now()
   const left = () => BUDGET_MS - (Date.now() - started)
-  const out = { published: 0, failed: 0, checked: 0, live: 0, sites: 0 }
+  const out = { published: 0, failed: 0, checked: 0, live: 0, sites: 0, wpChecked: 0, wpSynced: 0 }
 
   // 1. Due scheduled articles (oldest first).
   const { data: due } = await db
@@ -79,6 +82,16 @@ export async function POST(request: Request) {
     if (left() < 8_000) break
     await checkGitConnection(db, s.id).catch(() => null)
     out.sites++
+  }
+
+  // 4. Connector sites: health, then page syncs (whatever budget is left).
+  if (left() > 20_000) {
+    const wp = await runConnectorJobs(db, left() - 5_000, (id) => checkWpConnection(db, id)).catch((error) => {
+      console.error("[wp-connector] jobs failed", error)
+      return { checked: 0, synced: 0 }
+    })
+    out.wpChecked = wp.checked
+    out.wpSynced = wp.synced
   }
 
   // Old one-time connect states.

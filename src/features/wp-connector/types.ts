@@ -17,6 +17,27 @@ export type WpSite = {
   transport: "rest" | "rest_route" | "ajax" | null
   wpUserLogin: string | null
   createdAt: string
+  /** From site.info (null until the first health check reads it). */
+  site: {
+    name: string | null
+    blogPublic: boolean
+    https: boolean
+    theme: string | null
+    seoName: string | null
+    seoVersion: string | null
+    cachePlugins: string[]
+    securityPlugins: string[]
+    readAt: string | null
+  } | null
+  sync: {
+    lastFullAt: string | null
+    lastIncrementalAt: string | null
+    /** A sync stopped half-way and will continue (next page). */
+    resumePage: number | null
+    lastError: string | null
+    total: number | null
+  }
+  inventory: { pages: number; withIssues: number; critical: number }
 }
 
 export const SEO_PLUGIN_LABEL: Record<WpSite["seoPlugin"], string> = {

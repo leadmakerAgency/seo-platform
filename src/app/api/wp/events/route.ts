@@ -8,6 +8,7 @@ import {
   loadConnection,
   withinRateLimit,
 } from "@/features/wp-connector/server"
+import { syncConnection } from "@/features/wp-connector/sync"
 import type { Db } from "@/lib/dataforseo/client"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { EVENTS_PATH, HEADERS, verifySigned } from "@/lib/wp-connector/sign"
@@ -104,7 +105,13 @@ export async function POST(request: NextRequest) {
         try {
           // Let the plugin's own request finish first (single-threaded hosts serve one at a time).
           await new Promise((resolve) => setTimeout(resolve, 3_000))
-          await checkWpConnection(admin, connectionId)
+          const check = await checkWpConnection(admin, connectionId)
+          if (check.connected)
+            await syncConnection(admin, connectionId, {
+              want: "incremental",
+              minGapMs: 0,
+              maxMs: 30_000,
+            })
         } catch (e) {
           console.error("[wp-connector] check after event failed", e)
         }

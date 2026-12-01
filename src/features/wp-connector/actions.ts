@@ -9,6 +9,7 @@ import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { allowLocalSites, normalizeSiteUrl, oneClickUrl } from "@/lib/wp-connector/site"
 import { checkWpConnection, tellSiteToDisconnect } from "./server"
+import { syncConnection } from "./sync"
 
 /**
  * Connections → LeadMaker Connector (docs/plans/wp-connector/03-connection-and-auth.md).
@@ -109,4 +110,42 @@ export async function removeWpSite(id: string): Promise<ActionResult<{ siteForgo
   if (error) return { ok: false, error: dbError(error, "Couldn't disconnect the site.") }
   refresh()
   return { ok: true, data: { siteForgot } }
+}
+
+/**
+ * "Sync now": a full sync the first time (or when one is half-way), otherwise the changes since
+ * the last sync. A large site continues in the background (every 5 minutes) until done.
+ */
+export async function syncWpSite(
+  id: string,
+): Promise<
+  ActionResult<{
+    stored: number
+    done: boolean
+    mode: "full" | "incremental" | null
+    message: string | null
+  }>
+> {
+  const denied = await guard()
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(id) || !(await visibleSite(id))) return { ok: false, error: "Unknown site." }
+  if (!hasSupabaseSecretKey()) return { ok: false, error: NO_SECRET }
+  const r = await syncConnection(createSupabaseAdminClient() as unknown as Db, id, {
+    want: "incremental",
+    minGapMs: 0,
+    maxMs: 40_000,
+  })
+  refresh()
+  if (r.error) return { ok: false, error: r.error }
+  if (!r.ran)
+    return {
+      ok: true,
+      data: {
+        stored: 0,
+        done: false,
+        mode: null,
+        message: "A sync is already running. Try again in a minute.",
+      },
+    }
+  return { ok: true, data: { stored: r.stored, done: r.done, mode: r.mode, message: null } }
 }

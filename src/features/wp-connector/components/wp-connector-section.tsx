@@ -1,6 +1,14 @@
 "use client"
 
-import { CircleAlert, Copy, ExternalLink, Plug, RefreshCw, Unplug } from "@/components/icons"
+import {
+  CircleAlert,
+  Copy,
+  Download,
+  ExternalLink,
+  Plug,
+  RefreshCw,
+  Unplug,
+} from "@/components/icons"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
@@ -29,7 +37,13 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { formatRelative } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { checkWpSite, createWpConnectCode, removeWpSite, type ConnectCode } from "../actions"
+import {
+  checkWpSite,
+  createWpConnectCode,
+  removeWpSite,
+  syncWpSite,
+  type ConnectCode,
+} from "../actions"
 import { SEO_PLUGIN_LABEL, type WpSite } from "../types"
 
 type Props = {
@@ -116,19 +130,59 @@ export function WpConnectorSection({
   )
 }
 
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n.toLocaleString()} ${n === 1 ? one : many}`
+const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, " ")
+
 function SiteRow({ site: s, now, canManage }: { site: WpSite; now: Date; canManage: boolean }) {
   const [pending, start] = useTransition()
+  const [syncing, startSync] = useTransition()
   const [confirm, setConfirm] = useState(false)
   const off = Object.keys(SCOPE_LABEL).filter((k) => !s.scopes.includes(k))
   const tone: Tone = s.status === "needs_attention" ? "warning" : "success"
+  const seo =
+    s.site?.seoName && s.seoPlugin !== "none"
+      ? `${s.site.seoName}${s.site.seoVersion ? ` ${s.site.seoVersion}` : ""}`
+      : SEO_PLUGIN_LABEL[s.seoPlugin]
   const facts = [
     s.pluginVersion ? `Plugin ${s.pluginVersion}` : null,
     s.wpVersion ? `WordPress ${s.wpVersion}` : null,
-    SEO_PLUGIN_LABEL[s.seoPlugin],
-    s.pageBuilder ? s.pageBuilder.charAt(0).toUpperCase() + s.pageBuilder.slice(1) : null,
+    s.phpVersion ? `PHP ${s.phpVersion.split("-")[0]}` : null,
+    seo,
+    s.pageBuilder ? titleCase(s.pageBuilder) : null,
     s.transport ? `via ${TRANSPORT_LABEL[s.transport]}` : null,
     s.lastCheckedAt ? `checked ${formatRelative(s.lastCheckedAt, now)}` : null,
   ].filter(Boolean)
+  const lastSync =
+    [s.sync.lastIncrementalAt, s.sync.lastFullAt].filter(Boolean).sort().at(-1) ?? null
+  const inventory =
+    !lastSync && !s.sync.resumePage
+      ? "Pages not read yet"
+      : [
+          plural(s.inventory.pages, "page"),
+          s.inventory.withIssues
+            ? `${plural(s.inventory.withIssues, "page")} with SEO issues`
+            : "no SEO issues",
+          s.inventory.critical ? `${s.inventory.critical} hidden from Google` : null,
+          s.sync.resumePage
+            ? `reading pages… (${s.sync.total ? `${Math.min(s.inventory.pages, s.sync.total)} of ${s.sync.total}` : "in progress"})`
+            : lastSync
+              ? `synced ${formatRelative(lastSync, now)}`
+              : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+  const plugins = s.site
+    ? [
+        s.site.theme ? `Theme ${s.site.theme}` : null,
+        s.site.cachePlugins.length
+          ? `cache: ${s.site.cachePlugins.map(titleCase).join(", ")}`
+          : null,
+        s.site.securityPlugins.length
+          ? `security: ${s.site.securityPlugins.map(titleCase).join(", ")}`
+          : null,
+      ].filter(Boolean)
+    : []
 
   return (
     <li className="flex flex-col gap-2 px-3 py-3">
@@ -148,6 +202,20 @@ function SiteRow({ site: s, now, canManage }: { site: WpSite; now: Date; canMana
             </StatusTag>
           </div>
           <p className="text-xs text-muted-foreground">{facts.join(" · ")}</p>
+          {plugins.length > 0 && (
+            <p className="text-xs text-muted-foreground">{plugins.join(" · ")}</p>
+          )}
+          <p className="text-xs font-medium text-foreground/80">{inventory}</p>
+          {s.site && !s.site.blogPublic && (
+            <p className="flex items-start gap-1.5 rounded-md bg-danger/10 px-2 py-1.5 text-xs font-medium text-danger">
+              <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+              The whole site is hidden from Google: in WordPress, Settings → Reading → “Discourage
+              search engines from indexing this site” is ticked.
+            </p>
+          )}
+          {s.sync.lastError && (
+            <p className="text-xs text-warning">Last sync stopped: {s.sync.lastError}</p>
+          )}
           {s.wpUserLogin && (
             <p className="text-xs text-muted-foreground">
               Works as the WordPress user{" "}
@@ -184,6 +252,33 @@ function SiteRow({ site: s, now, canManage }: { site: WpSite; now: Date; canMana
             >
               <RefreshCw className={cn(pending && "animate-spin")} />
               Check
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={syncing || !s.scopes.includes("content.read")}
+              title={
+                s.scopes.includes("content.read")
+                  ? undefined
+                  : "The client switched off reading pages"
+              }
+              onClick={() =>
+                startSync(async () => {
+                  const r = await syncWpSite(s.id)
+                  if (!r.ok) toast.error("Couldn't read the pages", { description: r.error })
+                  else if (r.data.message) toast.info(r.data.message)
+                  else if (r.data.done)
+                    toast.success(`Pages synced (${plural(r.data.stored, "change")})`)
+                  else
+                    toast.success("Reading pages", {
+                      description:
+                        "A large site: the rest is read in the background over the next minutes.",
+                    })
+                })
+              }
+            >
+              <Download className={cn(syncing && "animate-pulse")} />
+              {syncing ? "Syncing…" : "Sync now"}
             </Button>
             <Button
               size="sm"

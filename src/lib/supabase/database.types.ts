@@ -6383,6 +6383,123 @@ export type Database = {
           },
         ]
       }
+      wp_pages: {
+        Row: {
+          author_name: string | null
+          builder: string | null
+          canonical: string | null
+          client_id: string
+          connection_id: string
+          deleted_at: string | null
+          featured_image_url: string | null
+          focus_keyword: string | null
+          in_menu: boolean
+          is_front_page: boolean
+          is_posts_page: boolean
+          issues: string[]
+          menu_order: number | null
+          modified_at: string | null
+          nofollow: boolean
+          noindex: boolean
+          parent_id: number | null
+          password_protected: boolean
+          published_at: string | null
+          seo_description: string | null
+          seo_template: boolean
+          seo_title: string | null
+          slug: string | null
+          status: string
+          synced_at: string
+          template: string | null
+          title: string
+          type: string
+          url: string | null
+          word_count: number | null
+          wp_id: number
+        }
+        Insert: {
+          author_name?: string | null
+          builder?: string | null
+          canonical?: string | null
+          client_id: string
+          connection_id: string
+          deleted_at?: string | null
+          featured_image_url?: string | null
+          focus_keyword?: string | null
+          in_menu?: boolean
+          is_front_page?: boolean
+          is_posts_page?: boolean
+          issues?: string[]
+          menu_order?: number | null
+          modified_at?: string | null
+          nofollow?: boolean
+          noindex?: boolean
+          parent_id?: number | null
+          password_protected?: boolean
+          published_at?: string | null
+          seo_description?: string | null
+          seo_template?: boolean
+          seo_title?: string | null
+          slug?: string | null
+          status: string
+          synced_at?: string
+          template?: string | null
+          title?: string
+          type: string
+          url?: string | null
+          word_count?: number | null
+          wp_id: number
+        }
+        Update: {
+          author_name?: string | null
+          builder?: string | null
+          canonical?: string | null
+          client_id?: string
+          connection_id?: string
+          deleted_at?: string | null
+          featured_image_url?: string | null
+          focus_keyword?: string | null
+          in_menu?: boolean
+          is_front_page?: boolean
+          is_posts_page?: boolean
+          issues?: string[]
+          menu_order?: number | null
+          modified_at?: string | null
+          nofollow?: boolean
+          noindex?: boolean
+          parent_id?: number | null
+          password_protected?: boolean
+          published_at?: string | null
+          seo_description?: string | null
+          seo_template?: boolean
+          seo_title?: string | null
+          slug?: string | null
+          status?: string
+          synced_at?: string
+          template?: string | null
+          title?: string
+          type?: string
+          url?: string | null
+          word_count?: number | null
+          wp_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wp_pages_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wp_pages_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "wp_connections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       task_list: {
@@ -7313,6 +7430,19 @@ export type Database = {
         }
         Returns: undefined
       }
+      finish_wp_full_sync: {
+        Args: { p_connection_id: string; p_started_at: string }
+        Returns: number
+      }
+      set_wp_page_issues: {
+        Args: { p_connection_id: string; p_rows: Json }
+        Returns: number
+      }
+      store_wp_pages: {
+        Args: { p_connection_id: string; p_rows: Json }
+        Returns: number
+      }
+      wp_merge_detected: { Args: { p: Json; p_id: string }; Returns: undefined }
     }
     Enums: {
       ai_tool: "chatgpt" | "perplexity" | "gemini" | "ai_overviews" | "claude"

@@ -287,7 +287,7 @@ msgstr ""
 msgid "This site uses the LeadMaker Connector so our SEO agency can update page titles, meta descriptions and publish articles. When connected, the plugin shares post and page content and SEO settings with LeadMaker. It does not share visitor data, user accounts or passwords."
 msgstr ""
 
-#: includes/class-router.php:215
+#: includes/class-router.php:227
 msgid "Refused a request with an invalid signature"
 msgstr ""
 

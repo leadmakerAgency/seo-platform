@@ -114,6 +114,18 @@ final class Router {
 					return array( 'disconnected' => true );
 				},
 			),
+			'site.info'             => array(
+				'scope' => 'content.read',
+				'run'   => array( Site_Ops::class, 'info' ),
+			),
+			'content.list'          => array(
+				'scope' => 'content.read',
+				'run'   => array( Content_Ops::class, 'list_items' ),
+			),
+			'content.get'           => array(
+				'scope' => 'content.read',
+				'run'   => array( Content_Ops::class, 'get_item' ),
+			),
 		);
 	}
 

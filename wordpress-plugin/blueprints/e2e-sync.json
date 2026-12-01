@@ -1,0 +1,17 @@
+{
+  "$schema": "https://playground.wordpress.net/blueprint-schema.json",
+  "meta": {
+    "title": "LeadMaker Connector · sync end-to-end",
+    "author": "LeadMaker",
+    "description": "A local WordPress with 260 posts and a few pages, already connected with a TEST secret, for scripts/wp-connector-e2e-sync.ts."
+  },
+  "features": { "networking": true },
+  "steps": [
+    { "step": "defineWpConfigConsts", "consts": { "WP_ENVIRONMENT_TYPE": "local" } },
+    { "step": "activatePlugin", "pluginPath": "leadmaker-connector/leadmaker-connector.php" },
+    {
+      "step": "runPHP",
+      "code": "<?php\nrequire '/wordpress/wp-load.php';\n$words = trim( str_repeat( 'Pool cleaning tips for a sunny summer. ', 50 ) );\nfor ( $i = 1; $i <= 260; $i++ ) {\n\twp_insert_post( array( 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => $i <= 3 ? 'Same title' : 'Post number ' . $i . ' about pools', 'post_content' => 0 === $i % 10 ? 'Too short.' : $words ) );\n}\n$home = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Home', 'post_content' => $words ) );\nwp_insert_post( array( 'post_type' => 'page', 'post_status' => 'draft', 'post_title' => 'Draft page' ) );\nupdate_option( 'show_on_front', 'page' );\nupdate_option( 'page_on_front', $home );\n// TEST ONLY: a known secret so the script can sign requests without the connect handshake.\nupdate_option( 'lmc_connection', array( 'connection_id' => 'e2e00000-0000-4000-8000-000000000001', 'client_name' => 'E2E Client', 'connected_at' => time(), 'user_id' => 1, 'api_base' => '' ), false );\nupdate_option( 'lmc_secret', str_repeat( 'e2', 32 ), false );\n"
+    }
+  ]
+}

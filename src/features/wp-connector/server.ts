@@ -12,6 +12,7 @@ import {
 } from "@/lib/wp-connector/client"
 import { isSecret } from "@/lib/wp-connector/sign"
 import { allowLocalSites, versionAtLeast } from "@/lib/wp-connector/site"
+import { scopesFrom, siteProblem, siteSnapshot } from "./inventory"
 
 /**
  * Server side of the LeadMaker Connector (docs/plans/wp-connector/03-connection-and-auth.md):
@@ -51,7 +52,7 @@ export async function callConnection<T = unknown>(
   id: string,
   op: string,
   args: Record<string, unknown> = {},
-  opts: { read?: boolean; timeoutMs?: number } = {},
+  opts: { read?: boolean; timeoutMs?: number; freshTransport?: boolean } = {},
 ): Promise<CallResult<T> & { row?: WpConnectionRow }> {
   const c = await loadConnection(admin, id)
   if (!c) return { ok: false, code: "not_connected", message: "Unknown site.", transport: null }
@@ -64,8 +65,11 @@ export async function callConnection<T = unknown>(
       row: c.row,
     }
   }
-  const r = await callSite<T>(toTarget(c.row), c.secret, op, args, {
-    ...opts,
+  // freshTransport: try the ways in from the top (REST first) instead of the remembered one.
+  const target = { ...toTarget(c.row), ...(opts.freshTransport ? { transport: null } : {}) }
+  const r = await callSite<T>(target, c.secret, op, args, {
+    read: opts.read,
+    timeoutMs: opts.timeoutMs,
     allowLocal: allowLocalSites(),
   })
   return { ...r, row: c.row }
@@ -103,18 +107,28 @@ export function factsFrom(
   return facts
 }
 
-/** The health check: a signed ping through the transports; records the result. */
+/**
+ * The health check: a signed ping through the transports, then site.info (when the client lets
+ * us read). Records versions, the transport that worked and the site snapshot. Needs attention
+ * when the plugin is out of date, reading is switched off, or search engines are blocked.
+ */
 export async function checkWpConnection(
   admin: Db,
   id: string,
 ): Promise<{ connected: boolean; message: string | null }> {
-  const r = await callConnection<PingData>(admin, id, "ping", {}, { read: true, timeoutMs: 20_000 })
+  // From the top each time, so a site that fell back once (a slow first request) returns to REST.
+  const r = await callConnection<PingData>(
+    admin,
+    id,
+    "ping",
+    {},
+    { read: true, timeoutMs: 20_000, freshTransport: true },
+  )
   if (!r.row) return { connected: false, message: r.ok ? null : r.message }
 
   if (r.ok) {
     const facts = factsFrom(r.data, { transport: r.transport, pluginVersion: r.pluginVersion })
-    if (!versionAtLeast(r.pluginVersion, MIN_PLUGIN_VERSION)) {
-      const message = `The plugin is out of date (${r.pluginVersion ?? "unknown"}). Update the LeadMaker Connector in WordPress (Dashboard → Updates).`
+    const attention = async (message: string) => {
       await admin.rpc("wp_set_status", {
         p_id: id,
         p_status: "needs_attention",
@@ -122,6 +136,30 @@ export async function checkWpConnection(
         p: facts,
       })
       return { connected: false, message }
+    }
+    if (!versionAtLeast(r.pluginVersion, MIN_PLUGIN_VERSION)) {
+      return attention(
+        `The plugin is out of date (${r.pluginVersion ?? "unknown"}). Update the LeadMaker Connector in WordPress (Dashboard → Updates).`,
+      )
+    }
+    const scopes = scopesFrom(r.data?.scopes)
+    if (scopes.includes("content.read")) {
+      const info = await callConnection(
+        admin,
+        id,
+        "site.info",
+        {},
+        { read: true, timeoutMs: 20_000 },
+      )
+      const site = info.ok ? siteSnapshot(info.data) : null
+      if (site) {
+        await admin.rpc("wp_merge_detected", { p_id: id, p: { site } as unknown as Json })
+        const problem = siteProblem(site)
+        if (problem) return attention(problem)
+      }
+    } else {
+      const problem = siteProblem({ blog_public: true, scopes })
+      if (problem) return attention(problem)
     }
     await admin.rpc("wp_set_status", { p_id: id, p_status: "connected", p_error: "", p: facts })
     return { connected: true, message: null }

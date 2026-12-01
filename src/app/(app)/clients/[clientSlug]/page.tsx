@@ -26,6 +26,8 @@ import {
   type OverviewDetails,
 } from "@/features/overview/queries"
 import { getTasksForClient } from "@/features/tasks/queries"
+import { WpInventoryLine } from "@/features/wp-connector/components/inventory-line"
+import { isWpConnectorEnabled } from "@/lib/env.server"
 import { getCurrentMember } from "@/lib/auth"
 import { addMonths, agencyMonth, agencyToday, daysLeftInMonth, parseMonth } from "@/lib/dates"
 import { clientHref, findClientSection } from "@/lib/navigation"
@@ -103,6 +105,12 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
         <Suspense fallback={<Skeleton className="h-[228px] w-full rounded-lg" />}>
           <Visibility clientId={details.id} slug={details.slug} now={now} />
         </Suspense>
+        {/* LeadMaker Connector: admins only during the pilot. */}
+        {(isWpConnectorEnabled() || can(member.role, "integrations.manage")) && (
+          <Suspense fallback={null}>
+            <WpInventoryLine clientId={details.id} slug={details.slug} />
+          </Suspense>
+        )}
       </Section>
 
       <Suspense fallback={<WorkSkeleton />}>

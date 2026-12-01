@@ -1,5 +1,18 @@
 import assert from "node:assert/strict"
 
+import {
+  cleanItem,
+  scopesFrom,
+  siteProblem,
+  siteSnapshot,
+} from "../src/features/wp-connector/inventory"
+import {
+  normalize,
+  pageIssues,
+  sameIssues,
+  type PageForIssues,
+} from "../src/features/wp-connector/issues"
+import { isLocked, planSync, stateAfter } from "../src/features/wp-connector/sync-plan"
 import { callSite, transportUrl, type SiteTarget } from "../src/lib/wp-connector/client"
 import {
   canonicalString,
@@ -279,6 +292,309 @@ async function main() {
       { fetcher: down },
     )
     assert.ok(!e.ok && e.code === "unsafe_url")
+  })
+
+  // ---- Phase 4: issues, sync planning, input cleaning --------------------------------------
+
+  const page = (over: Partial<PageForIssues> & { id: number }): PageForIssues => ({
+    type: "page",
+    status: "publish",
+    title: "A normal page title that is long enough",
+    seoTitle: `Pool cleaning in Phoenix ${over.id} | Acme Pools`,
+    seoDescription: `Weekly pool cleaning in Phoenix from a local team (${over.id}): chemicals, filters and repairs.`,
+    seoTemplate: false,
+    focusKeyword: "pool cleaning",
+    noindex: false,
+    isFrontPage: false,
+    isPostsPage: false,
+    inMenu: false,
+    wordCount: 800,
+    builder: null,
+    passwordProtected: false,
+    deleted: false,
+    ...over,
+  })
+  const issuesOf = (pages: PageForIssues[], supportsFocus = true) =>
+    pageIssues(pages, { supportsFocus })
+
+  await group("issues: a good page has none; limits are exact", () => {
+    assert.deepEqual(issuesOf([page({ id: 1 })]).get(1), [])
+    const t60 = "x".repeat(60)
+    const t61 = "x".repeat(61)
+    const t25 = "y".repeat(25)
+    const t24 = "y".repeat(24)
+    assert.deepEqual(issuesOf([page({ id: 1, seoTitle: t60 })]).get(1), [])
+    assert.deepEqual(issuesOf([page({ id: 1, seoTitle: t61 })]).get(1), ["title_long"])
+    assert.deepEqual(issuesOf([page({ id: 1, seoTitle: t25 })]).get(1), [])
+    assert.deepEqual(issuesOf([page({ id: 1, seoTitle: t24 })]).get(1), ["title_short"])
+    assert.deepEqual(issuesOf([page({ id: 1, seoDescription: "d".repeat(160) })]).get(1), [])
+    assert.deepEqual(issuesOf([page({ id: 1, seoDescription: "d".repeat(161) })]).get(1), [
+      "description_long",
+    ])
+    assert.deepEqual(issuesOf([page({ id: 1, seoDescription: "d".repeat(70) })]).get(1), [])
+    assert.deepEqual(issuesOf([page({ id: 1, seoDescription: "d".repeat(69) })]).get(1), [
+      "description_short",
+    ])
+    assert.deepEqual(
+      issuesOf([page({ id: 1, seoTitle: "é".repeat(60) })]).get(1),
+      [],
+      "characters, not bytes",
+    )
+  })
+
+  await group("issues: missing fields, fallback title, templates", () => {
+    assert.deepEqual(
+      issuesOf([page({ id: 1, seoTitle: null })]).get(1),
+      [],
+      "the post title is the fallback",
+    )
+    assert.deepEqual(issuesOf([page({ id: 1, seoTitle: null, title: "  " })]).get(1), [
+      "missing_title",
+    ])
+    assert.deepEqual(issuesOf([page({ id: 1, seoDescription: null })]).get(1), [
+      "missing_description",
+    ])
+    // A template ("%%title%% | Acme") can't be measured: no length or duplicate checks.
+    const tpl = issuesOf([
+      page({
+        id: 1,
+        seoTitle: "%%title%% %%sep%% %%sitename%%",
+        seoTemplate: true,
+        seoDescription: "%%excerpt%%",
+      }),
+      page({
+        id: 2,
+        seoTitle: "%%title%% %%sep%% %%sitename%%",
+        seoTemplate: true,
+        seoDescription: "%%excerpt%%",
+      }),
+    ])
+    assert.deepEqual(tpl.get(1), [])
+    assert.deepEqual(tpl.get(2), [])
+    assert.deepEqual(issuesOf([page({ id: 1, focusKeyword: null })]).get(1), ["no_focus_keyword"])
+    assert.deepEqual(
+      issuesOf([page({ id: 1, focusKeyword: null })], false).get(1),
+      [],
+      "TSF has no focus keyword",
+    )
+  })
+
+  await group("issues: duplicates ignore case, spacing and trailing separators", () => {
+    const desc =
+      "Weekly pool cleaning in Phoenix from a local team: chemicals, filters and repairs included."
+    const r = issuesOf([
+      page({ id: 1, seoTitle: "Pool Cleaning  in Phoenix | Acme Pools", seoDescription: desc }),
+      page({ id: 2, seoTitle: "pool cleaning in phoenix | acme pools ", seoDescription: desc }),
+      page({ id: 3, seoTitle: "Pool repairs in Phoenix | Acme Pools", seoDescription: desc }),
+      page({
+        id: 4,
+        seoTitle: "Pool Cleaning in Phoenix | Acme Pools",
+        seoDescription: desc,
+        status: "draft",
+      }),
+      page({
+        id: 5,
+        seoTitle: "Pool Cleaning in Phoenix | Acme Pools",
+        seoDescription: desc,
+        noindex: true,
+      }),
+    ])
+    assert.deepEqual(r.get(1), ["duplicate_title", "duplicate_description"])
+    assert.deepEqual(r.get(2), ["duplicate_title", "duplicate_description"])
+    assert.deepEqual(r.get(3), ["duplicate_description"], "same default description on all three")
+    assert.deepEqual(r.get(4), [], "drafts are ignored")
+    assert.deepEqual(r.get(5), [], "a noindex page isn't a duplicate in Google")
+    assert.equal(normalize("Title – "), "title")
+  })
+
+  await group("issues: noindex on important pages, thin content", () => {
+    const r = issuesOf([
+      page({ id: 1, noindex: true, isFrontPage: true }),
+      page({ id: 2, noindex: true, inMenu: true }),
+      page({ id: 3, noindex: true, seoDescription: null, wordCount: 10 }),
+      page({ id: 4, wordCount: 299 }),
+      page({ id: 5, wordCount: 300 }),
+      page({ id: 6, wordCount: null, builder: "elementor" }),
+      page({ id: 7, wordCount: 50, builder: "elementor" }),
+      page({ id: 8, wordCount: 0, isPostsPage: true }),
+      page({ id: 9, wordCount: 10, type: "product" }),
+      page({ id: 10, wordCount: 10, passwordProtected: true }),
+      page({ id: 11, wordCount: 10, deleted: true }),
+    ])
+    assert.deepEqual(r.get(1), ["noindex_important"])
+    assert.deepEqual(r.get(2), ["noindex_important"])
+    assert.deepEqual(r.get(3), [], "an intentionally hidden page has no other issues")
+    assert.deepEqual(r.get(4), ["thin_content"])
+    assert.deepEqual(r.get(5), [])
+    assert.deepEqual(r.get(6), [])
+    assert.deepEqual(r.get(7), [], "builder pages: words aren't in post_content")
+    assert.deepEqual(r.get(8), [], "the posts page has no content of its own")
+    assert.deepEqual(r.get(9), [], "only pages and posts")
+    assert.deepEqual(r.get(10), [])
+    assert.deepEqual(r.get(11), [])
+    assert.ok(sameIssues(["a", "b"], ["b", "a"]) && !sameIssues(["a"], ["a", "b"]))
+  })
+
+  await group("sync plan: first full, weekly full, 6-hourly changes, resume, lock", () => {
+    const now = new Date("2026-12-01T12:00:00Z")
+    const h = (n: number) => new Date(now.getTime() - n * 3600_000).toISOString()
+    assert.equal(planSync({}, now)?.mode, "full")
+    assert.equal(planSync({ last_full_at: h(24 * 8) }, now)?.mode, "full")
+    assert.equal(planSync({ last_full_at: h(24), last_incremental_at: h(1) }, now), null)
+    const inc = planSync({ last_full_at: h(24), last_incremental_at: h(7) }, now)
+    assert.equal(inc?.mode, "incremental")
+    assert.equal(
+      inc?.since,
+      new Date(Date.parse(h(7)) - 5 * 60_000).toISOString(),
+      "5 minutes of slack",
+    )
+    assert.equal(
+      planSync({ last_full_at: h(24), last_incremental_at: h(1) }, now, "incremental", 30 * 60_000)
+        ?.mode,
+      "incremental",
+    )
+    assert.equal(
+      planSync(
+        { last_full_at: h(24), last_incremental_at: h(0.25) },
+        now,
+        "incremental",
+        30 * 60_000,
+      ),
+      null,
+    )
+    assert.equal(
+      planSync({ last_full_at: h(24), last_incremental_at: h(0.25) }, now, "incremental", 0)?.mode,
+      "incremental",
+    )
+    assert.equal(planSync({ last_full_at: h(1) }, now, "full")?.mode, "full")
+    const resume = planSync(
+      { mode: "full", started_at: h(1), page: 7, last_full_at: h(24 * 3) },
+      now,
+    )
+    assert.deepEqual(
+      [resume?.mode, resume?.page, resume?.startedAt, resume?.resumed],
+      ["full", 7, h(1), true],
+    )
+    assert.ok(isLocked({ running_at: new Date(now.getTime() - 60_000).toISOString() }, now))
+    assert.ok(
+      !isLocked({ running_at: new Date(now.getTime() - 4 * 60_000).toISOString() }, now),
+      "a stale lock expires",
+    )
+  })
+
+  await group("sync state after a run", () => {
+    const plan = {
+      mode: "full" as const,
+      startedAt: "2026-12-01T12:00:00.000Z",
+      page: 1,
+      since: null,
+      resumed: false,
+    }
+    assert.deepEqual(stateAfter({}, plan, { done: false, nextPage: 4, total: 900, error: null }), {
+      last_full_at: undefined,
+      last_incremental_at: undefined,
+      total: 900,
+      mode: "full",
+      started_at: plan.startedAt,
+      page: 4,
+      since: undefined,
+    })
+    const done = stateAfter({ total: 900 }, plan, {
+      done: true,
+      nextPage: 1,
+      total: 901,
+      error: null,
+    })
+    assert.equal(done.last_full_at, plan.startedAt)
+    assert.equal(done.last_incremental_at, plan.startedAt)
+    assert.equal(done.page, undefined)
+    const failed = stateAfter({}, plan, { done: false, nextPage: 3, total: null, error: "blocked" })
+    assert.deepEqual([failed.page, failed.last_error], [3, "blocked"])
+    const inc = { ...plan, mode: "incremental" as const, since: "2026-12-01T05:55:00.000Z" }
+    const incDone = stateAfter({ last_full_at: "x" }, inc, {
+      done: true,
+      nextPage: 1,
+      total: 3,
+      error: null,
+    })
+    assert.deepEqual([incDone.last_full_at, incDone.last_incremental_at], ["x", inc.startedAt])
+  })
+
+  await group("cleaning plugin input", () => {
+    const good = cleanItem({
+      id: 12,
+      type: "page",
+      status: "publish",
+      title: "  Home  ",
+      url: "https://acme.example.org/",
+      modified_gmt: "2026-11-30T10:00:00Z",
+      word_count: 420,
+      seo: { title: "Acme", noindex: true, template: true },
+      is_front_page: true,
+    })
+    assert.equal(good?.title, "Home")
+    assert.equal(good?.seo.noindex, true)
+    assert.equal(good?.is_front_page, true)
+    assert.equal(cleanItem({ id: 0, type: "page", status: "publish" }), null)
+    assert.equal(cleanItem({ id: 1, type: "Page Type", status: "publish" }), null)
+    assert.equal(cleanItem({ id: 1, type: "page", status: "deleted" }), null)
+    const evil = cleanItem({
+      id: 3,
+      type: "post",
+      status: "draft",
+      url: "javascript:alert(1)",
+      featured_image_url: "data:image/png;base64,AAA",
+      modified_gmt: "yesterday",
+      word_count: -5,
+      builder: "<b>",
+      seo: { noindex: "yes", title: { x: 1 } },
+      is_front_page: "true",
+    })
+    assert.deepEqual(
+      [
+        evil?.url,
+        evil?.featured_image_url,
+        evil?.modified_gmt,
+        evil?.word_count,
+        evil?.builder,
+        evil?.seo.noindex,
+        evil?.seo.title,
+        evil?.is_front_page,
+      ],
+      [null, null, null, null, null, false, null, false],
+    )
+    assert.equal(
+      cleanItem({ id: 4, type: "post", status: "publish", title: "x".repeat(900) })?.title.length,
+      500,
+    )
+  })
+
+  await group("site snapshot and problems", () => {
+    const snap = siteSnapshot({
+      name: "Acme",
+      blog_public: false,
+      https: true,
+      theme: { name: "Astra", version: "4.1", parent: null },
+      seo_plugin: { slug: "yoast", name: "Yoast SEO", version: "26.1", supports_focus: true },
+      cache_plugins: ["litespeed-cache", "<script>"],
+      plugins: [
+        { slug: "wordfence", name: "Wordfence", version: "8", active: true },
+        { slug: "", name: "x" },
+      ],
+      counts: { post: 12, "bad key": 3 },
+      sitemaps: { seo_plugin: "https://acme.example.org/sitemap_index.xml" },
+      scopes: ["content.read", "seo.write", "drop table"],
+    })!
+    assert.equal(snap.blog_public, false)
+    assert.deepEqual(snap.cache_plugins, ["litespeed-cache"])
+    assert.equal(snap.plugins.length, 1)
+    assert.deepEqual(snap.counts, { post: 12 })
+    assert.deepEqual(snap.scopes, ["content.read", "seo.write"])
+    assert.match(siteProblem(snap) ?? "", /Discourage search engines/)
+    assert.equal(siteSnapshot({})?.blog_public, true, "missing isn't 'blocked'")
+    assert.match(siteProblem({ blog_public: true, scopes: ["seo.write"] }) ?? "", /Read your pages/)
+    assert.equal(siteProblem({ blog_public: true, scopes: ["content.read"] }), null)
+    assert.deepEqual(scopesFrom(["content.read", 5, "x"]), ["content.read"])
   })
 
   console.log(`${n} groups pass`)

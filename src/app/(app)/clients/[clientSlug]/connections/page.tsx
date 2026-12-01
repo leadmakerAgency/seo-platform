@@ -16,6 +16,7 @@ import { GitSitesSection } from "@/features/git-sites/components/git-sites-secti
 import { getGitSites } from "@/features/git-sites/queries"
 import { WpConnectorSection } from "@/features/wp-connector/components/wp-connector-section"
 import { getWpDefaultSiteUrl, getWpSites } from "@/features/wp-connector/queries"
+import { syncConnection } from "@/features/wp-connector/sync"
 import { getConnectionsData, getIntegrationStatus } from "@/features/connections/queries"
 import { syncClient, type Db } from "@/features/connections/sync"
 import { getCurrentMember } from "@/lib/auth"
@@ -27,6 +28,7 @@ import {
 } from "@/lib/env.server"
 import { findClientSection } from "@/lib/navigation"
 import { can } from "@/lib/roles"
+import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 
 export const metadata: Metadata = { title: "Connections" }
@@ -69,6 +71,19 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     showWp ? getWpSites(client.id) : Promise.resolve([]),
     showWp ? getWpDefaultSiteUrl(client.id) : Promise.resolve(null),
   ])
+
+  // Connector sites: read page changes after the page is sent (at most every 30 minutes).
+  const wpConnected = wpSites.filter((s) => s.status === "connected" && s.scopes.includes("content.read"))
+  if (canManage && wpConnected.length && hasSupabaseSecretKey()) {
+    const admin = createSupabaseAdminClient() as unknown as Db
+    after(async () => {
+      for (const s of wpConnected) {
+        await syncConnection(admin, s.id, { want: "incremental", minGapMs: 30 * 60_000, maxMs: 25_000 }).catch((error) =>
+          console.error("[wp-connector] background sync failed", error),
+        )
+      }
+    })
+  }
 
   // Quietly refresh from Zernio after the page is sent when the mirror is old.
   const stale = data.stale

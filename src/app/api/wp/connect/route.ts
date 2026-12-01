@@ -3,6 +3,7 @@ import { z } from "zod"
 
 import { codeMessage } from "@/features/wp-connector/messages"
 import { checkWpConnection, withinRateLimit } from "@/features/wp-connector/server"
+import { syncConnection } from "@/features/wp-connector/sync"
 import type { Db } from "@/lib/dataforseo/client"
 import type { Json } from "@/lib/supabase/database.types"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
@@ -102,7 +103,10 @@ export async function POST(request: NextRequest) {
     try {
       // The plugin stores the secret as soon as it gets this answer; give it a moment.
       await new Promise((resolve) => setTimeout(resolve, 3_000))
-      await checkWpConnection(admin, connectionId)
+      const check = await checkWpConnection(admin, connectionId)
+      // First full inventory (resumes from the cron if the site is large).
+      if (check.connected)
+        await syncConnection(admin, connectionId, { want: "full", maxMs: 45_000 })
     } catch (e) {
       console.error("[wp-connector] first check failed", e)
     }
