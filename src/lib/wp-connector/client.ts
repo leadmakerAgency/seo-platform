@@ -30,6 +30,7 @@ export type CallErrorCode =
   | "forbidden"
   | "invalid"
   | "conflict"
+  | "unsupported"
   | "internal"
   | "unknown_op"
   | "bad_signature"
@@ -41,7 +42,14 @@ export type CallErrorCode =
 
 export type CallResult<T = unknown> =
   | { ok: true; data: T; transport: Transport; pluginVersion: string | null }
-  | { ok: false; code: CallErrorCode; message: string; transport: Transport | null }
+  | {
+      ok: false
+      code: CallErrorCode
+      message: string
+      transport: Transport | null
+      /** Extra data some errors carry, e.g. a conflict's current values. */
+      details?: Record<string, unknown>
+    }
 
 type Fetcher = typeof fetch
 
@@ -141,12 +149,22 @@ async function attempt(
     const pluginVersion = typeof obj.plugin_version === "string" ? obj.plugin_version : null
     if (obj.ok)
       return { kind: "answer", result: { ok: true, data: obj.data, transport: t, pluginVersion } }
-    const err = (obj.error ?? {}) as { code?: unknown; message?: unknown }
+    const err = (obj.error ?? {}) as { code?: unknown; message?: unknown; details?: unknown }
     const code = (typeof err.code === "string" ? err.code : "internal") as CallErrorCode
     const message = typeof err.message === "string" ? err.message.slice(0, 300) : undefined
+    const details =
+      err.details && typeof err.details === "object" && !Array.isArray(err.details)
+        ? (err.details as Record<string, unknown>)
+        : undefined
     return {
       kind: "answer",
-      result: { ok: false, code, message: describeError(code, message), transport: t },
+      result: {
+        ok: false,
+        code,
+        message: describeError(code, message),
+        transport: t,
+        ...(details ? { details } : {}),
+      },
     }
   }
   if (res.status >= 300 && res.status < 400) return { kind: "blocked", status: res.status }

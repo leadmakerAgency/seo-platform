@@ -55,6 +55,7 @@ const PERMISSIONS = {
   "requests.create": ["admin", "manager", "va", "writer"],
   "requests.manage": ["admin", "manager"],
   "connections.manage": ["admin", "manager"],
+  "website.edit": ["admin", "manager", "writer"],
   "onboarding.manage": ["admin", "manager"],
   "vault.reveal": ["admin", "manager", "va", "writer"],
   "integrations.manage": ["admin"],
@@ -92,6 +93,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "requests.create": "Ask clients for codes, files and approvals (VAs: clients in their tasks)",
   "requests.manage": "Turn on or replace a client's private link",
   "connections.manage": "Connect and disconnect a client's Google, social and website accounts (WordPress or a Git-based site)",
+  "website.edit":
+    "Change SEO titles, meta descriptions and noindex on connected WordPress sites, and undo changes (writers: clients in their tasks)",
   "onboarding.manage": "Send onboarding links and apply what clients submit",
   "vault.reveal":
     "Open stored client logins (VAs and writers: clients in their tasks; every view is logged)",

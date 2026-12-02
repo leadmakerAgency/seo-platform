@@ -15,6 +15,7 @@
     "wp:lint": "node wordpress-plugin/bin/lint.mjs",
     "wp:phpcs": "node wordpress-plugin/bin/phpcs.mjs",
     "wp:test": "node wordpress-plugin/bin/test.mjs",
+    "wp:test-seo": "node wordpress-plugin/bin/test-seo.mjs",
     "wp:pcp": "node wordpress-plugin/bin/pcp.mjs",
     "wp:pot": "node wordpress-plugin/bin/pot.mjs"
   },

@@ -6278,6 +6278,99 @@ export type Database = {
           },
         ]
       }
+      wp_changes: {
+        Row: {
+          actor_id: string | null
+          after: Json | null
+          applied_at: string | null
+          before: Json | null
+          client_id: string
+          connection_id: string
+          created_at: string
+          error: string | null
+          expect: Json | null
+          fields: Json
+          id: string
+          kind: string
+          reverted_by_change_id: string | null
+          reverts_change_id: string | null
+          status: string
+          wp_id: number
+        }
+        Insert: {
+          actor_id?: string | null
+          after?: Json | null
+          applied_at?: string | null
+          before?: Json | null
+          client_id: string
+          connection_id: string
+          created_at?: string
+          error?: string | null
+          expect?: Json | null
+          fields: Json
+          id?: string
+          kind?: string
+          reverted_by_change_id?: string | null
+          reverts_change_id?: string | null
+          status?: string
+          wp_id: number
+        }
+        Update: {
+          actor_id?: string | null
+          after?: Json | null
+          applied_at?: string | null
+          before?: Json | null
+          client_id?: string
+          connection_id?: string
+          created_at?: string
+          error?: string | null
+          expect?: Json | null
+          fields?: Json
+          id?: string
+          kind?: string
+          reverted_by_change_id?: string | null
+          reverts_change_id?: string | null
+          status?: string
+          wp_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wp_changes_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wp_changes_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wp_changes_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "wp_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wp_changes_reverted_by_change_id_fkey"
+            columns: ["reverted_by_change_id"]
+            isOneToOne: false
+            referencedRelation: "wp_changes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wp_changes_reverts_change_id_fkey"
+            columns: ["reverts_change_id"]
+            isOneToOne: false
+            referencedRelation: "wp_changes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wp_connections: {
         Row: {
           ajax_url: string | null
@@ -7443,6 +7536,27 @@ export type Database = {
         Returns: number
       }
       wp_merge_detected: { Args: { p: Json; p_id: string }; Returns: undefined }
+      start_wp_seo_change: {
+        Args: {
+          p_connection_id: string
+          p_fields: Json
+          p_overwrite?: boolean
+          p_wp_id: number
+        }
+        Returns: Json
+      }
+      start_wp_seo_revert: { Args: { p_change_id: string }; Returns: Json }
+      finish_wp_change: {
+        Args: {
+          p_after: Json
+          p_before: Json
+          p_error: string
+          p_id: string
+          p_status: string
+        }
+        Returns: undefined
+      }
+      expire_wp_changes: { Args: never; Returns: number }
     }
     Enums: {
       ai_tool: "chatgpt" | "perplexity" | "gemini" | "ai_overviews" | "claude"

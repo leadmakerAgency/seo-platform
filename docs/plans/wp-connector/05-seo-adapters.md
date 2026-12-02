@@ -2,6 +2,35 @@
 
 **Goal:** `seo.update` writes title, description, focus keyword, canonical and noindex correctly on every supported SEO plugin, purges caches so the change is visible, and every change can be undone.
 
+> **As built (phase 5)**
+> - **Database:** `0072_wp_changes` (applied).
+>   - `wp_changes` (status `pending` | `applied` | `failed` | `conflict`; `reverts_change_id` / `reverted_by_change_id` link an Undo to its original).
+>   - Team functions `start_wp_seo_change` and `start_wp_seo_revert` check the role (admin, manager, writer) and the client. A page with a change still pending in the last 2 minutes refuses a second one.
+>   - Service role: `finish_wp_change` (stores the site's answer on `wp_pages`, writes the activity entry) and `expire_wp_changes` (pending over 10 minutes → failed; run by the content-publish cron).
+> - **Plugin:**
+>   - Adapters in `includes/seo/`. There is no static `detect()`: detection stays central in `Environment` (phase 4), and `Seo_Ops::adapter()` maps its slug to an adapter. Other active SEO plugins are reported as `seo_plugin.others`.
+>   - Ops `seo.get` (scope `content.read`) and `seo.update` (scope `seo.write`). `seo.update` writes only the fields that changed, returns `{changed, before, after, url, purged}`, and a conflict is a 409 with `details: {fields, current}`.
+>   - **Value rules changed from the plan:** title up to 600, description 1,000, focus keyword 200, canonical 1,000 characters. Not `sanitize_text_field`: it removes `%de`-style text and so breaks template variables like `%description%`; tags and control characters are stripped instead.
+>   - **Yoast:** the indexable is rebuilt through Yoast's container. Yoast saves indexables only on production sites (`WP_ENVIRONMENT_TYPE`), as client sites are.
+>   - **Rank Math:** prints nothing until its setup wizard is done or skipped; live sites have done this.
+>   - **AIOSEO:** only 5.0+ (its `savePost()` must patch, not reset, the other fields); older versions get `unsupported`. Robots keys are `default` and `noindex`.
+>   - **TSF:** a custom title also sets `_tsf_title_no_blogname`, so TSF doesn't add " - Site name"; clearing the title brings the suffix back.
+>   - **No SEO plugin:** a "Print SEO tags" setting (on by default) shown only when no SEO plugin is active.
+>   - Cache purge as planned. `litespeed_purge_post` and `cloudflare_purge_by_url` are third-party hooks, allowed by the lint.
+> - **Shockwave:**
+>   - Permission `website.edit` (admin, manager, writer).
+>   - Actions `updateWpPageSeo` and `undoWpChange` (`actions.ts`). They check the fields (`seo-fields.ts`, same rules as the plugin) and the site's `seo.write` scope, start the change in the database, send it (`seo-edit.ts`), record the answer, then recompute the page issues.
+>   - A conflict returns the site's current values; saving again with `overwrite` sends no `expect`.
+>   - Activity wording for `website.seo_updated` / `website.seo_reverted`.
+>   - The UI is phase 6.
+> - **Checks:**
+>   - SQL rolled back: start, pending guard, applied, `wp_pages` and activity, Undo, double Undo refused, overwrite, conflict, bad fields, unknown page, expiry. No viewer or VA account existed to test the role refusal; `require_website_editor` uses the same checks as the other team functions.
+>   - `wp-connector-check.ts`: 19 groups.
+>   - Smoke (`tests/smoke.php`): 146 checks on all 11 PHP/WordPress pairs (PHP 7.4 to 8.5, WordPress 6.0 to 7.1.5).
+>   - Real SEO plugins (`npm run wp:test-seo`, `bin/test-seo.mjs`): Yoast 29.0, Rank Math 1.0.283, AIOSEO 5.0.6.1, SEOPress 10.4, TSF 5.2.3 and none, each in two runs (indexed and noindexed page), all 12 passed on PHP 8.3 / WordPress 7.1.5. They check the round trip, clearing, noindex, conflict, template variables, Yoast's indexable, and the tags printed in `<head>`.
+>   - PHPCS (WPCS) 0 errors, 0 warnings; Plugin Check 0/0 (2 accepted by design, as in phase 2).
+>   - Not done yet: the live checks on real sites (with your yes).
+
 ## Adapter interface (`includes/seo/interface-adapter.php`)
 
 ```php
@@ -64,20 +93,20 @@ Every call is guarded with `function_exists`/`has_action`.
 
 ## Shockwave: history and Undo
 
-- **`wp_changes`** (in `0071_wp_changes.sql`): `id, client_id, connection_id, wp_id, kind ('seo'|'post'|'redirect'|'schema'), fields jsonb, before jsonb, after jsonb, status ('pending'|'applied'|'failed'|'reverted'), error, actor, created_at, applied_at, reverted_by_change_id`.
+- **`wp_changes`** (built as `0072_wp_changes.sql`): `id, client_id, connection_id, wp_id, kind ('seo'|'post'|'redirect'|'schema'), fields jsonb, before jsonb, after jsonb, status ('pending'|'applied'|'failed'|'reverted'), error, actor, created_at, applied_at, reverted_by_change_id`.
 - **Flow:**
   - `updatePageSeo(connectionId, wpId, fields)` (permission `website.edit`: admin, manager, writer) → insert `pending` → `callSite('seo.update', {expect: current wp_pages values})` → `applied` + update `wp_pages`, or `failed` / `conflict` (offer "use the site's current values" / "overwrite").
   - **Undo** sends `before` as a new change linked to the original.
 - **Activity:** `website.seo_updated` / `website.seo_reverted`.
 
 ## Checks
-- [ ] **PHPUnit, per adapter** (with the real plugin installed in Playground through the blueprint `installPlugin`):
+- [x] **PHPUnit, per adapter** (as `tests/seo-plugins.php` in Playground; see As built) (with the real plugin installed in Playground through the blueprint `installPlugin`):
   - set, get round-trip;
   - clearing falls back to the template;
   - noindex on and off;
-  - Yoast's indexable reflects the change (`YoastSEO()->meta->for_post($id)->title`);
+  - Yoast's indexable reflects the change (read from Yoast's indexable repository: `meta->for_post()` caches within a request);
   - Rank Math's robots array keeps the other values;
   - AIOSEO's model saved;
   - the native output prints tags only without an SEO plugin.
 - [ ] **Live, on a site per SEO plugin:** change the title and meta in Shockwave, then fetch the page HTML: `<title>` and `<meta name="description">` changed (after cache purge, with LiteSpeed and WP Rocket active). Undo restores them.
-- [ ] **Conflict:** edit in WordPress, then edit in Shockwave with the old `expect` → conflict message.
+- [x] **Conflict** (tested in Playground and in SQL; still to see live): edit in WordPress, then edit in Shockwave with the old `expect` → conflict message.

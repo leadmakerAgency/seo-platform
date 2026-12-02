@@ -522,6 +522,138 @@ lmc_check( 'All in One SEO fields (its own table)', 'AIO title' === $aio['title'
 $none = Seo_Reader::read( $about_id, 'aioseo' );
 lmc_check( 'All in One SEO: no row means defaults', null === $none['title'] && ! $none['noindex'] );
 
+// 6c. SEO edits (phase 5). No SEO plugin here: the native adapter, plus each meta adapter's storage.
+use LeadMaker\Connector\Native_Seo;
+use LeadMaker\Connector\Seo_Ops;
+
+$got = lmc_op( 'seo.get', array( 'id' => $about_id ) )['body']['data'];
+lmc_check( 'seo.get: native adapter and its fields', 'none' === $got['seo_plugin'] && array( 'title', 'description', 'canonical', 'noindex' ) === $got['supports'] && null === $got['fields']['title'], $got );
+
+// The log already holds 1,000 rows from section 4, so count by the newest id.
+$log_count = static function () {
+	return (int) Log::recent( 1 )[0]['id'];
+};
+$logs_before = $log_count();
+$r           = lmc_op( 'seo.update', array( 'id' => $about_id, 'fields' => array( 'title' => 'About our <b>pool</b> team', 'description' => "Meet   the team\nthat cleans pools." ) ) );
+$d           = $r['body']['data'];
+lmc_check(
+	'seo.update writes the fields, tags and line breaks removed',
+	200 === $r['status'] && array( 'title', 'description' ) === $d['changed'] && 'About our pool team' === $d['after']['title'] && 'Meet the team that cleans pools.' === $d['after']['description']
+		&& null === $d['before']['title'] && 'About our pool team' === get_post_meta( $about_id, '_lmc_seo_title', true ) && in_array( 'core', $d['purged'], true ) && get_permalink( $about_id ) === $d['url'],
+	$r
+);
+$entry = Log::recent( 1 )[0];
+lmc_check( 'seo.update logged', $logs_before + 1 === $log_count() && 'seo.update' === $entry['op'] && 'leadmaker' === $entry['source'] && $about_id === (int) $entry['object_id'] && false !== strpos( $entry['summary'], 'SEO title, meta description' ), $entry );
+$r = lmc_op( 'seo.update', array( 'id' => $about_id, 'fields' => array( 'title' => 'About our pool team' ) ) );
+lmc_check( 'same value again: nothing written, nothing logged', 200 === $r['status'] && array() === $r['body']['data']['changed'] && $logs_before + 1 === $log_count() && array() === $r['body']['data']['purged'], $r );
+
+$r = lmc_op( 'seo.update', array( 'id' => $about_id, 'fields' => array( 'title' => 'Overwrite' ), 'expect' => array( 'title' => 'Something older', 'noindex' => false ) ) );
+lmc_check(
+	'expect differs: conflict with the current values, nothing written',
+	409 === $r['status'] && 'conflict' === $r['body']['error']['code'] && array( 'title' ) === $r['body']['error']['details']['fields']
+		&& 'About our pool team' === $r['body']['error']['details']['current']['title'] && 'About our pool team' === get_post_meta( $about_id, '_lmc_seo_title', true ),
+	$r
+);
+$r = lmc_op( 'seo.update', array( 'id' => $about_id, 'fields' => array( 'title' => 'About the  team' ), 'expect' => array( 'title' => 'About our pool  team', 'description' => 'Meet the team that cleans pools.', 'focus_keyword' => 'ignored: not supported' ) ) );
+lmc_check( 'expect matches (spacing ignored): written', 200 === $r['status'] && 'About the team' === $r['body']['data']['after']['title'], $r );
+
+$r = lmc_op( 'seo.update', array( 'id' => $about_id, 'fields' => array( 'title' => '%%title%% %%sep%% %%date%% | %description%' ) ) );
+lmc_check( 'template variables kept intact', 200 === $r['status'] && '%%title%% %%sep%% %%date%% | %description%' === $r['body']['data']['after']['title'] && $r['body']['data']['after']['template'], $r );
+$r = lmc_op( 'seo.update', array( 'id' => $about_id, 'fields' => array( 'title' => '', 'noindex' => true, 'canonical' => str_replace( '://', '://www.', home_url( '/about/' ) ) ) ) );
+lmc_check(
+	'clearing a field, noindex on, canonical on this site (www allowed)',
+	200 === $r['status'] && null === $r['body']['data']['after']['title'] && '' === get_post_meta( $about_id, '_lmc_seo_title', true ) && $r['body']['data']['after']['noindex'] && '1' === get_post_meta( $about_id, '_lmc_noindex', true ),
+	$r
+);
+$r = lmc_op( 'seo.update', array( 'id' => $about_id, 'fields' => array( 'noindex' => false, 'canonical' => '' ) ) );
+lmc_check( 'noindex off removes the key', 200 === $r['status'] && ! $r['body']['data']['after']['noindex'] && ! metadata_exists( 'post', $about_id, '_lmc_noindex' ) && null === $r['body']['data']['after']['canonical'], $r );
+
+$bad = array(
+	'focus keyword not supported here' => array( 422, 'unsupported', array( 'focus_keyword' => 'pool' ) ),
+	'unknown field'                    => array( 400, 'invalid', array( 'robots' => 'noindex' ) ),
+	'no fields'                        => array( 400, 'invalid', array() ),
+	'title too long'                   => array( 400, 'invalid', array( 'title' => str_repeat( 'a', 601 ) ) ),
+	'canonical on another site'        => array( 400, 'invalid', array( 'canonical' => 'https://evil.example/' ) ),
+	'canonical not http'               => array( 400, 'invalid', array( 'canonical' => 'javascript:alert(1)' ) ),
+	'noindex not a boolean'            => array( 400, 'invalid', array( 'noindex' => 'yes' ) ),
+	'title not text'                   => array( 400, 'invalid', array( 'title' => array( 'x' ) ) ),
+);
+foreach ( $bad as $name => $case ) {
+	$r = lmc_op( 'seo.update', array( 'id' => $about_id, 'fields' => $case[2] ) );
+	lmc_check( "seo.update refuses: $name", $case[0] === $r['status'] && $case[1] === $r['body']['error']['code'], $r );
+}
+lmc_check( 'seo.update: drafts editable, trash and unknown ids not', 200 === lmc_op( 'seo.update', array( 'id' => $draft_id, 'fields' => array( 'description' => 'Draft text' ) ) )['status'] && 404 === lmc_op( 'seo.update', array( 'id' => $trash_id, 'fields' => array( 'title' => 'x' ) ) )['status'] && 404 === lmc_op( 'seo.update', array( 'id' => 999999, 'fields' => array( 'title' => 'x' ) ) )['status'] );
+lmc_check( 'content.list shows native SEO fields', 'Meet the team that cleans pools.' === lmc_op( 'content.get', array( 'id' => $about_id ) )['body']['data']['seo']['description'] );
+
+// A WordPress user who may not edit the page.
+$sub_id = wp_insert_user( array( 'user_login' => 'lmc_sub_' . wp_generate_password( 4, false ), 'user_pass' => wp_generate_password(), 'role' => 'subscriber' ) );
+$saved  = get_option( 'lmc_connection' );
+update_option( 'lmc_connection', array_merge( $saved, array( 'user_id' => $sub_id ) ), false );
+$r = lmc_op( 'seo.update', array( 'id' => $about_id, 'fields' => array( 'title' => 'Hacked' ) ) );
+lmc_check( 'seo.update runs with the approving user’s capabilities', 403 === $r['status'] && 'forbidden' === $r['body']['error']['code'], $r );
+update_option( 'lmc_connection', $saved, false );
+
+$settings                        = Settings::get();
+$settings['scopes']['seo.write'] = false;
+Settings::save( $settings );
+$r = lmc_op( 'seo.update', array( 'id' => $about_id, 'fields' => array( 'title' => 'x' ) ) );
+lmc_check( 'editing switched off: seo.update refused, seo.get still works', 403 === $r['status'] && 'scope_disabled' === $r['body']['error']['code'] && 200 === lmc_op( 'seo.get', array( 'id' => $about_id ) )['status'] );
+$settings['scopes']['seo.write'] = true;
+Settings::save( $settings );
+
+// What visitors see: the native tags, only without an SEO plugin and with the setting on.
+update_post_meta( $about_id, '_lmc_seo_title', 'Pools & <More>' );
+update_post_meta( $about_id, '_lmc_noindex', '1' );
+update_post_meta( $about_id, '_lmc_canonical', home_url( '/canonical/' ) );
+query_posts( array( 'page_id' => $about_id ) );
+$native = new Native_Seo();
+ob_start();
+$native->description();
+$printed = ob_get_clean();
+$robots  = $native->robots( array( 'max-image-preview' => 'large' ) );
+lmc_check(
+	'native output: title, description, canonical, noindex',
+	Native_Seo::active() && 'Pools &amp; &lt;More&gt;' === $native->title( 'Default' ) && '<meta name="description" content="Meet the team that cleans pools." />' === trim( $printed )
+		&& ! empty( $robots['noindex'] ) && 'large' === $robots['max-image-preview'] && home_url( '/canonical/' ) === $native->canonical( 'x', get_post( $about_id ) ),
+	array( $native->title( 'Default' ), $printed, $robots )
+);
+query_posts( array( 'p' => $post_id ) );
+lmc_check( 'native output: pages without values keep WordPress’s defaults', 'Default' === $native->title( 'Default' ) && array() === $native->robots( array() ) );
+wp_reset_query();
+$settings               = Settings::get();
+$settings['native_seo'] = false;
+Settings::save( $settings );
+lmc_check( 'native output off when the site owner turns it off', ! Native_Seo::active() );
+$settings['native_seo'] = true;
+Settings::save( $settings );
+
+// Each meta adapter's storage (the real SEO plugins are covered by tests/seo-plugins.php).
+$seo_post = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Adapter post' ) );
+update_post_meta( $seo_post, 'rank_math_robots', array( 'nofollow', 'noarchive' ) );
+update_post_meta( $seo_post, 'rank_math_focus_keyword', 'old one, second one' );
+$rank_math = Seo_Ops::adapter( 'rankmath' );
+$rank_math->set( $seo_post, array( 'noindex' => true, 'focus_keyword' => 'new, keyword' ) );
+$robots = get_post_meta( $seo_post, 'rank_math_robots', true );
+lmc_check( 'Rank Math: noindex added, other robots kept; first keyword replaced', array( 'nofollow', 'noarchive', 'noindex' ) === $robots && 'new keyword,second one' === get_post_meta( $seo_post, 'rank_math_focus_keyword', true ), array( $robots, get_post_meta( $seo_post, 'rank_math_focus_keyword', true ) ) );
+$rank_math->set( $seo_post, array( 'noindex' => false, 'focus_keyword' => '' ) );
+lmc_check( 'Rank Math: noindex off keeps the rest; clearing the keyword keeps the others', array( 'nofollow', 'noarchive', 'index' ) === get_post_meta( $seo_post, 'rank_math_robots', true ) && 'second one' === get_post_meta( $seo_post, 'rank_math_focus_keyword', true ) );
+update_post_meta( $seo_post, 'rank_math_robots', array( 'noindex' ) );
+$rank_math->set( $seo_post, array( 'noindex' => false ) );
+lmc_check( 'Rank Math: nothing left goes back to the defaults', ! metadata_exists( 'post', $seo_post, 'rank_math_robots' ) );
+$seopress = Seo_Ops::adapter( 'seopress' );
+$seopress->set( $seo_post, array( 'noindex' => true, 'title' => 'SP title', 'canonical' => home_url( '/c/' ) ) );
+lmc_check( 'SEOPress: noindex stored as yes', 'yes' === get_post_meta( $seo_post, '_seopress_robots_index', true ) && 'SP title' === $seopress->get( $seo_post )['title'] && home_url( '/c/' ) === get_post_meta( $seo_post, '_seopress_robots_canonical', true ) );
+$seopress->set( $seo_post, array( 'noindex' => false ) );
+lmc_check( 'SEOPress: noindex off removes it', ! metadata_exists( 'post', $seo_post, '_seopress_robots_index' ) );
+$tsf = Seo_Ops::adapter( 'tsf' );
+$tsf->set( $seo_post, array( 'title' => 'TSF title', 'noindex' => true ) );
+lmc_check( 'The SEO Framework: keys and no focus keyword', array( 'title', 'description', 'canonical', 'noindex' ) === $tsf->supports() && 'TSF title' === get_post_meta( $seo_post, '_genesis_title', true ) && '1' === get_post_meta( $seo_post, '_genesis_noindex', true ) );
+$yoast = Seo_Ops::adapter( 'yoast' );
+$yoast->set( $seo_post, array( 'description' => 'Yoast "quoted" \\ text', 'focus_keyword' => 'pool' ) );
+lmc_check( 'Yoast: meta written as is (slashes kept); no Yoast loaded is fine', 'Yoast "quoted" \\ text' === get_post_meta( $seo_post, '_yoast_wpseo_metadesc', true ) && 'pool' === $yoast->get( $seo_post )['focus_keyword'] );
+$aioseo = Seo_Ops::adapter( 'aioseo' )->set( $seo_post, array( 'title' => 'x' ) );
+lmc_check( 'All in One SEO not loaded: writes refused, not guessed', is_wp_error( $aioseo ) && 'unsupported' === $aioseo->get_error_code() );
+
 update_post_meta( $post_id, '_yoast_wpseo_title', '%%title%% %%sep%% %%sitename%%' );
 update_post_meta( $post_id, '_yoast_wpseo_metadesc', 'Keep your pool clean.' );
 update_post_meta( $post_id, '_yoast_wpseo_meta-robots-noindex', '1' );
@@ -604,6 +736,7 @@ wp_cache_flush();
 $left = $wpdb->get_col( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE 'lmc%' OR option_name LIKE '%transient%lmc%'" );
 lmc_check( 'uninstall removes options and transients', empty( $left ), $left );
 lmc_check( 'uninstall drops tables', ! lmc_table_exists( 'lmc_log' ) && ! lmc_table_exists( 'lmc_redirects' ) );
+lmc_check( 'uninstall removes the native SEO fields', 0 === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key LIKE '\_lmc\_%'" ) );
 
 $deleted = delete_plugins( array( $plugin ) );
 lmc_check( 'plugin files delete cleanly', true === $deleted && ! file_exists( WP_PLUGIN_DIR . '/leadmaker-connector' ), is_wp_error( $deleted ) ? $deleted->get_error_message() : $deleted );

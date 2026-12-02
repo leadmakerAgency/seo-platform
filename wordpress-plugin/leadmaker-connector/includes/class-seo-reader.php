@@ -1,8 +1,8 @@
 <?php
 /**
- * Reads the SEO fields each SEO plugin stores for a post (read-only; writing comes with the
- * SEO adapters). Values are what the site owner typed: they may still contain the plugin's
- * template variables (%%title%%, %title%…), flagged as "template".
+ * Reads the SEO fields each SEO plugin stores for a post (the adapters in includes/seo write
+ * them). Values are what the site owner typed: they may still contain the plugin's template
+ * variables (%%title%%, %title%…), flagged as "template".
  *
  * @package LeadMaker\Connector
  */
@@ -17,7 +17,8 @@ defined( 'ABSPATH' ) || exit;
 final class Seo_Reader {
 
 	/**
-	 * Post meta keys per SEO plugin (AIOSEO keeps its own table instead).
+	 * Post meta keys per SEO plugin (AIOSEO keeps its own table instead). 'none' is our own
+	 * storage for sites without an SEO plugin (printed by Native_Seo).
 	 */
 	const META = array(
 		'yoast'    => array(
@@ -49,6 +50,12 @@ final class Seo_Reader {
 			'canonical'   => '_genesis_canonical_uri',
 			'noindex'     => '_genesis_noindex',
 			'nofollow'    => '_genesis_nofollow',
+		),
+		'none'     => array(
+			'title'       => '_lmc_seo_title',
+			'description' => '_lmc_seo_description',
+			'canonical'   => '_lmc_canonical',
+			'noindex'     => '_lmc_noindex',
 		),
 	);
 
@@ -117,7 +124,7 @@ final class Seo_Reader {
 			$nofollow = 'yes' === $meta( $keys['nofollow'] );
 		} else {
 			$noindex  = '1' === $meta( $keys['noindex'] );
-			$nofollow = '1' === $meta( $keys['nofollow'] );
+			$nofollow = isset( $keys['nofollow'] ) && '1' === $meta( $keys['nofollow'] );
 		}
 
 		$focus = isset( $keys['focus'] ) ? $meta( $keys['focus'] ) : '';

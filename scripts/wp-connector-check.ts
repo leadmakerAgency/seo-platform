@@ -12,6 +12,11 @@ import {
   sameIssues,
   type PageForIssues,
 } from "../src/features/wp-connector/issues"
+import {
+  cleanCanonical,
+  cleanSeoFields,
+  cleanSeoText,
+} from "../src/features/wp-connector/seo-fields"
 import { isLocked, planSync, stateAfter } from "../src/features/wp-connector/sync-plan"
 import { callSite, transportUrl, type SiteTarget } from "../src/lib/wp-connector/client"
 import {
@@ -256,6 +261,67 @@ async function main() {
     assert.ok(!r.ok && r.code === "scope_disabled" && r.transport === "ajax")
     assert.equal(calls.length, 1)
     assert.ok(calls[0].url.includes("action=lmc_rpc"))
+  })
+
+  await group("callSite: a conflict keeps the site's current values", async () => {
+    const { fetcher } = fake(() => ({
+      status: 409,
+      body: JSON.stringify({
+        ok: false,
+        error: {
+          code: "conflict",
+          message: "changed",
+          details: { fields: ["title"], current: { title: "Edited in WP", noindex: false } },
+        },
+      }),
+    }))
+    const r = await callSite(target, SECRET, "seo.update", {}, { fetcher })
+    assert.ok(!r.ok && r.code === "conflict")
+    assert.deepEqual(r.details, {
+      fields: ["title"],
+      current: { title: "Edited in WP", noindex: false },
+    })
+    const plain = fake(() => ({
+      status: 400,
+      body: JSON.stringify({ ok: false, error: { code: "invalid", message: "x", details: [1] } }),
+    }))
+    const r2 = await callSite(target, SECRET, "seo.update", {}, { fetcher: plain.fetcher })
+    assert.ok(!r2.ok && r2.details === undefined, "details must be an object")
+  })
+
+  await group("SEO fields: the plugin's checks", () => {
+    const home = "https://example.com"
+    assert.equal(cleanSeoText("  <b>Best</b>\tplumber \n in   Leeds "), "Best plumber in Leeds")
+    assert.equal(
+      cleanSeoText("%%title%% %%sep%% %sitename% %de"),
+      "%%title%% %%sep%% %sitename% %de",
+    )
+    assert.deepEqual(
+      cleanSeoFields({ title: " New ", noindex: true, description: null }, { homeUrl: home }),
+      { ok: true, fields: { title: "New", noindex: true, description: "" } },
+    )
+    assert.ok(!cleanSeoFields({}, { homeUrl: home }).ok)
+    assert.ok(!cleanSeoFields(null, { homeUrl: home }).ok)
+    assert.ok(!cleanSeoFields({ robots: "x" }, { homeUrl: home }).ok)
+    assert.ok(!cleanSeoFields({ noindex: "yes" }, { homeUrl: home }).ok)
+    assert.ok(!cleanSeoFields({ title: 5 }, { homeUrl: home }).ok)
+    assert.ok(!cleanSeoFields({ title: "x".repeat(601) }, { homeUrl: home }).ok)
+    assert.ok(cleanSeoFields({ title: "é".repeat(600) }, { homeUrl: home }).ok)
+    assert.ok(cleanSeoFields({ title: "😀".repeat(600) }, { homeUrl: home }).ok, "code points")
+    assert.ok(!cleanSeoFields({ focus_keyword: "k".repeat(201) }, { homeUrl: home }).ok)
+    const tsf = cleanSeoFields({ focus_keyword: "plumber" }, { homeUrl: home, supports: ["title"] })
+    assert.ok(!tsf.ok && /no focus keyword field/.test(tsf.error))
+    assert.equal(cleanCanonical("https://www.example.com/a", home), "https://www.example.com/a")
+    assert.equal(cleanCanonical("http://example.com/a?b=1", home), "http://example.com/a?b=1")
+    assert.equal(cleanCanonical("https://other.com/a", home), null)
+    assert.equal(cleanCanonical("javascript:alert(1)", home), null)
+    assert.equal(cleanCanonical("https://u:p@example.com/", home), null)
+    assert.equal(cleanCanonical("/relative", home), null)
+    assert.ok(!cleanSeoFields({ canonical: "https://evil.com/" }, { homeUrl: home }).ok)
+    assert.deepEqual(cleanSeoFields({ canonical: "" }, { homeUrl: home }), {
+      ok: true,
+      fields: { canonical: "" },
+    })
   })
 
   await group("callSite: readable failures", async () => {
@@ -595,6 +661,11 @@ async function main() {
     assert.match(siteProblem({ blog_public: true, scopes: ["seo.write"] }) ?? "", /Read your pages/)
     assert.equal(siteProblem({ blog_public: true, scopes: ["content.read"] }), null)
     assert.deepEqual(scopesFrom(["content.read", 5, "x"]), ["content.read"])
+    const withSupports = siteSnapshot({
+      seo_plugin: { slug: "tsf", supports: ["title", "description", "robots", 3] },
+    })
+    assert.deepEqual(withSupports?.seo_plugin.supports, ["title", "description"])
+    assert.equal(siteSnapshot({ seo_plugin: { slug: "yoast" } })?.seo_plugin.supports, undefined)
   })
 
   console.log(`${n} groups pass`)

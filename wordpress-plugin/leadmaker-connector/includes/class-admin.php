@@ -142,9 +142,20 @@ final class Admin {
 		foreach ( Settings::SCOPES as $scope ) {
 			$settings['scopes'][ $scope ] = in_array( $scope, $posted, true );
 		}
+		// The "Print SEO tags" box is only on the form when no SEO plugin is active.
+		if ( isset( $_POST['lmc_native_seo_shown'] ) ) {
+			$settings['native_seo'] = ! empty( $_POST['lmc_native_seo'] );
+		}
 		Settings::save( $settings );
 
 		$after = Settings::get();
+		if ( $after['native_seo'] !== $before['native_seo'] ) {
+			Log::add(
+				'admin',
+				'settings.native_seo',
+				$after['native_seo'] ? __( 'Turned on printing SEO tags', 'leadmaker-connector' ) : __( 'Turned off printing SEO tags', 'leadmaker-connector' )
+			);
+		}
 		if ( $after['scopes'] !== $before['scopes'] ) {
 			Log::add( 'admin', 'settings.scopes', __( 'Changed what LeadMaker can do', 'leadmaker-connector' ), '', 0, $before['scopes'], $after['scopes'] );
 			do_action( 'leadmaker_connector_scopes_changed', $after['scopes'], $before['scopes'] );
@@ -337,6 +348,18 @@ final class Admin {
 								</li>
 							<?php endforeach; ?>
 						</ul>
+						<?php if ( 'none' === Environment::seo_plugin()['slug'] ) : ?>
+							<input type="hidden" name="lmc_native_seo_shown" value="1" />
+							<p>
+								<label>
+									<input type="checkbox" name="lmc_native_seo" value="1" <?php checked( ! empty( $settings['native_seo'] ) ); ?> />
+									<span>
+										<strong><?php esc_html_e( 'Print SEO tags', 'leadmaker-connector' ); ?></strong>
+										<span class="lmc-muted"><?php esc_html_e( 'This site has no SEO plugin, so the plugin adds the page titles and meta descriptions LeadMaker sets to your pages. Turns off by itself when you install an SEO plugin.', 'leadmaker-connector' ); ?></span>
+									</span>
+								</label>
+							</p>
+						<?php endif; ?>
 						<?php submit_button( __( 'Save changes', 'leadmaker-connector' ), 'secondary', 'submit', false ); ?>
 					</form>
 				</section>

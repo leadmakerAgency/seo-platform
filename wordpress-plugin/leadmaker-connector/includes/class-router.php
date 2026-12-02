@@ -126,6 +126,14 @@ final class Router {
 				'scope' => 'content.read',
 				'run'   => array( Content_Ops::class, 'get_item' ),
 			),
+			'seo.get'               => array(
+				'scope' => 'content.read',
+				'run'   => array( Seo_Ops::class, 'get_item' ),
+			),
+			'seo.update'            => array(
+				'scope' => 'seo.write',
+				'run'   => array( Seo_Ops::class, 'update' ),
+			),
 		);
 	}
 
@@ -180,7 +188,8 @@ final class Router {
 		if ( is_wp_error( $data ) ) {
 			$error_data = $data->get_error_data();
 			$status     = is_array( $error_data ) && isset( $error_data['status'] ) ? (int) $error_data['status'] : 400;
-			return self::error( $status, $data->get_error_code(), $data->get_error_message() );
+			$details    = is_array( $error_data ) && isset( $error_data['details'] ) ? $error_data['details'] : null;
+			return self::error( $status, $data->get_error_code(), $data->get_error_message(), $details );
 		}
 		return array(
 			'status' => 200,
@@ -195,20 +204,25 @@ final class Router {
 	/**
 	 * An error answer.
 	 *
-	 * @param int    $status  HTTP status.
-	 * @param string $code    Stable error code.
-	 * @param string $message Short message (no secrets).
+	 * @param int        $status  HTTP status.
+	 * @param string     $code    Stable error code.
+	 * @param string     $message Short message (no secrets).
+	 * @param array|null $details Data for LeadMaker (a conflict's current values).
 	 * @return array{status:int,body:array}
 	 */
-	private static function error( $status, $code, $message ) {
+	private static function error( $status, $code, $message, $details = null ) {
+		$error = array(
+			'code'    => $code,
+			'message' => $message,
+		);
+		if ( null !== $details ) {
+			$error['details'] = $details;
+		}
 		return array(
 			'status' => $status,
 			'body'   => array(
 				'ok'             => false,
-				'error'          => array(
-					'code'    => $code,
-					'message' => $message,
-				),
+				'error'          => $error,
 				'plugin_version' => VERSION,
 			),
 		);

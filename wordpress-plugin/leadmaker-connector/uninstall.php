@@ -35,6 +35,11 @@ function clean_site() {
 
 	wp_clear_scheduled_hook( 'lmc_daily' );
 
+	// SEO fields stored for sites without an SEO plugin (printed only while the plugin is active).
+	foreach ( array( '_lmc_seo_title', '_lmc_seo_description', '_lmc_canonical', '_lmc_noindex' ) as $key ) {
+		delete_post_meta_by_key( $key );
+	}
+
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- removing our own tables on uninstall.
 	$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}lmc_log" );
 	$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}lmc_redirects" );

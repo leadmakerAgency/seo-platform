@@ -226,7 +226,7 @@ export async function recomputeIssues(
 
 /**
  * Background work for connector sites, from the content-publish cron (every 5 minutes):
- * the daily health check, then due syncs (resumed full syncs first). Bounded by `budgetMs`.
+ * stuck changes are closed, then the daily health check, then due syncs (resumed full syncs first). Bounded by `budgetMs`.
  */
 export async function runConnectorJobs(
   admin: Db,
@@ -236,6 +236,12 @@ export async function runConnectorJobs(
   const started = Date.now()
   const left = () => budgetMs - (Date.now() - started)
   const out = { checked: 0, synced: 0 }
+
+  // SEO changes whose request never came back (the server stopped mid-way) become failed.
+  await admin.rpc("expire_wp_changes").then(
+    () => null,
+    () => null,
+  )
 
   const { data: stale } = await admin
     .from("wp_connections")

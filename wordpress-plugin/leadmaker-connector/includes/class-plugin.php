@@ -56,6 +56,7 @@ final class Plugin {
 	private function hooks() {
 		$this->router = new Router();
 		$this->router->hooks();
+		( new Native_Seo() )->hooks();
 
 		add_action( 'init', array( $this, 'load_textdomain' ) );
 		add_action( 'plugins_loaded', array( Log::class, 'maybe_upgrade' ) );

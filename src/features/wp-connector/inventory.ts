@@ -106,7 +106,14 @@ export type SiteSnapshot = {
   permalinks_pretty: boolean
   blog_public: boolean
   theme: { name: string | null; version: string | null; parent: string | null }
-  seo_plugin: { slug: string; name: string | null; version: string | null; supports_focus: boolean }
+  seo_plugin: {
+    slug: string
+    name: string | null
+    version: string | null
+    supports_focus: boolean
+    /** The fields LeadMaker can change; missing on plugin builds before SEO edits. */
+    supports?: string[]
+  }
   page_builder: string | null
   cache_plugins: string[]
   security_plugins: string[]
@@ -170,6 +177,15 @@ export function siteSnapshot(info: unknown, now = new Date()): SiteSnapshot | nu
       name: str(seo.name, 60),
       version: str(seo.version, 40),
       supports_focus: bool(seo.supports_focus),
+      ...(Array.isArray(seo.supports)
+        ? {
+            supports: seo.supports.filter(
+              (f): f is string =>
+                typeof f === "string" &&
+                ["title", "description", "focus_keyword", "canonical", "noindex"].includes(f),
+            ),
+          }
+        : {}),
     },
     page_builder: slugish(i.page_builder),
     cache_plugins: list(i.cache_plugins, 20),

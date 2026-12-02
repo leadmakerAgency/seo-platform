@@ -40,6 +40,14 @@ const TARGET_LABELS: Record<string, string> = {
   ...Object.fromEntries(DELIVERABLES.map((k) => [k, DELIVERABLE_META[k].many])),
 }
 
+const SEO_FIELD_WORDS: Record<string, string> = {
+  title: "the SEO title",
+  description: "the meta description",
+  focus_keyword: "the focus keyword",
+  canonical: "the canonical URL",
+  noindex: "noindex",
+}
+
 const deliverable = (kind: unknown, n: number) => {
   const meta = DELIVERABLE_META[kind as DeliverableKind]
   if (!meta) return "items"
@@ -324,6 +332,17 @@ export function describeActivity(entry: ActivityLike): string {
           : `disconnected the WordPress site ${str(m.site)}`
     case "connection.wp_problem":
       return `found a problem with the WordPress site ${str(m.site)}${str(m.error) ? `: ${str(m.error)}` : ""}`
+    case "website.seo_updated":
+    case "website.seo_reverted": {
+      const fields = Array.isArray(m.fields)
+        ? m.fields.map((f) => SEO_FIELD_WORDS[str(f)] ?? "").filter(Boolean)
+        : []
+      const what = listOf(fields) || "the SEO"
+      const page = str(m.page) ? `“${str(m.page)}”` : "a page"
+      return entry.action === "website.seo_reverted"
+        ? `undid a change to ${what} of ${page} on ${str(m.site) || "WordPress"}`
+        : `changed ${what} of ${page} on ${str(m.site) || "WordPress"}`
+    }
     case "content.article_failed":
       return `couldn't publish the article “${str(m.title)}”${str(m.error) ? `: ${str(m.error)}` : ""}`
     case "content.article_deleted":

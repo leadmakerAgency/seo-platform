@@ -42,6 +42,28 @@ final class Environment {
 	}
 
 	/**
+	 * Other active SEO plugins besides the one LeadMaker uses (running two is a problem worth
+	 * telling the site owner about).
+	 *
+	 * @return string[]
+	 */
+	public static function other_seo_plugins() {
+		$found = array();
+		foreach ( array(
+			'yoast'    => 'WPSEO_VERSION',
+			'rankmath' => 'RANK_MATH_VERSION',
+			'aioseo'   => 'AIOSEO_VERSION',
+			'seopress' => 'SEOPRESS_VERSION',
+			'tsf'      => 'THE_SEO_FRAMEWORK_VERSION',
+		) as $slug => $constant ) {
+			if ( defined( $constant ) ) {
+				$found[] = $slug;
+			}
+		}
+		return array_slice( $found, 1 );
+	}
+
+	/**
 	 * The page builder in use, if any.
 	 *
 	 * @return string|null
