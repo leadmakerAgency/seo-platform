@@ -17,6 +17,7 @@ import { saveWebsite } from "../../public-actions"
 import type { WebsitePatchInput } from "../../schemas"
 import { ChoiceButtons, Field, inputClass, SaveIndicator, selectClass } from "./fields"
 import { GitAccess } from "./git-access"
+import { WpConnectorAccess } from "./wp-connector-access"
 import { useAutosave } from "./use-autosave"
 
 const INSTRUCTIONS: Partial<Record<WebsitePlatform, (email: string) => string[]>> = {
@@ -69,6 +70,8 @@ export function WebsiteStep({
   website,
   git = null,
   gitReady = false,
+  wp = null,
+  wpReady = false,
   agencyEmail,
   readOnly,
   onSteps,
@@ -78,6 +81,9 @@ export function WebsiteStep({
   website: OnboardingData["website"]
   git?: OnboardingData["git"]
   gitReady?: boolean
+  wp?: OnboardingData["wp"]
+  /** The LeadMaker Connector plugin can be offered (it's switched on and a release exists). */
+  wpReady?: boolean
   agencyEmail: string
   readOnly: boolean
   onSteps: (s: StepStatuses) => void
@@ -102,6 +108,11 @@ export function WebsiteStep({
   const steps = v.platform ? INSTRUCTIONS[v.platform]?.(agencyEmail) : undefined
   const noSite = v.platform === "none"
   const gitCms = v.platform === "git_cms"
+  // WordPress: the plugin first, inviting us as the other way. A site that's already connected
+  // keeps showing its status even if the plugin is no longer offered.
+  const connector = v.platform === "wordpress" && (wpReady || wp !== null)
+  // Once the plugin is connected there is nothing left to ask: the "invite us" way is hidden.
+  const [wpConnected, setWpConnected] = useState(wp?.status === "connected")
 
   return (
     <div className="flex flex-col gap-8">
@@ -199,41 +210,57 @@ export function WebsiteStep({
               onLater={() => set("access_status", "later")}
             />
           ) : (
-            <section className="flex flex-col gap-4 rounded-lg border bg-card p-4">
-              <h3 className="text-lg font-semibold tracking-tight">Give us access</h3>
-              {steps ? (
-                <ol className="flex flex-col gap-2">
-                  {steps.map((s, i) => (
-                    <li key={i} className="flex gap-3 text-[15px] leading-relaxed">
-                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium">
-                        {i + 1}
-                      </span>
-                      <span className="pt-0.5">{s}</span>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="text-[15px] text-muted-foreground">
-                  Invite <strong className="font-medium text-foreground">{agencyEmail}</strong> as
-                  an administrator or editor, or share a login on the next step. If someone else
-                  built your site, you can also forward this to them.
-                </p>
+            <>
+              {connector && (
+                <WpConnectorAccess
+                  token={token}
+                  wp={wp}
+                  siteUrl={v.url}
+                  readOnly={readOnly || !wpReady}
+                  onSteps={onSteps}
+                  onConnected={() => setWpConnected(true)}
+                />
               )}
-              <ChoiceButtons
-                label="Website access"
-                value={v.access_status === "todo" ? null : v.access_status}
-                options={[
-                  { value: "invited_us", label: "I've invited you" },
-                  { value: "login_in_vault", label: "I'll share a login instead" },
-                  { value: "later", label: "Later / I need help" },
-                ]}
-                onChange={(s) => {
-                  if (readOnly) return
-                  set("access_status", s)
-                  if (s === "login_in_vault") onGoToLogins()
-                }}
-              />
-            </section>
+              {!(connector && wpConnected) && (
+                <section className="flex flex-col gap-4 rounded-lg border bg-card p-4">
+                  <h3 className="text-lg font-semibold tracking-tight">
+                    {connector ? "Or invite us instead" : "Give us access"}
+                  </h3>
+                  {steps ? (
+                    <ol className="flex flex-col gap-2">
+                      {steps.map((s, i) => (
+                        <li key={i} className="flex gap-3 text-[15px] leading-relaxed">
+                          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium">
+                            {i + 1}
+                          </span>
+                          <span className="pt-0.5">{s}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="text-[15px] text-muted-foreground">
+                      Invite <strong className="font-medium text-foreground">{agencyEmail}</strong>{" "}
+                      as an administrator or editor, or share a login on the next step. If someone
+                      else built your site, you can also forward this to them.
+                    </p>
+                  )}
+                  <ChoiceButtons
+                    label="Website access"
+                    value={v.access_status === "todo" ? null : v.access_status}
+                    options={[
+                      { value: "invited_us", label: "I've invited you" },
+                      { value: "login_in_vault", label: "I'll share a login instead" },
+                      { value: "later", label: "Later / I need help" },
+                    ]}
+                    onChange={(s) => {
+                      if (readOnly) return
+                      set("access_status", s)
+                      if (s === "login_in_vault") onGoToLogins()
+                    }}
+                  />
+                </section>
+              )}
+            </>
           )}
         </>
       )}

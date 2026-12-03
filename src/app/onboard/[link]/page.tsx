@@ -6,6 +6,7 @@ import { getOnboarding } from "@/features/onboarding/public"
 import { getAgencyAccessEmail, getGoogleReportingEmail, hasGitHubApp, hasZernioApiKey } from "@/lib/env.server"
 import { hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { InactiveLink } from "@/features/onboarding/components/wizard/inactive-link"
+import { connectorOfferReady } from "@/features/wp-connector/releases"
 
 type Props = PageProps<"/onboard/[link]">
 
@@ -22,7 +23,7 @@ export default function OnboardingPage({ params, searchParams }: Props) {
 
 async function Wizard({ params, searchParams }: Props) {
   const [{ link }, search] = await Promise.all([params, searchParams])
-  const data = await getOnboarding(link)
+  const [data, wpReady] = await Promise.all([getOnboarding(link), connectorOfferReady()])
   if (!data) return <InactiveLink />
 
   return (
@@ -32,6 +33,7 @@ async function Wizard({ params, searchParams }: Props) {
       agencyEmail={getAgencyAccessEmail()}
       connectReady={hasZernioApiKey() && hasSupabaseSecretKey()}
       gitReady={hasGitHubApp() && hasSupabaseSecretKey()}
+      wpReady={wpReady}
       search={{
         step: one(search.step),
         result: one(search.result),

@@ -5,6 +5,7 @@ import { createHash } from "node:crypto"
 import { NextResponse } from "next/server"
 
 import type { Db } from "@/lib/dataforseo/client"
+import { isWpConnectorEnabled } from "@/lib/env.server"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import {
   isReleaseVersion,
@@ -40,6 +41,19 @@ export async function latestRelease(
   channel: ReleaseChannel = "stable",
 ): Promise<ReleaseRow | null> {
   return pickRelease(await liveReleases(admin), { channel })
+}
+
+/**
+ * Whether clients can be offered the plugin on their onboarding link: the connector is switched
+ * on for everyone (WP_CONNECTOR_ENABLED=1) and there is a release to download.
+ */
+export async function connectorOfferReady(): Promise<boolean> {
+  if (!isWpConnectorEnabled() || !hasSupabaseSecretKey()) return false
+  try {
+    return (await latestRelease(createSupabaseAdminClient() as unknown as Db)) !== null
+  } catch {
+    return false
+  }
 }
 
 /**

@@ -38,6 +38,7 @@ export function OnboardingWizard({
   connectReady,
   search,
   gitReady = false,
+  wpReady = false,
 }: {
   data: OnboardingData
   reportingEmail: string | null
@@ -46,6 +47,8 @@ export function OnboardingWizard({
   search: { step?: string; result?: string; platform?: string; code?: string; git?: string; message?: string }
   /** The GitHub App is set up (the website step's "Connect GitHub"). */
   gitReady?: boolean
+  /** The LeadMaker Connector plugin can be offered on the website step (WordPress). */
+  wpReady?: boolean
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -223,6 +226,8 @@ export function OnboardingWizard({
               website={data.website}
               git={data.git}
               gitReady={gitReady}
+              wp={data.wp}
+              wpReady={wpReady}
               agencyEmail={agencyEmail}
               readOnly={readOnly}
               onSteps={setSteps}

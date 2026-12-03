@@ -77,6 +77,8 @@ export type OnboardingData = {
   accounts: { platform: SocialPlatform; name: string | null; status: SocialAccountStatus }[]
   /** The Git site connected from this link or by the team (no secrets). */
   git: { repo: string; status: "connected" | "needs_attention"; authMethod: "github_app" | "token"; error: string | null } | null
+  /** The WordPress site connected with the LeadMaker Connector plugin (no secrets). */
+  wp: WpStatus | null
   notUsing: SocialPlatform[]
   logins: {
     id: string
@@ -87,7 +89,29 @@ export type OnboardingData = {
   }[]
 }
 
-type Raw = Omit<OnboardingData, "token" | "expiresAt" | "notUsing" | "businessFromProfile" | "git"> & {
+export type WpStatus = {
+  site: string
+  status: "connected" | "needs_attention"
+  seoPlugin: string | null
+  pluginVersion: string | null
+}
+
+/** onboarding_wp_status's answer → what the wizard shows; null when no site is connected. */
+export function wpStatusFrom(raw: unknown): WpStatus | null {
+  const w = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>
+  if (typeof w.site !== "string" || !w.site) return null
+  return {
+    site: w.site,
+    status: w.status === "connected" ? "connected" : "needs_attention",
+    seoPlugin: typeof w.seo_plugin === "string" ? w.seo_plugin : null,
+    pluginVersion: typeof w.plugin_version === "string" ? w.plugin_version : null,
+  }
+}
+
+type Raw = Omit<
+  OnboardingData,
+  "token" | "expiresAt" | "notUsing" | "businessFromProfile" | "git" | "wp"
+> & {
   expires_at: string
   not_using: SocialPlatform[]
   business_from_profile?: boolean
@@ -102,9 +126,10 @@ export async function getOnboarding(link: string): Promise<OnboardingData | null
   const token = tokenFromLink(link)
   if (!token) return null
   const db = createSupabasePublicClient()
-  const [{ data, error }, git] = await Promise.all([
+  const [{ data, error }, git, wp] = await Promise.all([
     db.rpc("onboarding_get", { p_token: token }),
     db.rpc("onboarding_git_status", { p_token: token }),
+    db.rpc("onboarding_wp_status", { p_token: token }),
   ])
   if (error || !data) return null
   const raw = data as unknown as Raw
@@ -128,6 +153,7 @@ export async function getOnboarding(link: string): Promise<OnboardingData | null
           error: g.error ?? null,
         }
       : null,
+    wp: wpStatusFrom(wp.data),
     notUsing: raw.not_using ?? [],
     logins: raw.logins ?? [],
   }

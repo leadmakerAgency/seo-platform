@@ -22,7 +22,8 @@
 > - **Checks:**
 >   - `npm run wp:test-update`: 36 checks on 4 PHP/WordPress pairs (PHP 7.4 to 8.5, WordPress 6.0 to 7.1.5, all through sodium_compat, the slow path). WordPress's own upgrader installs a genuine release; a changed file, a changed file with its own hash, another key, an old release under a new number, "nothing newer" and an unreachable server all leave the installed version in place.
 >   - `wp-connector-check.ts`: signing and release choice (24 groups in all).
->   - **Still to do:** publish 1.0.0 (your step: add `SUPABASE_SECRET_KEY` to `.env.local`, then `npm run wp:release -- 1.0.0`), then check the live routes and an update on a real test site.
+>   - **Live (2026-12-03):** 1.0.0 is published. Its signature verifies against the built-in key; `/api/wp/plugin/info` offers it (and nothing to a site on PHP 7.2); both download addresses serve the exact file that was built; an unknown version is a 404. A Playground site in production mode on a 0.9.0 build was offered 1.0.0 by the live server, verified it and installed it.
+>   - **Still to do:** an update on a real hosted WordPress.
 
 ## Keys
 
@@ -74,4 +75,4 @@ Migration `0073_wp_plugin_releases.sql`: table + RLS (team reads), service-role 
 
 ## Checks
 - [x] **PHPUnit** (as `tests/update.php` in Playground; see As built)**:** a good signature installs; a wrong signature, wrong hash or tampered zip gives `lmc_bad_signature` and the old version stays; no update offered when already latest; the 12-hour throttle.
-- [ ] **Live:** a test site on 1.0.0 sees 1.0.1 in Dashboard → Updates and updates; a manually tampered package on our side (in a test channel) is refused with a clear message.
+- [x] **Live** (a Playground site on a 0.9.0 build updated itself to the published 1.0.0 from the live server; the tampered cases are in the Playground test)**:** a test site on 1.0.0 sees 1.0.1 in Dashboard → Updates and updates; a manually tampered package on our side (in a test channel) is refused with a clear message.

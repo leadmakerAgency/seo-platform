@@ -10,7 +10,12 @@ import type { Db } from "@/features/connections/sync"
 import type { ActionResult } from "@/features/tasks/schemas"
 import { clientSiteUrl, discoverSite } from "@/features/git-sites/server"
 import type { Db as GitDb } from "@/lib/dataforseo/client"
-import { hasGitHubApp, hasZernioApiKey, onboardingDoneUrl } from "@/lib/env.server"
+import {
+  hasGitHubApp,
+  hasZernioApiKey,
+  isWpConnectorEnabled,
+  onboardingDoneUrl,
+} from "@/lib/env.server"
 import { forToken, gitHubProblem, installUrl } from "@/lib/github/app"
 import type { Json } from "@/lib/supabase/database.types"
 import { requestOrigin } from "@/lib/origin"
@@ -18,7 +23,9 @@ import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/
 import type { Database } from "@/lib/supabase/database.types"
 import { createSupabasePublicClient } from "@/lib/supabase/public"
 import { getConnectUrl, ZernioError } from "@/lib/zernio/client"
+import { allowLocalSites, normalizeSiteUrl, oneClickUrl } from "@/lib/wp-connector/site"
 import type { StepStatuses } from "./constants"
+import { wpStatusFrom, type WpStatus } from "./public"
 import {
   businessPatchSchema,
   fieldErrorsOf,
@@ -318,4 +325,76 @@ export async function saveOnboardingGitToken(
       message: discovery.problem,
     },
   }
+}
+
+// ---------------------------------------------------------------------------
+// WordPress with the LeadMaker Connector plugin: docs/plans/wp-connector/09-onboarding.md
+// ---------------------------------------------------------------------------
+
+export type WpConnectCode = {
+  code: string
+  expiresAt: string
+  site: string
+  /** The page in the client's wp-admin that approves the code. */
+  approveUrl: string
+  steps: StepStatuses | null
+}
+
+/**
+ * "Connect my WordPress": a one-time code (30 minutes) tied to the site's address, and the link
+ * to the plugin's page in wp-admin that approves it. No password is ever asked for.
+ */
+export async function startOnboardingWpConnect(
+  token: string,
+  siteUrl: string,
+): Promise<ActionResult<WpConnectCode>> {
+  if (!TOKEN.test(token)) return BAD_LINK
+  if (!isWpConnectorEnabled())
+    return { ok: false, error: "This isn't available right now. Invite us instead, or choose Later." }
+  const site = normalizeSiteUrl(siteUrl, allowLocalSites())
+  if (!site)
+    return { ok: false, error: "Enter your website's address, like example.com." }
+
+  const { data, error } = await createSupabasePublicClient().rpc(
+    "onboarding_create_wp_connect_code",
+    { p_token: token, p_site_url: site },
+  )
+  const r = (data ?? {}) as { code?: string; expires_at?: string; site_url?: string }
+  if (error || !r.code || !r.expires_at) return { ok: false, error: dbError(error) }
+  // The website step is "in progress" now: the address and platform were saved with the code.
+  const fresh = await rpcSteps("onboarding_save_website", {
+    p_token: token,
+    p_data: { platform: "wordpress" },
+  })
+  return {
+    ok: true,
+    data: {
+      code: r.code,
+      expiresAt: r.expires_at,
+      site: r.site_url ?? site,
+      approveUrl: oneClickUrl(r.site_url ?? site, r.code),
+      steps: fresh.ok ? fresh.data.steps : null,
+    },
+  }
+}
+
+/**
+ * Whether the client's WordPress site is connected yet (asked every few seconds while the
+ * website step waits). When it is, the fresh step statuses come along.
+ */
+export async function getOnboardingWpStatus(
+  token: string,
+): Promise<ActionResult<{ wp: WpStatus | null; steps: StepStatuses | null }>> {
+  if (!TOKEN.test(token)) return BAD_LINK
+  const { data, error } = await createSupabasePublicClient().rpc("onboarding_wp_status", {
+    p_token: token,
+  })
+  if (error) return { ok: false, error: dbError(error) }
+  const wp = wpStatusFrom(data)
+  if (wp?.status !== "connected") return { ok: true, data: { wp, steps: null } }
+  const fresh = await rpcSteps("onboarding_save_website", {
+    p_token: token,
+    p_data: { platform: "wordpress" },
+  })
+  return { ok: true, data: { wp, steps: fresh.ok ? fresh.data.steps : null } }
 }

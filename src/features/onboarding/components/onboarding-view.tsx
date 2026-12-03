@@ -1,5 +1,6 @@
 "use client"
 
+import { SEO_PLUGIN_LABEL } from "@/features/wp-connector/types"
 import {
   Check,
   ChevronDown,
@@ -579,7 +580,12 @@ function Website({ overview }: { overview: OnboardingOverview }) {
     invited_us: "Says they invited us",
     login_in_vault: "Shared a login instead",
     later: "Later / needs help",
-    connected: "Connected their site through GitHub",
+    connected:
+      w?.platform === "wordpress"
+        ? overview.wpSites.some((s) => s.status === "connected")
+          ? "Connected their site with the LeadMaker Connector"
+          : "Connected the LeadMaker Connector earlier; it isn't connected now"
+        : "Connected their site through GitHub",
   }[w?.access_status ?? "todo"]
 
   return (
@@ -623,6 +629,26 @@ function Website({ overview }: { overview: OnboardingOverview }) {
                       : "connected; finish Set up site in Connections"}
                 </span>
               ))}
+            </Item>
+          )}
+          {w.platform === "wordpress" && (
+            <Item label="LeadMaker Connector" className="sm:col-span-2">
+              {overview.wpSites.length === 0
+                ? "Not installed yet"
+                : overview.wpSites.map((s) => (
+                    <span key={s.id} className="block">
+                      {[
+                        s.site,
+                        s.status === "connected"
+                          ? "connected"
+                          : `needs attention${s.lastError ? ` (${s.lastError})` : ""}`,
+                        SEO_PLUGIN_LABEL[s.seoPlugin as keyof typeof SEO_PLUGIN_LABEL] ?? null,
+                        s.pluginVersion ? `plugin ${s.pluginVersion}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  ))}
             </Item>
           )}
           {w.notes && (

@@ -1,6 +1,7 @@
 import "server-only"
 
 import { createSupabaseServerClient } from "@/lib/supabase/server"
+import { siteHost } from "@/lib/wp-connector/site"
 import type { SocialAccountStatus, SocialPlatform } from "@/features/connections/constants"
 import type { Tables } from "@/lib/supabase/database.types"
 
@@ -44,6 +45,15 @@ export type OnboardingOverview = {
   website: Tables<"onboarding_website"> | null
   /** Git sites (Sveltia / Decap on GitHub) connected for this client. */
   gitSites: { id: string; repo: string; status: string; ready: boolean; lastError: string | null }[]
+  /** WordPress sites connected with the LeadMaker Connector plugin. */
+  wpSites: {
+    id: string
+    site: string
+    status: string
+    seoPlugin: string
+    pluginVersion: string | null
+    lastError: string | null
+  }[]
   accounts: { platform: SocialPlatform; name: string; status: SocialAccountStatus }[]
   notUsing: SocialPlatform[]
   logins: StoredLogin[]
@@ -72,6 +82,7 @@ export async function getOnboardingOverview(clientId: string): Promise<Onboardin
     logins,
     history,
     git,
+    wp,
   ] = await Promise.all([
     supabase
       .from("onboarding_links")
@@ -123,6 +134,12 @@ export async function getOnboardingOverview(clientId: string): Promise<Onboardin
       .select("id, owner, repo, status, folder, url_pattern, site_url, last_error")
       .eq("client_id", clientId)
       .neq("status", "removed"),
+    supabase
+      .from("wp_connections")
+      .select("id, home_url, status, seo_plugin, plugin_version, last_error")
+      .eq("client_id", clientId)
+      .neq("status", "removed")
+      .order("created_at", { ascending: true }),
   ])
   if (client.error) throw new Error(`Could not load the client: ${client.error.message}`)
 
@@ -151,6 +168,14 @@ export async function getOnboardingOverview(clientId: string): Promise<Onboardin
       status: g.status,
       ready: g.status === "connected" && Boolean(g.folder && g.url_pattern && g.site_url),
       lastError: g.last_error,
+    })),
+    wpSites: (wp.data ?? []).map((w) => ({
+      id: w.id,
+      site: siteHost(w.home_url) ?? w.home_url,
+      status: w.status,
+      seoPlugin: w.seo_plugin,
+      pluginVersion: w.plugin_version,
+      lastError: w.last_error,
     })),
     accounts: (accounts.data ?? []).map((a) => ({
       platform: a.platform,
