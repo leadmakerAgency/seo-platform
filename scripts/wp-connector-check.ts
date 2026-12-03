@@ -25,6 +25,14 @@ import {
   cleanSeoFields,
   cleanSeoText,
 } from "../src/features/wp-connector/seo-fields"
+import {
+  bestKeyword,
+  checkSuggestion,
+  checkSuggestions,
+  keywordCount,
+  pageText,
+  truncateToWidth,
+} from "../src/features/wp-connector/seo-suggest"
 import { isLocked, planSync, stateAfter } from "../src/features/wp-connector/sync-plan"
 import {
   callSite,
@@ -856,6 +864,68 @@ ${hash}`,
     assert.equal(cleanVersionParam("6.9-beta1"), "6.9-beta1")
     assert.equal(cleanVersionParam("8.3<script>"), null)
     assert.equal(cleanVersionParam(null), null)
+  })
+
+  await group("AI suggestions: the checks every option passes", () => {
+    const good = {
+      title: "Pool Cleaning in Phoenix | Acme Pools",
+      description:
+        "Weekly pool cleaning in Phoenix by a local, licensed team. Clear water all summer, with no contracts. Ask for a free quote today.",
+      why: "Leads with the service and the city.",
+    }
+    assert.ok(checkSuggestion(good, { keyword: "pool cleaning" }).ok)
+    const quoted = checkSuggestion({ ...good, title: `"${good.title}"` })
+    assert.ok(quoted.ok && quoted.suggestion.title === good.title, "wrapping quotes removed")
+    assert.ok(!checkSuggestion({ ...good, title: "x".repeat(70) }).ok, "too long")
+    assert.ok(!checkSuggestion({ ...good, title: "Pools" }).ok, "too short")
+    assert.ok(!checkSuggestion({ ...good, description: "Short." }).ok)
+    assert.ok(
+      !checkSuggestion({ ...good, title: "%%title%% %%sep%% Acme Pools here" }).ok,
+      "templates",
+    )
+    assert.ok(
+      !checkSuggestion({ ...good, description: `${good.description.slice(0, 100)} www.acme.com` })
+        .ok,
+    )
+    const stuffed = { ...good, title: "Pool cleaning and pool cleaning in Phoenix" }
+    assert.ok(!checkSuggestion(stuffed, { keyword: "Pool Cleaning" }).ok, "keyword twice")
+    assert.ok(checkSuggestion(stuffed).ok, "no keyword: no stuffing rule")
+    assert.ok(!checkSuggestion({ title: 5, description: null }).ok)
+    assert.equal(keywordCount("Pool cleaning, POOL  cleaning; poolcleaning", "pool cleaning"), 2)
+    assert.equal(keywordCount("Plumber in St. Louis", "st. louis"), 1)
+    assert.equal(checkSuggestions([good, good, { ...good, title: "x" }], { max: 3 }).length, 1)
+  })
+
+  await group("AI suggestions: page text and keyword choice", () => {
+    const html =
+      "<style>.a{}</style><h1>Pool&nbsp;care</h1><p>We clean pools &amp; spas.</p>[vc_row]<script>alert(1)</script><p>Call&#39;s welcome</p>"
+    assert.equal(pageText(html), "Pool care. We clean pools & spas. Call's welcome.")
+    assert.equal(pageText("one two three four", 2), "one two …")
+    const kws = ["pool cleaning phoenix", "pool repair", "spa installation"]
+    assert.equal(
+      bestKeyword(kws, {
+        title: "Pool Repair",
+        url: "https://x.com/pool-repair/",
+        text: "We fix pumps.",
+      }),
+      "pool repair",
+    )
+    assert.equal(
+      bestKeyword(kws, { title: "About us", url: null, text: "Family run since 1990." }),
+      null,
+    )
+  })
+
+  await group("Google preview: cuts by width at a word, with an ellipsis", () => {
+    const measure = (t: string) => t.length * 10
+    assert.deepEqual(truncateToWidth("short title", 580, measure), {
+      text: "short title",
+      cut: false,
+    })
+    const long = "Pool cleaning and repair services for homes and businesses in Phoenix Arizona"
+    const r = truncateToWidth(long, 300, measure)
+    assert.ok(r.cut && r.text.endsWith(" …") && measure(r.text) <= 300, r.text)
+    assert.ok(long.startsWith(r.text.slice(0, -2)), "cut at a word")
   })
 
   console.log(`${n} groups pass`)

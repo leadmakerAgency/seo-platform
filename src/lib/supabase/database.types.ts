@@ -6489,6 +6489,7 @@ export type Database = {
           in_menu: boolean
           is_front_page: boolean
           is_posts_page: boolean
+          issue_score: number
           issues: string[]
           menu_order: number | null
           modified_at: string | null
@@ -6522,6 +6523,7 @@ export type Database = {
           in_menu?: boolean
           is_front_page?: boolean
           is_posts_page?: boolean
+          issue_score?: never
           issues?: string[]
           menu_order?: number | null
           modified_at?: string | null
@@ -6555,6 +6557,7 @@ export type Database = {
           in_menu?: boolean
           is_front_page?: boolean
           is_posts_page?: boolean
+          issue_score?: never
           issues?: string[]
           menu_order?: number | null
           modified_at?: string | null
@@ -7605,6 +7608,7 @@ export type Database = {
         Returns: undefined
       }
       expire_wp_changes: { Args: never; Returns: number }
+      wp_issue_counts: { Args: { p_connection_id: string }; Returns: Json }
     }
     Enums: {
       ai_tool: "chatgpt" | "perplexity" | "gemini" | "ai_overviews" | "claude"

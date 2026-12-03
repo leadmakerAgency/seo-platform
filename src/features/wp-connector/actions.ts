@@ -3,8 +3,9 @@
 import { refresh } from "next/cache"
 
 import type { ActionResult } from "@/features/tasks/schemas"
-import { PermissionError, requirePermission } from "@/lib/auth"
+import { getCurrentMember, PermissionError, requirePermission } from "@/lib/auth"
 import type { Db } from "@/lib/dataforseo/client"
+import { can } from "@/lib/roles"
 import type { Json } from "@/lib/supabase/database.types"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
@@ -31,6 +32,14 @@ async function guard(
     if (error instanceof PermissionError) return error.message
     throw error
   }
+}
+
+/** Either permission is enough (Sync now is on Connections and on the On-page SEO page). */
+async function guardAny(...permissions: ("connections.manage" | "website.edit")[]) {
+  const member = await getCurrentMember()
+  return permissions.some((p) => can(member.role, p))
+    ? null
+    : "You don't have permission to do this."
 }
 
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)
@@ -130,7 +139,7 @@ export async function syncWpSite(id: string): Promise<
     message: string | null
   }>
 > {
-  const denied = await guard()
+  const denied = await guardAny("connections.manage", "website.edit")
   if (denied) return { ok: false, error: denied }
   if (!isUuid(id) || !(await visibleSite(id))) return { ok: false, error: "Unknown site." }
   if (!hasSupabaseSecretKey()) return { ok: false, error: NO_SECRET }

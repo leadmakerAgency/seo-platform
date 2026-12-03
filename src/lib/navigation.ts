@@ -2,6 +2,7 @@ import {
   ChartNoAxesColumn,
   ClipboardCheck,
   FileText,
+  Globe,
   House,
   Inbox,
   LayoutDashboard,
@@ -128,6 +129,16 @@ export const CLIENT_SECTIONS: ClientSection[] = [
     comingSoon: false,
     summary:
       "Where the tracked keywords rank on Google, Google Maps and Bing each week, and better keywords to track.",
+  },
+  {
+    id: "on-page-seo",
+    segment: "on-page-seo",
+    title: "On-page SEO",
+    icon: Globe,
+    roles: ALL,
+    comingSoon: false,
+    summary:
+      "Every page and post of the client's WordPress site with its SEO title and description, what to fix, and edits sent straight to the site.",
   },
   {
     id: "ai-visibility",
