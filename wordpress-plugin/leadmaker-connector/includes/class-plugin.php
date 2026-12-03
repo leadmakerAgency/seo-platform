@@ -57,6 +57,7 @@ final class Plugin {
 		$this->router = new Router();
 		$this->router->hooks();
 		( new Native_Seo() )->hooks();
+		( new Updater() )->hooks();
 
 		add_action( 'init', array( $this, 'load_textdomain' ) );
 		add_action( 'plugins_loaded', array( Log::class, 'maybe_upgrade' ) );
@@ -155,7 +156,7 @@ final class Plugin {
 		if ( ! function_exists( 'wp_add_privacy_policy_content' ) ) {
 			return;
 		}
-		$content = '<p>' . esc_html__( 'This site uses the LeadMaker Connector so our SEO agency can update page titles, meta descriptions and publish articles. When connected, the plugin shares post and page content and SEO settings with LeadMaker. It does not share visitor data, user accounts or passwords.', 'leadmaker-connector' ) . '</p>';
+		$content = '<p>' . esc_html__( 'This site uses the LeadMaker Connector so our SEO agency can update page titles, meta descriptions and publish articles. When connected, the plugin shares post and page content and SEO settings with LeadMaker. It does not share visitor data, user accounts or passwords. The plugin also asks LeadMaker whether a newer version of itself exists, sending only its version and the WordPress and PHP versions.', 'leadmaker-connector' ) . '</p>';
 		wp_add_privacy_policy_content( 'LeadMaker Connector', wp_kses_post( wpautop( $content, false ) ) );
 	}
 }

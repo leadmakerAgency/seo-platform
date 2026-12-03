@@ -45,18 +45,28 @@ final class Native_Seo {
 			return;
 		}
 		add_filter( 'pre_get_document_title', array( $this, 'title' ), 20 );
+		// Older themes print the title with wp_title() instead of supporting "title-tag".
+		if ( ! current_theme_supports( 'title-tag' ) ) {
+			add_filter( 'wp_title', array( $this, 'title' ), 20 );
+		}
 		add_action( 'wp_head', array( $this, 'description' ), 1 );
 		add_filter( 'get_canonical_url', array( $this, 'canonical' ), 10, 2 );
 		add_filter( 'wp_robots', array( $this, 'robots' ) );
 	}
 
 	/**
-	 * The page being viewed, when it's a single post or page.
+	 * The page being viewed, when it's a single post or page (or the page set as the posts page).
 	 *
 	 * @return int
 	 */
 	private static function post_id() {
-		return is_singular() ? (int) get_queried_object_id() : 0;
+		if ( is_singular() ) {
+			return (int) get_queried_object_id();
+		}
+		if ( is_home() && ! is_front_page() ) {
+			return (int) get_option( 'page_for_posts' );
+		}
+		return 0;
 	}
 
 	/**

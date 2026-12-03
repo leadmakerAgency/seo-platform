@@ -12,7 +12,16 @@ import type { Database } from "./database.types"
  * the onboarding link have no session. The route checks a one-time state and the person's own
  * GitHub access (and, for the team, the signed-in person).
  */
-const PUBLIC_PATHS = ["/login", "/setup", "/auth", "/c", "/onboard", "/integrations/github"]
+const PUBLIC_PATHS = [
+  "/login",
+  "/setup",
+  "/auth",
+  "/c",
+  "/onboard",
+  "/integrations/github",
+  // The LeadMaker Connector plugin zip, linked from the client's onboarding page.
+  "/downloads",
+]
 /**
  * Server-to-server endpoints that verify their own signature or token. "/api/wp" is the
  * LeadMaker Connector plugin: a one-time code (connect) or the site's signature (events).

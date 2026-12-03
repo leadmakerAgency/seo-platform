@@ -153,7 +153,8 @@ final class Router {
 			if ( 'bad_signature' === $verified->get_error_code() ) {
 				self::log_bad_signature();
 			}
-			return self::error( 401, $verified->get_error_code(), $verified->get_error_message() );
+			$verify_data = $verified->get_error_data();
+			return self::error( 401, $verified->get_error_code(), $verified->get_error_message(), is_array( $verify_data ) && isset( $verify_data['details'] ) ? $verify_data['details'] : null );
 		}
 
 		$request = json_decode( $body, true );
@@ -177,11 +178,17 @@ final class Router {
 		$previous = get_current_user_id();
 		wp_set_current_user( $user->ID );
 
+		// Anything other plugins print while the operation runs (PHP notices, stray HTML) would
+		// corrupt the JSON answer, so it is caught and dropped.
+		$level = ob_get_level();
+		ob_start();
 		try {
 			$data = call_user_func( $ops[ $op ]['run'], $args );
 		} catch ( \Throwable $e ) {
-			wp_set_current_user( $previous );
-			return self::error( 500, 'internal', 'The operation failed on the site.' );
+			$data = new \WP_Error( 'internal', 'The operation failed on the site.', array( 'status' => 500 ) );
+		}
+		while ( ob_get_level() > $level ) {
+			ob_end_clean();
 		}
 		wp_set_current_user( $previous );
 

@@ -9,8 +9,9 @@ import { isLocked, planSync, stateAfter, type SyncState } from "./sync-plan"
 
 /**
  * Page inventory sync for connector sites (docs/plans/wp-connector/04-site-and-inventory.md).
- * content.list, 100 items a request with a short pause between requests, within a time and
- * page budget; a full sync that runs out of budget resumes on the next run. After storing,
+ * content.list, 100 items a request (by ID, after the last one read) with a short pause between
+ * requests, within a time and request budget; a sync that runs out of budget resumes on the
+ * next run. After storing,
  * the issues of the whole site are recomputed (duplicates need every page).
  */
 
@@ -81,18 +82,24 @@ export async function syncConnection(
 
   const result: SyncResult = { ...none(), ran: true, mode: plan.mode }
   let page = plan.page
+  let afterId = plan.afterId
   let total: number | null = null
   let finished = false
   try {
     while (result.requests < maxRequests && Date.now() - started < maxMs) {
-      const r = await callConnection<{ items?: unknown[]; total?: number; pages?: number }>(
+      const r = await callConnection<{
+        items?: unknown[]
+        total?: number
+        last_id?: number
+        more?: boolean
+      }>(
         admin,
         id,
         "content.list",
         {
           types: ["page", "post"],
           status: plan.mode === "full" ? STATUSES_FULL : STATUSES_INCREMENTAL,
-          page,
+          after_id: afterId,
           per_page: PER_PAGE,
           ...(plan.since ? { modified_after: plan.since } : {}),
         },
@@ -116,11 +123,24 @@ export async function syncConnection(
         result.stored += n ?? 0
       }
       total = typeof r.data.total === "number" ? r.data.total : total
-      const pages = typeof r.data.pages === "number" ? r.data.pages : 0
-      if (page >= pages) {
+      // "Finished" must be said, not assumed: a full sync marks the pages it didn't see as
+      // deleted. And the cursor must move forward, or the answer can't be trusted.
+      const lastId = Number.isInteger(r.data.last_id) ? (r.data.last_id as number) : null
+      const unexpected =
+        "The site sent an unexpected list of pages. Update the LeadMaker Connector."
+      if (typeof r.data.more !== "boolean") {
+        result.error = unexpected
+        break
+      }
+      if (!r.data.more) {
         finished = true
         break
       }
+      if (lastId === null || lastId <= afterId) {
+        result.error = unexpected
+        break
+      }
+      afterId = lastId
       page++
       await new Promise((resolve) => setTimeout(resolve, PAUSE_MS))
     }
@@ -138,12 +158,14 @@ export async function syncConnection(
         admin,
         id,
         detected.site?.seo_plugin.supports_focus ?? false,
+        detected.site?.seo_plugin.slug !== "other",
       )
     }
   } finally {
     const next = stateAfter(state, plan, {
       done: finished,
       nextPage: finished ? 1 : page,
+      afterId: finished ? 0 : afterId,
       total,
       error: result.error,
     })
@@ -158,6 +180,7 @@ export async function recomputeIssues(
   admin: Db,
   id: string,
   supportsFocus: boolean,
+  seoReadable = true,
 ): Promise<number> {
   type Row = {
     wp_id: number
@@ -210,7 +233,7 @@ export async function recomputeIssues(
     passwordProtected: r.password_protected,
     deleted: false,
   }))
-  const computed = pageIssues(pages, { supportsFocus })
+  const computed = pageIssues(pages, { supportsFocus, seoReadable })
   const changed = rows
     .map((r) => ({ id: r.wp_id, issues: computed.get(r.wp_id) ?? [] }))
     .filter((x, i) => !sameIssues(x.issues, rows[i].issues))

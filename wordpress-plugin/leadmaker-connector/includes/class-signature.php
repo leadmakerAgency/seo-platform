@@ -108,7 +108,9 @@ final class Signature {
 			return $bad;
 		}
 		if ( abs( $now - (int) $timestamp ) > self::MAX_SKEW ) {
-			return $bad;
+			// This server's clock, so LeadMaker can tell a wrong clock from a wrong secret and
+			// sign again with this server's time. Not a secret: every HTTP response carries a date.
+			return new \WP_Error( 'bad_signature', 'Signature check failed.', array( 'details' => array( 'time' => $now ) ) );
 		}
 		$expected = self::sign( $secret, self::canonical( 'POST', self::RPC_PATH, $timestamp, $nonce, $body ) );
 		if ( ! hash_equals( $expected, $signature ) ) {

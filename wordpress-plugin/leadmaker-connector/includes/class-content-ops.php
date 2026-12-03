@@ -29,12 +29,19 @@ final class Content_Ops {
 	private static $context = null;
 
 	/**
-	 * Content.list: a page of items plus totals.
+	 * Content.list: the next items after a given ID, plus the total.
 	 *
-	 * @param array $args types[], status[], modified_after (ISO 8601), page, per_page.
+	 * Listed by ID with a cursor (after_id), not by page number: when a post is trashed or
+	 * deleted while LeadMaker reads a long list, page numbers shift and an item is skipped.
+	 * Reads the posts table directly, so the list is the same whatever other plugins do to
+	 * queries (a translation plugin would otherwise hide every language but one).
+	 *
+	 * @param array $args types[], status[], modified_after (ISO 8601), after_id, per_page.
 	 * @return array|\WP_Error
 	 */
 	public static function list_items( $args ) {
+		global $wpdb;
+
 		$types = self::types( isset( $args['types'] ) ? $args['types'] : null );
 		if ( empty( $types ) ) {
 			return new \WP_Error( 'invalid', 'No valid content types.', array( 'status' => 400 ) );
@@ -45,20 +52,11 @@ final class Content_Ops {
 		if ( empty( $status ) ) {
 			return new \WP_Error( 'invalid', 'No valid statuses.', array( 'status' => 400 ) );
 		}
-		$page     = isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1;
+		$after_id = isset( $args['after_id'] ) ? absint( $args['after_id'] ) : 0;
 		$per_page = isset( $args['per_page'] ) ? max( 1, min( self::MAX_PER_PAGE, (int) $args['per_page'] ) ) : self::DEFAULT_PER_PAGE;
 
-		$query = array(
-			'post_type'              => $types,
-			'post_status'            => $status,
-			'posts_per_page'         => $per_page,
-			'paged'                  => $page,
-			'orderby'                => 'ID',
-			'order'                  => 'ASC',
-			'ignore_sticky_posts'    => true,
-			'no_found_rows'          => false,
-			'update_post_term_cache' => false,
-		);
+		$where  = 'post_type IN (' . implode( ',', array_fill( 0, count( $types ), '%s' ) ) . ') AND post_status IN (' . implode( ',', array_fill( 0, count( $status ), '%s' ) ) . ')';
+		$values = array_merge( $types, $status );
 		if ( ! empty( $args['modified_after'] ) ) {
 			$after = strtotime( (string) $args['modified_after'] );
 			if ( false === $after ) {
@@ -66,28 +64,40 @@ final class Content_Ops {
 			}
 			// post_modified (site time), not post_modified_gmt: WordPress leaves the GMT column
 			// empty on drafts that were never edited, and those must not be missed.
-			$query['date_query'] = array(
-				array(
-					'column'    => 'post_modified',
-					'after'     => get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $after ) ),
-					'inclusive' => true,
-				),
-			);
+			$where   .= ' AND post_modified >= %s';
+			$values[] = get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $after ) );
 		}
 
-		$result = new \WP_Query( $query );
-		$posts  = $result->posts;
-		$seo    = Seo_Reader::read_many( wp_list_pluck( $posts, 'ID' ) );
-		$items  = array();
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- read-only; $where holds only placeholders, filled by prepare().
+		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE {$where}", $values ) );
+		// One more than asked for, to know whether there is a next request.
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT ID FROM {$wpdb->posts} WHERE {$where} AND ID > %d ORDER BY ID ASC LIMIT %d",
+				array_merge( $values, array( $after_id, $per_page + 1 ) )
+			)
+		);
+		// phpcs:enable
+		$ids  = array_map( 'intval', (array) $ids );
+		$more = count( $ids ) > $per_page;
+		$ids  = array_slice( $ids, 0, $per_page );
+
+		// Posts and their meta in two queries instead of two per post.
+		if ( $ids && function_exists( '_prime_post_caches' ) ) {
+			_prime_post_caches( $ids, false, true );
+		}
+		$posts = array_values( array_filter( array_map( 'get_post', $ids ) ) );
+		$seo   = Seo_Reader::read_many( wp_list_pluck( $posts, 'ID' ) );
+		$items = array();
 		foreach ( $posts as $post ) {
 			$items[] = self::item( $post, $seo[ $post->ID ] );
 		}
 
 		return array(
 			'items'    => $items,
-			'total'    => (int) $result->found_posts,
-			'pages'    => (int) $result->max_num_pages,
-			'page'     => $page,
+			'total'    => $total,
+			'last_id'  => $ids ? (int) end( $ids ) : $after_id,
+			'more'     => $more,
 			'per_page' => $per_page,
 		);
 	}

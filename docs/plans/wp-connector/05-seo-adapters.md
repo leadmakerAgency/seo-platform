@@ -16,6 +16,8 @@
 >   - **AIOSEO:** only 5.0+ (its `savePost()` must patch, not reset, the other fields); older versions get `unsupported`. Robots keys are `default` and `noindex`.
 >   - **TSF:** a custom title also sets `_tsf_title_no_blogname`, so TSF doesn't add " - Site name"; clearing the title brings the suffix back.
 >   - **No SEO plugin:** a "Print SEO tags" setting (on by default) shown only when no SEO plugin is active.
+>   - **Other SEO plugins** (Slim SEO, SmartCrawl, Squirrly, WP Meta SEO): reported as `other`. `seo.update` answers `unsupported` and writes nothing, and our own SEO tags stay off, so no tag is printed twice.
+>   - Our own tags also cover the page set as the posts page, and themes that still print the title with `wp_title()`.
 >   - Cache purge as planned. `litespeed_purge_post` and `cloudflare_purge_by_url` are third-party hooks, allowed by the lint.
 > - **Shockwave:**
 >   - Permission `website.edit` (admin, manager, writer).

@@ -2,7 +2,7 @@
 /**
  * Connecting to LeadMaker, disconnecting, and events.
  *
- * The only outgoing requests the plugin makes, all to api_base(): the code preview and the
+ * The plugin's outgoing requests besides the update check (class-updater.php), all to api_base(): the code preview and the
  * connect handshake (when an administrator approves a code), and signed events once connected.
  *
  * @package LeadMaker\Connector
@@ -156,6 +156,9 @@ final class Connection {
 		$body    = wp_json_encode(
 			array(
 				'event'          => $event,
+				// Which site is speaking: LeadMaker ignores events from a copy of this site
+				// (a staging clone keeps the same connection until it is connected again).
+				'site'           => home_url(),
 				'data'           => $data,
 				'plugin_version' => VERSION,
 			)

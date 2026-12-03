@@ -373,7 +373,9 @@ lmc_check( 'replayed nonce refused', 401 === $r['status'] && 'bad_signature' ===
 $r = Router::handle( lmc_signed( $ping ), str_replace( 'ping', 'pong', $ping ) );
 lmc_check( 'tampered body refused', 401 === $r['status'], $r );
 $r = Router::handle( lmc_signed( $ping, array( 'ts' => time() - 301 ) ), $ping );
-lmc_check( 'old timestamp refused', 401 === $r['status'], $r );
+lmc_check( 'old timestamp refused, with this server\'s time so LeadMaker can tell a wrong clock', 401 === $r['status'] && 'bad_signature' === $r['body']['error']['code'] && abs( $r['body']['error']['details']['time'] - time() ) < 5, $r );
+$r = Router::handle( lmc_signed( $ping, array( 'secret' => str_repeat( 'e', 64 ) ) ), $ping );
+lmc_check( 'a wrong secret gets no details', 401 === $r['status'] && ! isset( $r['body']['error']['details'] ), $r );
 $r = Router::handle( lmc_signed( $ping, array( 'secret' => str_repeat( 'f', 64 ) ) ), $ping );
 lmc_check( 'wrong secret refused', 401 === $r['status'], $r );
 $r = Router::handle( lmc_signed( $ping, array( 'connection' => '99999999-2222-3333-4444-555555555555' ) ), $ping );
@@ -471,14 +473,56 @@ update_option( 'blog_public', '1' );
 $r     = lmc_op( 'content.list', array( 'per_page' => 2 ) );
 $list  = $r['body']['data'];
 $total = (int) $list['total'];
-lmc_check( 'content.list pages through items', 200 === $r['status'] && 2 === count( $list['items'] ) && $total >= 6 && (int) ceil( $total / 2 ) === $list['pages'], $list );
-$all = array();
-for ( $p = 1; $p <= $list['pages']; $p++ ) {
-	foreach ( lmc_op( 'content.list', array( 'per_page' => 2, 'page' => $p ) )['body']['data']['items'] as $item ) {
+lmc_check( 'content.list: two items, the total, a cursor and "more"', 200 === $r['status'] && 2 === count( $list['items'] ) && $total >= 6 && true === $list['more'] && $list['last_id'] === $list['items'][1]['id'], $list );
+$all      = array();
+$cursor   = 0;
+$requests = 0;
+do {
+	$chunk = lmc_op( 'content.list', array( 'per_page' => 2, 'after_id' => $cursor ) )['body']['data'];
+	foreach ( $chunk['items'] as $item ) {
 		$all[ $item['id'] ] = $item;
 	}
+	$cursor = $chunk['last_id'];
+	++$requests;
+} while ( $chunk['more'] && $requests < 50 );
+$sorted = array_keys( $all );
+sort( $sorted );
+lmc_check( 'content.list: every item once, sorted by ID, the same total on every request', count( $all ) === $total && array_keys( $all ) === $sorted && $total === $chunk['total'] && (int) ceil( $total / 2 ) === $requests, array( count( $all ), $total, $requests ) );
+
+// A post trashed while LeadMaker is half-way through the list: nothing after it is skipped.
+$extra_ids = array();
+for ( $i = 0; $i < 5; $i++ ) {
+	$extra_ids[] = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'draft', 'post_title' => 'Cursor ' . $i ) );
 }
-lmc_check( 'content.list: every item once, sorted by ID', count( $all ) === $total && array_keys( $all ) === array_values( array_map( 'intval', array_keys( $all ) ) ) );
+$first = lmc_op( 'content.list', array( 'per_page' => 2, 'after_id' => $extra_ids[0] - 1 ) )['body']['data'];
+wp_trash_post( $extra_ids[0] );
+$next = lmc_op( 'content.list', array( 'per_page' => 2, 'after_id' => $first['last_id'] ) )['body']['data'];
+lmc_check( 'content.list: a post trashed mid-way shifts nothing', array( $extra_ids[0], $extra_ids[1] ) === wp_list_pluck( $first['items'], 'id' ) && array( $extra_ids[2], $extra_ids[3] ) === wp_list_pluck( $next['items'], 'id' ), array( $first, $next ) );
+foreach ( $extra_ids as $extra_id ) {
+	wp_delete_post( $extra_id, true );
+}
+$end = lmc_op( 'content.list', array( 'after_id' => 999999999 ) )['body']['data'];
+lmc_check( 'content.list: past the end is empty, no more', array() === $end['items'] && false === $end['more'] && 999999999 === $end['last_id'] && $total === $end['total'], $end );
+
+// Other plugins' query filters (a translation plugin hiding other languages) don't change the list.
+$hide_all = static function ( $where ) {
+	return $where . ' AND 1=0';
+};
+add_filter( 'posts_where', $hide_all );
+lmc_check( 'content.list: not affected by other plugins\' query filters', $total === lmc_op( 'content.list' )['body']['data']['total'] && $total === count( lmc_op( 'content.list' )['body']['data']['items'] ) );
+remove_filter( 'posts_where', $hide_all );
+
+// Notices or HTML printed by other plugins while an operation runs never reach the answer.
+$noise = static function () {
+	echo '<b>Warning</b>: something printed by another plugin';
+};
+add_action( 'clean_post_cache', $noise );
+ob_start();
+$r      = lmc_op( 'seo.update', array( 'id' => $about_id, 'fields' => array( 'title' => 'Noise test' ) ) );
+$leaked = ob_get_clean();
+remove_action( 'clean_post_cache', $noise );
+lmc_check( 'stray output during an operation is dropped', 200 === $r['status'] && '' === $leaked, array( $r['status'], $leaked ) );
+lmc_op( 'seo.update', array( 'id' => $about_id, 'fields' => array( 'title' => '' ) ) );
 lmc_check( 'content.list: trash excluded by default, drafts included', ! isset( $all[ $trash_id ] ) && isset( $all[ $draft_id ] ) && 'draft' === $all[ $draft_id ]['status'] );
 lmc_check( 'content.list: front page and menu flags', $all[ $home_id ]['is_front_page'] && ! $all[ $home_id ]['in_menu'] && $all[ $about_id ]['in_menu'] );
 lmc_check( 'content.list: titles decoded, words counted', 'About & Team' === $all[ $about_id ]['title'] && 350 === $all[ $about_id ]['word_count'] && 350 === $all[ $post_id ]['word_count'], array( $all[ $about_id ]['title'], $all[ $about_id ]['word_count'], $all[ $post_id ]['word_count'] ) );
@@ -492,7 +536,7 @@ $past   = lmc_op( 'content.list', array( 'modified_after' => '2000-01-01T00:00:0
 lmc_check( 'content.list: modified_after (never-edited drafts included)', 0 === $future['body']['data']['total'] && $total === $past['body']['data']['total'], array( $future['body'], $past['body']['data']['total'], $total ) );
 lmc_check( 'never-edited draft has a modified date', null !== $all[ $draft_id ]['modified_gmt'] );
 lmc_check( 'content.list: bad date and bad types refused', 400 === lmc_op( 'content.list', array( 'modified_after' => 'soon' ) )['status'] && 400 === lmc_op( 'content.list', array( 'types' => array( 'attachment', 'nav_menu_item' ) ) )['status'] );
-lmc_check( 'content.list: page size capped at 100', 100 === lmc_op( 'content.list', array( 'per_page' => 5000 ) )['body']['data']['per_page'] );
+lmc_check( 'content.list: request size capped at 100', 100 === lmc_op( 'content.list', array( 'per_page' => 5000 ) )['body']['data']['per_page'] );
 
 $got = lmc_op( 'content.get', array( 'id' => $post_id ) )['body']['data'];
 lmc_check( 'content.get: content, excerpt and tags', false !== strpos( $got['content_html'], 'wp:paragraph' ) && 'Short.' === $got['excerpt'] && array( 'Guides', 'Summer' ) === $got['tags'], $got );
@@ -658,6 +702,15 @@ update_post_meta( $post_id, '_yoast_wpseo_title', '%%title%% %%sep%% %%sitename%
 update_post_meta( $post_id, '_yoast_wpseo_metadesc', 'Keep your pool clean.' );
 update_post_meta( $post_id, '_yoast_wpseo_meta-robots-noindex', '1' );
 update_post_meta( $post_id, '_yoast_wpseo_focuskw', 'pool' );
+// An SEO plugin LeadMaker knows but can't edit: nothing is written, and our own tags stay off.
+define( 'SLIM_SEO_VER', '4.1.0' );
+$other = lmc_op( 'site.info' )['body']['data']['seo_plugin'];
+lmc_check( 'another SEO plugin is reported as "other" with its name', 'other' === $other['slug'] && 'Slim SEO' === $other['name'] && '4.1.0' === $other['version'] && array() === $other['supports'] && null === $other['native_output'], $other );
+$kept = (string) get_post_meta( $about_id, '_lmc_seo_title', true );
+$r    = lmc_op( 'seo.update', array( 'id' => $about_id, 'fields' => array( 'title' => 'Not written' ) ) );
+lmc_check( 'another SEO plugin: seo.update refused, nothing written', 422 === $r['status'] && 'unsupported' === $r['body']['error']['code'] && (string) get_post_meta( $about_id, '_lmc_seo_title', true ) === $kept, $r );
+lmc_check( 'another SEO plugin: our own SEO tags are off, fields read as empty', ! LeadMaker\Connector\Native_Seo::active() && null === lmc_op( 'seo.get', array( 'id' => $about_id ) )['body']['data']['fields']['title'] );
+
 define( 'WPSEO_VERSION', '26.1' );
 $info = lmc_op( 'site.info' )['body']['data'];
 lmc_check( 'Yoast detected', 'yoast' === $info['seo_plugin']['slug'] && 'Yoast SEO' === $info['seo_plugin']['name'] && $info['seo_plugin']['supports_focus'] && home_url( '/sitemap_index.xml' ) === $info['sitemaps']['seo_plugin'], $info['seo_plugin'] );
@@ -682,7 +735,7 @@ $event = lmc_last_http( '/api/wp/events' );
 $eh    = $event ? array_change_key_case( $event['headers'], CASE_LOWER ) : array();
 lmc_check(
 	'scope change sends a signed event',
-	$event && 'scopes_changed' === json_decode( $event['body'], true )['event']
+	$event && 'scopes_changed' === json_decode( $event['body'], true )['event'] && home_url() === json_decode( $event['body'], true )['site']
 		&& hash_equals( Signature::sign( LMC_TEST_SECRET, Signature::canonical( 'POST', '/api/wp/events', $eh['x-lmc-timestamp'], $eh['x-lmc-nonce'], $event['body'] ) ), $eh['x-lmc-signature'] ),
 	$event
 );

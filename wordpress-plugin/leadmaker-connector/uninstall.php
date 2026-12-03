@@ -18,7 +18,7 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 function clean_site() {
 	global $wpdb;
 
-	$options = array( 'lmc_settings', 'lmc_connection', 'lmc_secret', 'lmc_site_key', 'lmc_db_version', 'lmc_schema', 'lmc_redirect_map' );
+	$options = array( 'lmc_settings', 'lmc_connection', 'lmc_secret', 'lmc_site_key', 'lmc_db_version', 'lmc_version', 'lmc_schema', 'lmc_redirect_map' );
 	foreach ( $options as $option ) {
 		delete_option( $option );
 	}
@@ -52,6 +52,8 @@ function clean_site() {
  * @return void
  */
 function run() {
+	// The stored answer of the last update check.
+	delete_site_transient( 'lmc_update_info' );
 	if ( ! is_multisite() ) {
 		clean_site();
 		return;
@@ -67,7 +69,6 @@ function run() {
 		clean_site();
 		restore_current_blog();
 	}
-	delete_site_transient( 'lmc_update_info' );
 }
 
 run();

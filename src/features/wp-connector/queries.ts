@@ -1,6 +1,12 @@
 import "server-only"
 
 import { createSupabaseServerClient } from "@/lib/supabase/server"
+import {
+  compareVersions,
+  pickRelease,
+  RELEASE_COLUMNS,
+  type ReleaseRow,
+} from "@/lib/wp-connector/releases"
 import type { SiteSnapshot } from "./inventory"
 import type { SyncState } from "./sync-plan"
 import type { WpSite } from "./types"
@@ -36,12 +42,16 @@ async function inventoryCounts(db: Db, connectionId: string) {
 
 export async function getWpSites(clientId: string): Promise<WpSite[]> {
   const db = await createSupabaseServerClient()
-  const { data } = await db
-    .from("wp_connections")
-    .select(COLUMNS)
-    .eq("client_id", clientId)
-    .neq("status", "removed")
-    .order("created_at", { ascending: true })
+  const [{ data }, { data: releases }] = await Promise.all([
+    db
+      .from("wp_connections")
+      .select(COLUMNS)
+      .eq("client_id", clientId)
+      .neq("status", "removed")
+      .order("created_at", { ascending: true }),
+    db.from("wp_plugin_releases").select(RELEASE_COLUMNS).is("yanked_at", null).limit(500),
+  ])
+  const all = (releases ?? []) as ReleaseRow[]
   return Promise.all(
     (data ?? []).map(async (r) => {
       const d = (r.detected ?? {}) as { site?: SiteSnapshot; sync?: SyncState }
@@ -55,6 +65,13 @@ export async function getWpSites(clientId: string): Promise<WpSite[]> {
         lastSeenAt: r.last_seen_at,
         lastCheckedAt: r.last_checked_at,
         pluginVersion: r.plugin_version,
+        updateAvailable: (() => {
+          // The newest release this site's WordPress and PHP can run, when it's newer.
+          const next = pickRelease(all, { wp: r.wp_version, php: r.php_version?.split("-")[0] })
+          return next && r.plugin_version && compareVersions(next.version, r.plugin_version) > 0
+            ? next.version
+            : null
+        })(),
         wpVersion: r.wp_version,
         phpVersion: r.php_version,
         seoPlugin: r.seo_plugin,

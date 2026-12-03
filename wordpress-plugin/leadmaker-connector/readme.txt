@@ -47,15 +47,24 @@ No. It adds nothing to your pages unless you turn on business details for search
 
 Your pages, posts and their SEO settings. Never visitor data, user accounts or passwords.
 
+= How is the plugin updated? =
+
+Updates appear on Dashboard → Updates like any other plugin. They come from LeadMaker, and the plugin only installs a file that carries LeadMaker's signature.
+
 = How do I disconnect? =
 
 Open LeadMaker in the left menu and click Disconnect, or deactivate the plugin.
 
 == Privacy ==
 
-Nothing is sent anywhere until an administrator connects the site. Once connected, the plugin shares post and page content, SEO settings, and basic site facts (WordPress, PHP and plugin versions, the active SEO plugin) with LeadMaker (https://leadmaker.agency). It does not share visitor data, user email addresses or passwords.
+The plugin is updated from LeadMaker, not WordPress.org: it asks LeadMaker whether a newer version exists, sending only its own version and the WordPress and PHP versions (not your site's address). Every update is checked against LeadMaker's signature before it is installed.
+
+Nothing else is sent anywhere until an administrator connects the site. Once connected, the plugin shares post and page content, SEO settings, and basic site facts (WordPress, PHP and plugin versions, the active SEO plugin) with LeadMaker (https://leadmaker.agency). It does not share visitor data, user email addresses or passwords.
 
 == Changelog ==
 
 = 1.0.0 =
-* First release: admin page, connection code entry, scope switches and activity log.
+* First release.
+* Connect with a code or one click, choose what LeadMaker can do, and see every change in the activity log.
+* LeadMaker can read your pages and posts and update SEO titles, meta descriptions, focus keywords, canonical addresses and noindex (Yoast SEO, Rank Math, All in One SEO, SEOPress, The SEO Framework, or no SEO plugin).
+* Signed updates from LeadMaker.

@@ -15,9 +15,21 @@ defined( 'ABSPATH' ) || exit;
 final class Environment {
 
 	/**
-	 * The active SEO plugin.
+	 * SEO plugins LeadMaker recognises but can't edit: their version constant by name. On these
+	 * sites nothing is written, and our own SEO tags stay off so no tag is printed twice.
+	 */
+	const OTHER_SEO = array(
+		'Slim SEO'     => 'SLIM_SEO_VER',
+		'SmartCrawl'   => 'SMARTCRAWL_VERSION',
+		'Squirrly SEO' => 'SQ_VERSION',
+		'WP Meta SEO'  => 'WPMSEO_VERSION',
+	);
+
+	/**
+	 * The active SEO plugin: one LeadMaker can edit, "other" (recognised but not editable, with
+	 * its name) or "none".
 	 *
-	 * @return array{slug:string,version:string|null}
+	 * @return array{slug:string,version:string|null,name?:string}
 	 */
 	public static function seo_plugin() {
 		$known = array(
@@ -32,6 +44,15 @@ final class Environment {
 				return array(
 					'slug'    => $slug,
 					'version' => substr( (string) constant( $constant ), 0, 40 ),
+				);
+			}
+		}
+		foreach ( self::OTHER_SEO as $name => $constant ) {
+			if ( defined( $constant ) ) {
+				return array(
+					'slug'    => 'other',
+					'version' => substr( (string) constant( $constant ), 0, 40 ),
+					'name'    => $name,
 				);
 			}
 		}

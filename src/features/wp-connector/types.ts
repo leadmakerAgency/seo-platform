@@ -8,6 +8,8 @@ export type WpSite = {
   lastSeenAt: string | null
   lastCheckedAt: string | null
   pluginVersion: string | null
+  /** A newer plugin release this site can install (WordPress → Dashboard → Updates), or null. */
+  updateAvailable: string | null
   wpVersion: string | null
   phpVersion: string | null
   seoPlugin: "yoast" | "rankmath" | "aioseo" | "seopress" | "tsf" | "none" | "other"

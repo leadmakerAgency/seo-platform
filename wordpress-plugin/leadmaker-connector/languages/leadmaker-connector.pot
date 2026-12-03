@@ -27,6 +27,7 @@ msgstr ""
 
 #. Description of the plugin
 #: leadmaker-connector.php:5
+#: includes/class-updater.php:269
 msgid "Connects this site to LeadMaker so your SEO team can update page titles, meta descriptions and publish articles. You stay in control: every change is logged and you can disconnect at any time."
 msgstr ""
 
@@ -220,7 +221,7 @@ msgid "Privacy"
 msgstr ""
 
 #: includes/class-admin.php:369
-msgid "LeadMaker never sees your password. The plugin only shares your pages, posts and SEO settings, never visitor data or user accounts. Nothing is sent until you connect, and you can disconnect at any time."
+msgid "LeadMaker never sees your password. The plugin only shares your pages, posts and SEO settings, never visitor data or user accounts. Nothing about your site is sent until you connect (before that, the plugin only checks LeadMaker for new versions of itself), and you can disconnect at any time."
 msgstr ""
 
 #: includes/class-admin.php:370
@@ -295,46 +296,86 @@ msgstr ""
 msgid "Disconnected from LeadMaker"
 msgstr ""
 
-#: includes/class-plugin.php:144
+#: includes/class-plugin.php:145
 msgid "Settings"
 msgstr ""
 
-#: includes/class-plugin.php:158
-msgid "This site uses the LeadMaker Connector so our SEO agency can update page titles, meta descriptions and publish articles. When connected, the plugin shares post and page content and SEO settings with LeadMaker. It does not share visitor data, user accounts or passwords."
+#: includes/class-plugin.php:159
+msgid "This site uses the LeadMaker Connector so our SEO agency can update page titles, meta descriptions and publish articles. When connected, the plugin shares post and page content and SEO settings with LeadMaker. It does not share visitor data, user accounts or passwords. The plugin also asks LeadMaker whether a newer version of itself exists, sending only its version and the WordPress and PHP versions."
 msgstr ""
 
-#: includes/class-router.php:241
+#: includes/class-router.php:248
 msgid "Refused a request with an invalid signature"
 msgstr ""
 
 #. translators: 1: field names, 2: post title.
-#: includes/class-seo-ops.php:137
+#: includes/class-seo-ops.php:141
 #, php-format
 msgid "Changed %1$s of “%2$s”"
 msgstr ""
 
-#: includes/class-seo-ops.php:306
+#: includes/class-seo-ops.php:310
 msgid "SEO title"
 msgstr ""
 
-#: includes/class-seo-ops.php:307
+#: includes/class-seo-ops.php:311
 msgid "meta description"
 msgstr ""
 
-#: includes/class-seo-ops.php:308
+#: includes/class-seo-ops.php:312
 msgid "focus keyword"
 msgstr ""
 
-#: includes/class-seo-ops.php:309
+#: includes/class-seo-ops.php:313
 msgid "canonical"
 msgstr ""
 
-#: includes/class-seo-ops.php:310
+#: includes/class-seo-ops.php:314
 msgid "noindex"
 msgstr ""
 
+#: includes/class-updater.php:270
+msgid "Updates come from LeadMaker and are checked against LeadMaker’s signature before they are installed."
+msgstr ""
+
+#: includes/class-updater.php:271
+msgid "You have the latest version."
+msgstr ""
+
+#: includes/class-updater.php:297
+msgid "Couldn’t reach LeadMaker to check this update. Nothing was changed. Please try again later."
+msgstr ""
+
+#: includes/class-updater.php:300
+msgid "LeadMaker Connector is already up to date."
+msgstr ""
+
+#: includes/class-updater.php:308
+msgid "Couldn’t create a temporary file for the update."
+msgstr ""
+
+#: includes/class-updater.php:321
+msgid "Couldn’t download the update from LeadMaker. Nothing was changed. Please try again later."
+msgstr ""
+
+#. translators: %s: version number.
+#: includes/class-updater.php:331
+#, php-format
+msgid "Refused update %s: it isn’t a genuine LeadMaker release"
+msgstr ""
+
+#: includes/class-updater.php:340
+msgid "The update was refused: the file isn’t a genuine LeadMaker release. Nothing was changed."
+msgstr ""
+
+#. translators: 1: old version, 2: new version.
+#: includes/class-updater.php:414
+#, php-format
+msgid "Updated the plugin from %1$s to %2$s"
+msgstr ""
+
 #. translators: 1: minimum PHP version, 2: minimum WordPress version.
-#: leadmaker-connector.php:58
+#: leadmaker-connector.php:66
 #, php-format
 msgid "LeadMaker Connector needs PHP %1$s and WordPress %2$s or newer. Please ask your host to update."
 msgstr ""

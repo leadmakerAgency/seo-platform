@@ -35,6 +35,7 @@ final class Site_Ops {
 		'seopress' => 'SEOPress',
 		'tsf'      => 'The SEO Framework',
 		'none'     => '',
+		'other'    => '',
 	);
 
 	/**
@@ -79,7 +80,7 @@ final class Site_Ops {
 			),
 			'seo_plugin'        => array(
 				'slug'           => $seo['slug'],
-				'name'           => self::SEO_NAMES[ $seo['slug'] ],
+				'name'           => isset( $seo['name'] ) ? $seo['name'] : self::SEO_NAMES[ $seo['slug'] ],
 				'version'        => $seo['version'],
 				'supports_focus' => Seo_Reader::supports_focus( $seo['slug'] ),
 				'supports'       => Seo_Ops::adapter( $seo['slug'] )->supports(),

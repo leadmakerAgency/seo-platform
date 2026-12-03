@@ -106,13 +106,20 @@ export function zip(entries) {
   return Buffer.concat([...locals, centralBuf, end])
 }
 
-export function build() {
+/**
+ * Build the zip. For tests, `version` builds the same code under another version number (the
+ * files on disk are not changed), `extra` adds files, and `name` is the output file name.
+ *
+ * @param {{version?: string, name?: string, extra?: {name: string, data: Buffer}[]}} [opts]
+ */
+export function build(opts = {}) {
   const { header, constant, stable } = readVersions()
   if (!header || header !== constant || header !== stable) {
     throw new Error(
       `Version mismatch: header ${header}, VERSION ${constant}, readme Stable tag ${stable}`,
     )
   }
+  const version = opts.version ?? header
 
   const files = INCLUDE.flatMap((p) => listFiles(join(SRC, p)))
     .map((abs) => relative(SRC, abs).split(sep).join("/"))
@@ -124,19 +131,37 @@ export function build() {
     for (let i = 1; i <= parts.length; i++) dirs.add(`${SLUG}/${parts.slice(0, i).join("/")}/`)
   }
 
+  const read = (rel) => {
+    const data = readFileSync(join(SRC, rel))
+    if (version === header) return data
+    if (rel === `${SLUG}.php`) {
+      return Buffer.from(
+        data
+          .toString("utf8")
+          .replace(/^(\s*\*\s*Version:\s*)\S+/m, `$1${version}`)
+          .replace(/^const VERSION\s*=\s*'[^']+';/m, `const VERSION = '${version}';`),
+      )
+    }
+    if (rel === "readme.txt") {
+      return Buffer.from(data.toString("utf8").replace(/^(Stable tag:\s*)\S+/m, `$1${version}`))
+    }
+    return data
+  }
+
   const entries = [
     ...[...dirs].sort().map((name) => ({ name, data: Buffer.alloc(0) })),
-    ...files.map((rel) => ({ name: `${SLUG}/${rel}`, data: readFileSync(join(SRC, rel)) })),
+    ...files.map((rel) => ({ name: `${SLUG}/${rel}`, data: read(rel) })),
+    ...(opts.extra ?? []).map((e) => ({ name: `${SLUG}/${e.name}`, data: e.data })),
   ]
 
-  mkdirSync(DIST, { recursive: true })
-  const out = join(DIST, `${SLUG}-${header}.zip`)
+  const out = join(DIST, opts.name ?? `${SLUG}-${version}.zip`)
+  mkdirSync(dirname(out), { recursive: true })
   rmSync(out, { force: true })
   const buf = zip(entries)
   writeFileSync(out, buf)
 
   const sha384 = createHash("sha384").update(buf).digest("hex")
-  return { out, version: header, files: files.length, bytes: buf.length, sha384 }
+  return { out, version, files: files.length, bytes: buf.length, sha384 }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

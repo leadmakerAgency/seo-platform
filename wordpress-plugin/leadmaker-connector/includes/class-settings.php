@@ -19,6 +19,7 @@ final class Settings {
 	const OPTION_SECRET     = 'lmc_secret';
 	const OPTION_SITE_KEY   = 'lmc_site_key';
 	const OPTION_DB_VERSION = 'lmc_db_version';
+	const OPTION_VERSION    = 'lmc_version';
 
 	/**
 	 * Every option the plugin owns (used by uninstall and tests).
@@ -29,6 +30,7 @@ final class Settings {
 		self::OPTION_SECRET,
 		self::OPTION_SITE_KEY,
 		self::OPTION_DB_VERSION,
+		self::OPTION_VERSION,
 		'lmc_schema',
 		'lmc_redirect_map',
 	);

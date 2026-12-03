@@ -34,10 +34,18 @@ const MIN_WP  = '6.0';
 const DEFAULT_API_BASE = 'https://shockwave.leadmaker.agency';
 
 /*
- * Ed25519 public key (base64) that verifies signed plugin updates. Filled in
- * when release signing is set up; empty means no update is trusted yet.
+ * Where WordPress asks for updates: the same address as the "Update URI" header above.
  */
-const PUBLIC_KEY = '';
+const UPDATE_URI = 'https://shockwave.leadmaker.agency/api/wp/plugin';
+
+/*
+ * Ed25519 public keys (hex) of LeadMaker's release signing keys. An update is installed only
+ * when its signature matches one of them (includes/class-updater.php). More than one key only
+ * while a key is being replaced.
+ */
+const PUBLIC_KEYS = array(
+	'1315f24baacff1ef88f9935bb7bdd69af6d6757dfa772ce59b1ef5151cae84da',
+);
 
 /*
  * Refuse to load on an unsupported PHP or WordPress version, with a notice
@@ -84,9 +92,11 @@ require_once DIR . 'includes/seo/class-aioseo.php';
 require_once DIR . 'includes/seo/class-seopress.php';
 require_once DIR . 'includes/seo/class-tsf.php';
 require_once DIR . 'includes/seo/class-native.php';
+require_once DIR . 'includes/seo/class-unsupported.php';
 require_once DIR . 'includes/class-seo-ops.php';
 require_once DIR . 'includes/class-native-seo.php';
 require_once DIR . 'includes/class-router.php';
+require_once DIR . 'includes/class-updater.php';
 require_once DIR . 'includes/class-admin.php';
 require_once DIR . 'includes/class-plugin.php';
 

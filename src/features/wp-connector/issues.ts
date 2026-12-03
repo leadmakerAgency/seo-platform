@@ -103,8 +103,13 @@ const counts = (p: PageForIssues) => p.status === "publish" && !p.deleted && !p.
 /** Issues per page id. Unpublished or deleted pages get none. */
 export function pageIssues(
   pages: PageForIssues[],
-  opts: { supportsFocus: boolean },
+  opts: {
+    supportsFocus: boolean
+    /** False when the site's SEO plugin is one we can't read: no title or description issues. */
+    seoReadable?: boolean
+  },
 ): Map<number, IssueCode[]> {
+  const readable = opts.seoReadable !== false
   const live = pages.filter(counts)
   const indexed = live.filter((p) => !p.noindex)
 
@@ -129,7 +134,7 @@ export function pageIssues(
         // Hidden pages only matter when they shouldn't be hidden.
         if (p.isFrontPage || p.inMenu) issues.push("noindex_important")
       } else {
-        const title = effectiveTitle(p)
+        const title = readable ? effectiveTitle(p) : null
         if (title === "") issues.push("missing_title")
         else if (title) {
           if (len(title) > LIMITS.titleMax) issues.push("title_long")
@@ -137,7 +142,9 @@ export function pageIssues(
           if ((titleCount.get(normalize(title)) ?? 0) > 1) issues.push("duplicate_title")
         }
 
-        if (!p.seoDescription) issues.push("missing_description")
+        if (!readable) {
+          // The SEO plugin keeps titles and descriptions where we can't see them.
+        } else if (!p.seoDescription) issues.push("missing_description")
         else if (!p.seoTemplate) {
           if (len(p.seoDescription) > LIMITS.descriptionMax) issues.push("description_long")
           else if (len(p.seoDescription) < LIMITS.descriptionMin) issues.push("description_short")

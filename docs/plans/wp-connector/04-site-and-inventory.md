@@ -8,6 +8,8 @@
 >   - ops `site.info`, `content.list` and `content.get` (scope `content.read`); `ping` stays open;
 >   - `Seo_Reader` reads Yoast, Rank Math, SEOPress and TSF meta, and All in One SEO's own table, read-only;
 >   - values containing the plugin's template variables (`%%title%%`…) are flagged `template` and not measured.
+> - **Review after phase 5:** `content.list` reads by ID with a cursor (`after_id`, answers `last_id` and `more`) instead of page numbers, straight from the posts table. A post trashed or deleted during a long sync no longer shifts the pages (which could skip a page and mark it deleted), and translation plugins that filter queries no longer hide other languages. SEO plugins we recognise but can't read (Slim SEO, SmartCrawl, Squirrly, WP Meta SEO) are reported as `other`; their pages get no title or description issues.
+> - **Known limit:** an SEO field changed with a bulk editor that doesn't save the post (so the post's modified date stays) is picked up by the weekly full sync, not the 6-hourly one. The conflict check still protects it from being overwritten.
 > - **`modified_after` uses `post_modified`** (site time): WordPress leaves `post_modified_gmt` empty on never-edited drafts. Found by the tests.
 > - **Shockwave modules:**
 >   - pure: `issues.ts`, `sync-plan.ts`, `inventory.ts` (cleans all plugin input);
@@ -59,7 +61,7 @@ Returns `{plugin_version, time}`. Used for the post-connect check and as a cheap
 - The plugin list includes names and versions only: no license keys, no settings.
 
 ### `content.list`
-- **Arguments:** `{types: ["page","post"], status: ["publish","draft","future","private"], modified_after?: ISO, page: 1, per_page: 100}`.
+- **Arguments:** `{types: ["page","post"], status: ["publish","draft","future","private"], modified_after?: ISO, after_id: 0, per_page: 100}` (`after_id`: the last ID already read; see As built).
 - **Returns per item:**
   - `id, type, status, title, slug, url (get_permalink), parent, menu_order`;
   - `modified_gmt, published_gmt, author_name`;
@@ -68,7 +70,7 @@ Returns `{plugin_version, time}`. Used for the post-connect check and as a cheap
   - `featured_image_url`, `template`;
   - `seo: {title, description, focus_keyword, canonical, noindex, nofollow}` (through the adapter, phase 5; phase 4 returns what it can read);
   - `is_front_page`, `is_posts_page`.
-- Plus `{total, pages}`.
+- Plus `{total, last_id, more}`.
 
 ### `content.get`
 `{id}` → the same fields + `content_html` (raw `post_content` for standard posts; omitted for builder pages) + `excerpt` + `categories` + `tags`.

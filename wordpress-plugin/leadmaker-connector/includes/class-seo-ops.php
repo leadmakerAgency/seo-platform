@@ -40,6 +40,7 @@ final class Seo_Ops {
 		'seopress' => SEO\Seopress::class,
 		'tsf'      => SEO\Tsf::class,
 		'none'     => SEO\Native::class,
+		'other'    => SEO\Unsupported::class,
 	);
 
 	/**
@@ -90,7 +91,10 @@ final class Seo_Ops {
 			return $post;
 		}
 		$adapter = self::adapter();
-		$fields  = self::clean( isset( $args['fields'] ) ? $args['fields'] : null, $adapter->supports() );
+		if ( ! $adapter->supports() ) {
+			return new \WP_Error( 'unsupported', 'LeadMaker can’t edit the SEO plugin on this site. It works with Yoast SEO, Rank Math, All in One SEO, SEOPress and The SEO Framework.', array( 'status' => 422 ) );
+		}
+		$fields = self::clean( isset( $args['fields'] ) ? $args['fields'] : null, $adapter->supports() );
 		if ( is_wp_error( $fields ) ) {
 			return $fields;
 		}

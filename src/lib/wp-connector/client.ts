@@ -107,6 +107,31 @@ export function transportUrl(target: SiteTarget, t: Transport, allowLocal = fals
   return isCallableSiteUrl(url, allowLocal) ? url : null
 }
 
+/**
+ * The JSON object in a response body. Sites that display PHP notices print them before (or
+ * after) the JSON, so when the whole body doesn't parse, the plugin's own {"ok":…} object is
+ * looked for inside it.
+ */
+export function parseAnswer(text: string): Record<string, unknown> | null {
+  const asObject = (raw: string) => {
+    try {
+      const v: unknown = JSON.parse(raw)
+      return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+    } catch {
+      return null
+    }
+  }
+  // trim() also drops a byte-order mark.
+  const trimmed = text.trim()
+  if (!trimmed) return null
+  const whole = asObject(trimmed)
+  if (whole) return whole
+  const start = trimmed.search(/\{"ok":(true|false)[,}]/)
+  if (start < 0) return null
+  const end = trimmed.lastIndexOf("}")
+  return end > start ? asObject(trimmed.slice(start, end + 1)) : null
+}
+
 type Attempt =
   | { kind: "answer"; result: CallResult }
   | { kind: "missing" }
@@ -136,13 +161,7 @@ async function attempt(
     return { kind: "network", detail: name === "TimeoutError" ? "timed out" : "no connection" }
   }
   const text = await res.text().catch(() => "")
-  let json: unknown = null
-  try {
-    json = text ? JSON.parse(text) : null
-  } catch {
-    json = null
-  }
-  const obj = json && typeof json === "object" ? (json as Record<string, unknown>) : null
+  const obj = parseAnswer(text)
 
   // Our plugin always answers {ok: …}.
   if (obj && typeof obj.ok === "boolean") {
@@ -189,6 +208,14 @@ async function attempt(
   return { kind: "blocked", status: res.status }
 }
 
+/** The site's time (unix seconds) from a refused timestamp, when it's far from ours. */
+function siteClock(result: CallResult): number | null {
+  if (result.ok || result.code !== "bad_signature") return null
+  const time = result.details?.time
+  if (typeof time !== "number" || !Number.isInteger(time) || time <= 0) return null
+  return Math.abs(time - Math.floor(Date.now() / 1000)) > 240 ? time : null
+}
+
 /**
  * Runs `op` on the site. Read-only ops are retried once on a network error.
  * `fetcher`, `now` and `nonce` exist for tests.
@@ -227,8 +254,20 @@ export async function callSite<T = unknown>(
     for (let tries = 0; tries < (opts.read ? 2 : 1); tries++) {
       // A fresh nonce for every request: the plugin refuses a nonce it has seen.
       const body = JSON.stringify({ op, args, request_id: crypto.randomUUID() })
-      const headers = signedHeaders({ connectionId: target.id, secret, path: RPC_PATH, body })
-      const a = await attempt(url, t, headers, body, timeoutMs, fetcher)
+      const send = (now?: number) =>
+        attempt(
+          url,
+          t,
+          signedHeaders({ connectionId: target.id, secret, path: RPC_PATH, body, now }),
+          body,
+          timeoutMs,
+          fetcher,
+        )
+      let a = await send()
+      // The site's clock is wrong (it refused our timestamp and told us its time): sign once
+      // more with its time. The request wasn't run, so this is safe for writes too.
+      const siteTime = a.kind === "answer" ? siteClock(a.result) : null
+      if (siteTime !== null) a = await send(siteTime)
       if (a.kind === "answer") return a.result as CallResult<T>
       if (a.kind === "network") {
         network = a.detail

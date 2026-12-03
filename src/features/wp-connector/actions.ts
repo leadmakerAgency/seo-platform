@@ -122,9 +122,7 @@ export async function removeWpSite(id: string): Promise<ActionResult<{ siteForgo
  * "Sync now": a full sync the first time (or when one is half-way), otherwise the changes since
  * the last sync. A large site continues in the background (every 5 minutes) until done.
  */
-export async function syncWpSite(
-  id: string,
-): Promise<
+export async function syncWpSite(id: string): Promise<
   ActionResult<{
     stored: number
     done: boolean
@@ -206,7 +204,8 @@ export async function updateWpPageSeo(
     p_overwrite: opts.overwrite ?? false,
   })
   const started = (data ?? {}) as { id?: string; expect?: Record<string, unknown> | null }
-  if (error || !started.id) return { ok: false, error: dbError(error, "Couldn't start the change.") }
+  if (error || !started.id)
+    return { ok: false, error: dbError(error, "Couldn't start the change.") }
 
   const outcome = await sendSeoChange(createSupabaseAdminClient() as unknown as Db, {
     id: started.id,

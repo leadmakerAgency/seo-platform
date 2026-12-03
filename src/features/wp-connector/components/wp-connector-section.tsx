@@ -145,7 +145,9 @@ function SiteRow({ site: s, now, canManage }: { site: WpSite; now: Date; canMana
       ? `${s.site.seoName}${s.site.seoVersion ? ` ${s.site.seoVersion}` : ""}`
       : SEO_PLUGIN_LABEL[s.seoPlugin]
   const facts = [
-    s.pluginVersion ? `Plugin ${s.pluginVersion}` : null,
+    s.pluginVersion
+      ? `Plugin ${s.pluginVersion}${s.updateAvailable ? ` (update to ${s.updateAvailable} available in WordPress)` : ""}`
+      : null,
     s.wpVersion ? `WordPress ${s.wpVersion}` : null,
     s.phpVersion ? `PHP ${s.phpVersion.split("-")[0]}` : null,
     seo,

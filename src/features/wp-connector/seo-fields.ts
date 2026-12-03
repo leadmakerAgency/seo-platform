@@ -78,6 +78,14 @@ export function cleanSeoFields(
   const entries = Object.entries(input as Record<string, unknown>)
   if (entries.length === 0) return { ok: false, error: "Nothing to change." }
 
+  if (opts.supports && opts.supports.length === 0) {
+    return {
+      ok: false,
+      error:
+        "LeadMaker can't edit the SEO plugin on this site. It works with Yoast SEO, Rank Math, All in One SEO, SEOPress and The SEO Framework.",
+    }
+  }
+
   const out: SeoFields = {}
   for (const [key, value] of entries) {
     if (!isField(key)) return { ok: false, error: "Nothing to change." }

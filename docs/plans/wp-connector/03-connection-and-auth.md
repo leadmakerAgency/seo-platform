@@ -16,6 +16,10 @@
 >   - `npm run wp:test`: 86 checks × 11 PHP/WP pairs;
 >   - PHPCS and Plugin Check clean;
 >   - **end-to-end over real HTTP** (`scripts/wp-connector-e2e.ts` + Playground, see 11): preview → Approve → ping on all three transports → wrong secret refused → unknown op refused → scope change → deactivate → reactivate → Shockwave-side disconnect → plugin Disconnect.
+> - **Review after phase 5** (found by re-reading everything; all tested):
+>   - **Copies of a site:** a staging clone has the live site's database, so its connection, secret and site key. Events now carry the site's address and Shockwave ignores events from another host than the connected one, so a clone can't mark the live site disconnected. Connecting a clone no longer removes the live site's connection (`0073_wp_connect_copies`: an older connection is replaced only on the same host).
+>   - **Wrong clock on the site:** a refused timestamp answers with the site's time; Shockwave signs once more with that time. A site whose clock is hours off still works.
+>   - **Stray output:** anything other plugins print while an operation runs is dropped by the plugin, and Shockwave finds the plugin's `{"ok":…}` answer inside PHP notices, so a noisy site isn't reported as "blocked by a firewall".
 > - **Still to verify live after deploy:** the real `/api/wp/*` routes with the database (a test site connecting from Connections).
 
 ## Database (`0069_wp_connector.sql`, enums in `0069_wp_connector_kinds.sql` first)

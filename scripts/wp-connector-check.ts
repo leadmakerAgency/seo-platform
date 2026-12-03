@@ -1,6 +1,14 @@
 import assert from "node:assert/strict"
 
 import {
+  newKeyPair,
+  publicKeyOf,
+  releaseMessage,
+  signRelease,
+  verifyRelease,
+} from "../wordpress-plugin/bin/sign.mjs"
+
+import {
   cleanItem,
   scopesFrom,
   siteProblem,
@@ -18,7 +26,19 @@ import {
   cleanSeoText,
 } from "../src/features/wp-connector/seo-fields"
 import { isLocked, planSync, stateAfter } from "../src/features/wp-connector/sync-plan"
-import { callSite, transportUrl, type SiteTarget } from "../src/lib/wp-connector/client"
+import {
+  callSite,
+  parseAnswer,
+  transportUrl,
+  type SiteTarget,
+} from "../src/lib/wp-connector/client"
+import {
+  cleanVersionParam,
+  compareVersions,
+  pickRelease,
+  releaseForPlugin,
+  type ReleaseRow,
+} from "../src/lib/wp-connector/releases"
 import {
   canonicalString,
   signature,
@@ -194,11 +214,11 @@ async function main() {
   })
 
   type Call = { url: string; init: RequestInit }
-  const fake = (handler: (url: string) => { status: number; body: string }) => {
+  const fake = (handler: (url: string, init?: RequestInit) => { status: number; body: string }) => {
     const calls: Call[] = []
     const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(url), init: init ?? {} })
-      const r = handler(String(url))
+      const r = handler(String(url), init)
       return new Response(r.body, {
         status: r.status,
         headers: { "content-type": "application/json" },
@@ -289,6 +309,71 @@ async function main() {
     assert.ok(!r2.ok && r2.details === undefined, "details must be an object")
   })
 
+  await group("callSite: PHP notices around the answer don't break it", async () => {
+    const body = JSON.stringify({ ok: true, data: { a: "}{" }, plugin_version: "1.0.0" })
+    assert.deepEqual(parseAnswer(body)?.data, { a: "}{" })
+    assert.deepEqual(
+      parseAnswer(`<br />
+<b>Deprecated</b>: Function x() is deprecated in <b>/a.php</b>
+${body}`)?.data,
+      { a: "}{" },
+    )
+    assert.equal(
+      parseAnswer(`﻿${body}
+<!-- cached -->`)?.ok,
+      true,
+    )
+    assert.equal(parseAnswer("<html>Access denied</html>"), null)
+    assert.equal(parseAnswer(""), null)
+    assert.equal(parseAnswer("[1,2]"), null)
+    const { fetcher } = fake(() => ({
+      status: 200,
+      body: `Notice: something
+${okBody}`,
+    }))
+    const r = await callSite(target, SECRET, "ping", {}, { fetcher })
+    assert.ok(r.ok, "a notice before the JSON is not a firewall block")
+  })
+
+  await group("callSite: a site with a wrong clock is signed for again with its time", async () => {
+    const siteNow = Math.floor(Date.now() / 1000) - 3600
+    const { calls, fetcher } = fake((_url, init) => {
+      const ts = Number(new Headers(init?.headers).get("x-lmc-timestamp"))
+      return Math.abs(ts - siteNow) <= 300
+        ? { status: 200, body: okBody }
+        : {
+            status: 401,
+            body: JSON.stringify({
+              ok: false,
+              error: { code: "bad_signature", message: "x", details: { time: siteNow } },
+            }),
+          }
+    })
+    const r = await callSite(target, SECRET, "seo.update", {}, { fetcher })
+    assert.ok(r.ok)
+    assert.equal(calls.length, 2, "one retry")
+    const wrongSecret = fake(() => ({
+      status: 401,
+      body: JSON.stringify({ ok: false, error: { code: "bad_signature", message: "x" } }),
+    }))
+    const r2 = await callSite(target, SECRET, "ping", {}, { fetcher: wrongSecret.fetcher })
+    assert.ok(!r2.ok && r2.code === "bad_signature")
+    assert.equal(wrongSecret.calls.length, 1, "no retry without the site's time")
+    const sameClock = fake(() => ({
+      status: 401,
+      body: JSON.stringify({
+        ok: false,
+        error: {
+          code: "bad_signature",
+          message: "x",
+          details: { time: Math.floor(Date.now() / 1000) },
+        },
+      }),
+    }))
+    await callSite(target, SECRET, "ping", {}, { fetcher: sameClock.fetcher })
+    assert.equal(sameClock.calls.length, 1, "no retry when the clocks agree")
+  })
+
   await group("SEO fields: the plugin's checks", () => {
     const home = "https://example.com"
     assert.equal(cleanSeoText("  <b>Best</b>\tplumber \n in   Leeds "), "Best plumber in Leeds")
@@ -309,6 +394,8 @@ async function main() {
     assert.ok(cleanSeoFields({ title: "é".repeat(600) }, { homeUrl: home }).ok)
     assert.ok(cleanSeoFields({ title: "😀".repeat(600) }, { homeUrl: home }).ok, "code points")
     assert.ok(!cleanSeoFields({ focus_keyword: "k".repeat(201) }, { homeUrl: home }).ok)
+    const other = cleanSeoFields({ title: "x" }, { homeUrl: home, supports: [] })
+    assert.ok(!other.ok && /can't edit the SEO plugin/.test(other.error))
     const tsf = cleanSeoFields({ focus_keyword: "plumber" }, { homeUrl: home, supports: ["title"] })
     assert.ok(!tsf.ok && /no focus keyword field/.test(tsf.error))
     assert.equal(cleanCanonical("https://www.example.com/a", home), "https://www.example.com/a")
@@ -382,6 +469,20 @@ async function main() {
   })
   const issuesOf = (pages: PageForIssues[], supportsFocus = true) =>
     pageIssues(pages, { supportsFocus })
+
+  await group("issues: an SEO plugin we can't read gets no title or description issues", () => {
+    const bare = page({
+      id: 1,
+      seoTitle: null,
+      seoDescription: null,
+      focusKeyword: null,
+      wordCount: 20,
+    })
+    assert.deepEqual(pageIssues([bare], { supportsFocus: false, seoReadable: false }).get(1), [
+      "thin_content",
+    ])
+    assert.ok(pageIssues([bare], { supportsFocus: false }).get(1)?.includes("missing_description"))
+  })
 
   await group("issues: a good page has none; limits are exact", () => {
     assert.deepEqual(issuesOf([page({ id: 1 })]).get(1), [])
@@ -534,13 +635,14 @@ async function main() {
     )
     assert.equal(planSync({ last_full_at: h(1) }, now, "full")?.mode, "full")
     const resume = planSync(
-      { mode: "full", started_at: h(1), page: 7, last_full_at: h(24 * 3) },
+      { mode: "full", started_at: h(1), page: 7, after_id: 612, last_full_at: h(24 * 3) },
       now,
     )
     assert.deepEqual(
-      [resume?.mode, resume?.page, resume?.startedAt, resume?.resumed],
-      ["full", 7, h(1), true],
+      [resume?.mode, resume?.page, resume?.afterId, resume?.startedAt, resume?.resumed],
+      ["full", 7, 612, h(1), true],
     )
+    assert.equal(planSync({}, now)?.afterId, 0, "a new run starts at the first item")
     assert.ok(isLocked({ running_at: new Date(now.getTime() - 60_000).toISOString() }, now))
     assert.ok(
       !isLocked({ running_at: new Date(now.getTime() - 4 * 60_000).toISOString() }, now),
@@ -553,33 +655,47 @@ async function main() {
       mode: "full" as const,
       startedAt: "2026-12-01T12:00:00.000Z",
       page: 1,
+      afterId: 0,
       since: null,
       resumed: false,
     }
-    assert.deepEqual(stateAfter({}, plan, { done: false, nextPage: 4, total: 900, error: null }), {
-      last_full_at: undefined,
-      last_incremental_at: undefined,
-      total: 900,
-      mode: "full",
-      started_at: plan.startedAt,
-      page: 4,
-      since: undefined,
-    })
+    assert.deepEqual(
+      stateAfter({}, plan, { done: false, nextPage: 4, afterId: 311, total: 900, error: null }),
+      {
+        last_full_at: undefined,
+        last_incremental_at: undefined,
+        total: 900,
+        mode: "full",
+        started_at: plan.startedAt,
+        page: 4,
+        after_id: 311,
+        since: undefined,
+      },
+    )
     const done = stateAfter({ total: 900 }, plan, {
       done: true,
       nextPage: 1,
+      afterId: 0,
       total: 901,
       error: null,
     })
     assert.equal(done.last_full_at, plan.startedAt)
     assert.equal(done.last_incremental_at, plan.startedAt)
     assert.equal(done.page, undefined)
-    const failed = stateAfter({}, plan, { done: false, nextPage: 3, total: null, error: "blocked" })
-    assert.deepEqual([failed.page, failed.last_error], [3, "blocked"])
+    assert.equal(done.after_id, undefined)
+    const failed = stateAfter({}, plan, {
+      done: false,
+      nextPage: 3,
+      afterId: 200,
+      total: null,
+      error: "blocked",
+    })
+    assert.deepEqual([failed.page, failed.after_id, failed.last_error], [3, 200, "blocked"])
     const inc = { ...plan, mode: "incremental" as const, since: "2026-12-01T05:55:00.000Z" }
     const incDone = stateAfter({ last_full_at: "x" }, inc, {
       done: true,
       nextPage: 1,
+      afterId: 0,
       total: 3,
       error: null,
     })
@@ -666,6 +782,80 @@ async function main() {
     })
     assert.deepEqual(withSupports?.seo_plugin.supports, ["title", "description"])
     assert.equal(siteSnapshot({ seo_plugin: { slug: "yoast" } })?.seo_plugin.supports, undefined)
+  })
+
+  await group("releases: signing (the plugin verifies the same message in PHP)", () => {
+    const key = newKeyPair()
+    const other = newKeyPair()
+    const hash = "ab".repeat(48)
+    assert.equal(
+      releaseMessage("1.0.1", hash),
+      `leadmaker-connector
+1.0.1
+${hash}`,
+    )
+    assert.equal(publicKeyOf(key.seed), key.publicKey)
+    const sig = signRelease(key.seed, "1.0.1", hash)
+    assert.match(sig, /^[0-9a-f]{128}$/)
+    assert.ok(verifyRelease(key.publicKey, "1.0.1", hash, sig))
+    assert.ok(!verifyRelease(key.publicKey, "1.0.2", hash, sig), "the version is signed")
+    assert.ok(!verifyRelease(key.publicKey, "1.0.1", "cd".repeat(48), sig), "the file is signed")
+    assert.ok(!verifyRelease(other.publicKey, "1.0.1", hash, sig), "only our key")
+    assert.ok(!verifyRelease(key.publicKey, "1.0.1", hash, "00".repeat(64)))
+    assert.ok(!verifyRelease(key.publicKey, "1.0.1", hash, "nope"))
+    assert.throws(() => signRelease("short", "1.0.1", hash))
+    assert.throws(() => releaseMessage("1.0", hash))
+  })
+
+  await group("releases: which one a site is offered", () => {
+    const row = (version: string, over: Partial<ReleaseRow> = {}): ReleaseRow => ({
+      version,
+      channel: "stable",
+      zip_path: `leadmaker-connector/${version}/leadmaker-connector.zip`,
+      size_bytes: 60000,
+      sha384: "ab".repeat(48),
+      signature: "cd".repeat(64),
+      requires_wp: "6.0",
+      requires_php: "7.4",
+      tested_wp: "7.1",
+      changelog: "Fixes.",
+      released_at: "2026-12-03T10:00:00Z",
+      yanked_at: null,
+      ...over,
+    })
+    assert.equal(compareVersions("1.0.10", "1.0.9"), 1)
+    assert.equal(compareVersions("1.0.0", "1.0.0"), 0)
+    assert.equal(compareVersions("1.2.0", "1.10.0"), -1)
+    const rows = [
+      row("1.0.0"),
+      row("1.0.10"),
+      row("1.0.9"),
+      row("1.2.0", { yanked_at: "2026-12-04T00:00:00Z" }),
+      row("1.1.0", { channel: "beta" }),
+      row("2.0.0", { requires_php: "8.1", requires_wp: "6.6" }),
+    ]
+    assert.equal(pickRelease(rows)?.version, "2.0.0", "the newest, not the last published")
+    assert.equal(pickRelease(rows, { php: "7.4", wp: "7.1.5" })?.version, "1.0.10")
+    assert.equal(pickRelease(rows, { php: "8.3", wp: "6.5" })?.version, "1.0.10")
+    assert.equal(pickRelease(rows, { php: "8.3", wp: "6.9-beta1" })?.version, "2.0.0")
+    assert.equal(pickRelease(rows.slice(0, 5), { channel: "beta" })?.version, "1.1.0")
+    assert.equal(pickRelease(rows.slice(0, 5))?.version, "1.0.10", "beta only on request")
+    assert.equal(pickRelease([row("1.2.0", { yanked_at: "x" })]), null, "yanked is never offered")
+    assert.equal(pickRelease([]), null)
+    assert.deepEqual(Object.keys(releaseForPlugin(rows[0])).sort(), [
+      "changelog",
+      "released_at",
+      "requires",
+      "requires_php",
+      "sha384",
+      "signature",
+      "tested",
+      "version",
+    ])
+    assert.equal(cleanVersionParam("7.1.5"), "7.1.5")
+    assert.equal(cleanVersionParam("6.9-beta1"), "6.9-beta1")
+    assert.equal(cleanVersionParam("8.3<script>"), null)
+    assert.equal(cleanVersionParam(null), null)
   })
 
   console.log(`${n} groups pass`)

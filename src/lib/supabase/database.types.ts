@@ -6593,6 +6593,54 @@ export type Database = {
           },
         ]
       }
+      wp_plugin_releases: {
+        Row: {
+          changelog: string
+          channel: string
+          id: string
+          released_at: string
+          requires_php: string
+          requires_wp: string
+          sha384: string
+          signature: string
+          size_bytes: number
+          tested_wp: string | null
+          version: string
+          yanked_at: string | null
+          zip_path: string
+        }
+        Insert: {
+          changelog?: string
+          channel?: string
+          id?: string
+          released_at?: string
+          requires_php: string
+          requires_wp: string
+          sha384: string
+          signature: string
+          size_bytes: number
+          tested_wp?: string | null
+          version: string
+          yanked_at?: string | null
+          zip_path: string
+        }
+        Update: {
+          changelog?: string
+          channel?: string
+          id?: string
+          released_at?: string
+          requires_php?: string
+          requires_wp?: string
+          sha384?: string
+          signature?: string
+          size_bytes?: number
+          tested_wp?: string | null
+          version?: string
+          yanked_at?: string | null
+          zip_path?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       task_list: {

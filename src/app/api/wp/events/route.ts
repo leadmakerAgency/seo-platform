@@ -12,14 +12,17 @@ import { syncConnection } from "@/features/wp-connector/sync"
 import type { Db } from "@/lib/dataforseo/client"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { EVENTS_PATH, HEADERS, verifySigned } from "@/lib/wp-connector/sign"
+import { siteHost } from "@/lib/wp-connector/site"
 
 /**
  * POST /api/wp/events — signed notices from a connected site (docs/plans/wp-connector/03):
  *   activated / deactivated   the plugin was switched on / off
  *   disconnected              the site admin clicked Disconnect (the plugin already forgot its secret)
  *   scopes_changed            the admin changed what LeadMaker may do
+ *   updated                   the plugin was updated to a new version
  *   update_signature_failed   an update package failed the signature check (phase 10)
- * Signed with the connection's secret, like our requests to the site. Unknown events: 204.
+ * Signed with the connection's secret, like our requests to the site. Unknown events, and
+ * events from another address than the connected site (a staging copy): 204.
  */
 
 const fixed401 = () => NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 })
@@ -56,13 +59,18 @@ export async function POST(request: NextRequest) {
   })
   if (fresh === false) return fixed401()
 
-  let body: { event?: unknown; data?: unknown }
+  let body: { event?: unknown; data?: unknown; site?: unknown }
   try {
     body = JSON.parse(raw) as typeof body
   } catch {
     return new NextResponse(null, { status: 400 })
   }
   const event = typeof body.event === "string" ? body.event : ""
+  // A copy of the site (a staging clone) keeps the connection's secret until it is connected
+  // again. Its events are about the copy, not the site we know: ignore them.
+  const from = typeof body.site === "string" ? siteHost(body.site) : null
+  const known = [siteHost(conn.row.home_url), siteHost(conn.row.site_url)].filter(Boolean)
+  if (from && !known.includes(from)) return new NextResponse(null, { status: 204 })
   const facts = factsFrom(body.data)
 
   switch (event) {
@@ -93,6 +101,7 @@ export async function POST(request: NextRequest) {
       })
       break
     case "activated":
+    case "updated":
     case "scopes_changed":
       // Record what the plugin says now, then confirm the connection still works.
       await admin.rpc("wp_set_status", {
