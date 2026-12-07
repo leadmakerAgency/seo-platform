@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Project-Id-Version: LeadMaker Connector 1.0.0\n"
-"Report-Msgid-Bugs-To: https://leadmaker.agency/connector\n"
+"Report-Msgid-Bugs-To: https://shockwave.leadmaker.agency/connector\n"
 "X-Domain: leadmaker-connector\n"
 "X-Generator: WP-CLI 3.0.1\n"
 
@@ -22,7 +22,7 @@ msgstr ""
 
 #. Plugin URI of the plugin
 #: leadmaker-connector.php:4
-msgid "https://leadmaker.agency/connector"
+msgid "https://shockwave.leadmaker.agency/connector"
 msgstr ""
 
 #. Description of the plugin

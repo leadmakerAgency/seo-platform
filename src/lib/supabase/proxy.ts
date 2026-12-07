@@ -21,6 +21,8 @@ const PUBLIC_PATHS = [
   "/integrations/github",
   // The LeadMaker Connector plugin zip, linked from the client's onboarding page.
   "/downloads",
+  // The LeadMaker Connector help page, linked from the plugin and the onboarding page.
+  "/connector",
 ]
 /**
  * Server-to-server endpoints that verify their own signature or token. "/api/wp" is the

@@ -23,7 +23,7 @@ languages/leadmaker-connector.pot
 ```php
 /**
  * Plugin Name:       LeadMaker Connector
- * Plugin URI:        https://leadmaker.agency/connector
+ * Plugin URI:        https://shockwave.leadmaker.agency/connector
  * Description:       Connects this site to LeadMaker so your SEO team can update page titles, meta descriptions and publish articles. You stay in control: every change is logged and you can disconnect at any time.
  * Version:           1.0.0
  * Requires at least: 6.0

@@ -38,7 +38,7 @@ visitor data.
    then activate it.
 3. Click **Connect my WordPress**, then **Approve** in your WordPress.
 
-Step-by-step help, with screenshots: https://leadmaker.agency/connector
+Step-by-step help: https://shockwave.leadmaker.agency/connector
 
 {If we're currently a user on your site: Once you're connected, you can remove our user
 account ({our username}) from your WordPress.}

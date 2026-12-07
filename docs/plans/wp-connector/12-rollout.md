@@ -4,7 +4,7 @@
 > - **In the repo:**
 >   - **`CLAUDE.md`:** a "LeadMaker Connector" rule (signed RPC only through `src/lib/wp-connector`, the secret only in Vault, every site change recorded first, site content untrusted, signed releases with the key never in the repo, CI or DigitalOcean, PHP 7.4 and no front-end queries). The Content rule now names the connector as the third way articles go out.
 >   - **`docs/architecture.md`:** a "WordPress Connector" section.
->   - **Client help, as a draft:** `help/connector-page.md` is the page for `https://leadmaker.agency/connector`, which the plugin already links to (settings page, "View details", Plugin URI). It has three sections: install, what LeadMaker can change, and the firewall guide (Wordfence, Cloudflare skip rule, Sucuri, other security plugins).
+>   - **Client help page, live in the app:** `https://shockwave.leadmaker.agency/connector` (`src/app/connector/page.tsx`, public, in `PUBLIC_PATHS`). The plugin links to it from its settings page, "View details" and its Plugin URI (from 1.1.0; 1.0.0 still links to `leadmaker.agency/connector`), and the onboarding steps link to it. It has three sections: install (`#install`), what LeadMaker can change (`#what-we-can-change`), and the firewall guide (`#firewall`: Wordfence, a Cloudflare skip rule, Sucuri, other security plugins), with the menu paths checked against each vendor's current docs. No screenshots yet.
 >   - **Announcement email, as a draft:** `help/announcement-email.md`.
 >   - **Pilot queries and the playbook (below):** the playbook now uses the error codes and messages Shockwave really shows.
 >   - **Release 1.1.0 prepared:** the readme has its changelog entry. Publishing it is a separate step (below).
@@ -15,7 +15,7 @@
 
 ## Before the pilot (your steps, in this order)
 
-1. **Publish the help page** at `leadmaker.agency/connector` from `help/connector-page.md` (add the screenshots and check the menu paths). The plugin's links are a 404 until then.
+1. **Read the help page** at `https://shockwave.leadmaker.agency/connector` once it's deployed. Screenshots can be added later (`public/` + `next/image`).
 2. **Publish release 1.1.0:** `npm run wp:release -- 1.1.0 --dry-run`, then without `--dry-run`. The only release today is 1.0.0, from before publishing, redirects, schema and the front-end query fix, and new installs download the newest stable release.
 3. **Install on an internal test site** on a real host (the host checklist in doc 11), from the onboarding link, and edit, publish, redirect and update once.
 4. **Pick the pilot sites** (below) and send them their onboarding links. Leave `WP_CONNECTOR_ENABLED` off: pilot connections are made by admins.
@@ -91,8 +91,8 @@ where w.status <> 'removed';
 - Content: connector sites become the default WordPress destination, and Zernio WordPress stays as a choice.
 - **The announcement email** for existing clients: `help/announcement-email.md`.
 
-## Client-facing docs (on leadmaker.agency, linked from the plugin and the onboarding)
-Drafted in `help/connector-page.md`, as one page at `/connector` with anchors `#install`, `#what-we-can-change` and `#firewall`:
+## Client-facing docs (in the app, linked from the plugin and the onboarding)
+Live at `https://shockwave.leadmaker.agency/connector` (`src/app/connector/page.tsx`), one page with anchors `#install`, `#what-we-can-change` and `#firewall`:
 - **"Install the LeadMaker Connector":** steps (screenshots to add); WordPress.com plan note; multisite note.
 - **"What can LeadMaker change?":**
   - the scopes;
@@ -100,9 +100,9 @@ Drafted in `help/connector-page.md`, as one page at `/connector` with anchors `#
   - how to disconnect;
   - privacy: no passwords or user data are shared; content and SEO fields only.
 - **"My firewall blocks LeadMaker":**
-  - Wordfence: allowlist from Live Traffic, or Learning mode for a moment and back;
+  - Wordfence: allowlist from Live Traffic (Blocked by Firewall), or Learning Mode for a moment and back;
   - Cloudflare: a WAF skip rule for `/wp-json/lmc/v1/rpc` + `?rest_route=/lmc/v1/rpc` + `admin-ajax.php?action=lmc_rpc`, filtered on the `X-LMC-Connection` header;
-  - Sucuri: allowlist the REST path.
+  - Sucuri: Allow URL Paths, the REST path.
 
   There are no fixed IPs on DigitalOcean App Platform. If a client insists on IP allowlisting, we'd add a static egress IP later.
 
@@ -114,7 +114,7 @@ Shockwave shows these messages on the Connections card, in On-page SEO and on ar
 
 | Code | What the team sees | Likely cause | Fix |
 |---|---|---|---|
-| `blocked` | "A firewall or security plugin … blocked our requests" | WAF (Cloudflare, Sucuri) or a security plugin blocked all three transports | Send the client the firewall section of the help page. Then click **Check** |
+| `blocked` | "A firewall or security plugin … blocked our requests" | WAF (Cloudflare, Sucuri) or a security plugin blocked all three transports | Send the client `https://shockwave.leadmaker.agency/connector#firewall`. Then click **Check** |
 | `unreachable` | "The site didn't answer" | Site down, very slow, or a host blocking unknown traffic | Open the site. If it's up, treat as `blocked` |
 | `plugin_missing` | "The LeadMaker Connector plugin isn't active on the site" | Deactivated or deleted | Ask the client to activate it, or reinstall from the onboarding link |
 | `bad_signature` | "The site rejected our signature" | The site's clock is off by more than 5 minutes, or the site was connected again elsewhere (a copy, staging) | Ask the host to fix the server time; otherwise reconnect |

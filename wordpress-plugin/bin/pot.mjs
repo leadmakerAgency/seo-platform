@@ -35,7 +35,7 @@ const pot = readFileSync(POT, "utf8")
   .replace(/^"POT-Creation-Date: .*\\n"\r?\n/m, "")
   .replace(
     /^"Report-Msgid-Bugs-To: .*\\n"$/m,
-    '"Report-Msgid-Bugs-To: https://leadmaker.agency/connector\\n"',
+    '"Report-Msgid-Bugs-To: https://shockwave.leadmaker.agency/connector\\n"',
   )
 writeFileSync(POT, pot)
 const count = (pot.match(/^msgid "(?!")/gm) || []).length

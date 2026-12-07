@@ -53,7 +53,7 @@ Updates appear on Dashboard → Updates like any other plugin. They come from Le
 
 = LeadMaker says my firewall blocks it =
 
-Some firewalls and security plugins block requests they don't recognise. The steps for Wordfence, Cloudflare, Sucuri and others are at https://leadmaker.agency/connector#firewall
+Some firewalls and security plugins block requests they don't recognise. The steps for Wordfence, Cloudflare, Sucuri and others are at https://shockwave.leadmaker.agency/connector#firewall
 
 = How do I disconnect? =
 

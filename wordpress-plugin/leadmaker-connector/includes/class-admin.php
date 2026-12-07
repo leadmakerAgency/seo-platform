@@ -367,7 +367,7 @@ final class Admin {
 				<section class="lmc-card" aria-labelledby="lmc-privacy-title">
 					<h2 id="lmc-privacy-title"><?php esc_html_e( 'Privacy', 'leadmaker-connector' ); ?></h2>
 					<p><?php esc_html_e( 'LeadMaker never sees your password. The plugin only shares your pages, posts and SEO settings, never visitor data or user accounts. Nothing about your site is sent until you connect (before that, the plugin only checks LeadMaker for new versions of itself), and you can disconnect at any time.', 'leadmaker-connector' ); ?></p>
-					<p><a href="https://leadmaker.agency/connector" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'How the LeadMaker Connector works', 'leadmaker-connector' ); ?></a></p>
+					<p><a href="https://shockwave.leadmaker.agency/connector" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'How the LeadMaker Connector works', 'leadmaker-connector' ); ?></a></p>
 				</section>
 			</div>
 

@@ -306,6 +306,14 @@ export function WpConnectorAccess({
               <p className="pb-2 leading-relaxed text-muted-foreground">{h.answer}</p>
             </details>
           ))}
+          <a
+            href="/connector"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-1 py-1.5 text-[15px] text-brand underline-offset-4 hover:underline"
+          >
+            Full guide: install, what we can change, and firewalls
+          </a>
         </div>
       )}
     </section>

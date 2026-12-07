@@ -16,6 +16,12 @@ const PRIVATE_HEADERS: Record<string, string> = {
  */
 function onboardingHost(request: NextRequest) {
   const { pathname } = request.nextUrl
+  // The LeadMaker Connector's help page and zip are linked from the wizard: public, no session.
+  if (pathname === "/connector" || pathname.startsWith("/downloads/")) {
+    const response = NextResponse.next()
+    for (const [key, value] of Object.entries(PRIVATE_HEADERS)) response.headers.set(key, value)
+    return response
+  }
   let target: string | null = null
   if (pathname === "/") target = "/onboard"
   else if (pathname === "/done") target = "/onboard/done"

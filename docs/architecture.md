@@ -438,6 +438,9 @@ Plan: `docs/plans/wp-connector/` (00 research to 12 rollout). Migrations `0069`â
   `wp_plugin_releases`. Sites ask `/api/wp/plugin/info` and download through
   `/api/wp/plugin/download`; the plugin verifies the signature before installing. The newest stable
   zip is also at `/downloads/leadmaker-connector.zip`.
+- **Client help:** `/connector` (`src/app/connector/page.tsx`, public; also served on the
+  onboarding host) is the page the plugin and the onboarding steps link to: install, what
+  LeadMaker can change, and the firewall guide.
 - **Pilot flag:** `WP_CONNECTOR_ENABLED=1` shows the Connections card and On-page SEO to the whole
   team (admins only until then) and, with a published release, the onboarding offer
   (`connectorOfferReady`).
