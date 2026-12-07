@@ -11,9 +11,11 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..")
 /**
  * Output of a run that failed for Playground's own reasons, worth one more try: parallel runs on
  * an empty cache (a fresh CI runner) can race while downloading WordPress, leaving a half-written
- * zip or wp-config.php, and the network can drop.
+ * zip, wp-config.php or core file (a core function missing in wp-settings.php), and the network
+ * can drop. A fatal error in our plugin never matches.
  */
-export const RETRYABLE = /\.zip\.partial|ENOENT|ECONNRESET|ETIMEDOUT|is not a valid PHP file/
+export const RETRYABLE =
+  /\.zip\.partial|ENOENT|ECONNRESET|ETIMEDOUT|is not a valid PHP file|Call to undefined function wp_\w+\(\) in \/wordpress\/wp-settings\.php/
 
 const quote = (s) =>
   process.platform === "win32" ? `"${s}"` : `'${String(s).replace(/'/g, "'\\''")}'`
