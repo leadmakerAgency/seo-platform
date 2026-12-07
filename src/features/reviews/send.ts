@@ -10,7 +10,7 @@ import { firstName, quietHoursDefer, reviewEmail, reviewSms } from "./templates"
 /**
  * The review request queue (docs/plans/reviews/01-overview.md). Requests are claimed in the
  * database (review_claim_sends / review_claim_reminders: one sender per request), sent through
- * Resend and Twilio, and the outcome is stored with review_store_send, which decides retries,
+ * SendGrid (email) and Twilio (text), and the outcome is stored with review_store_send, which decides retries,
  * failures, the reminder date and the work item. Texts wait for 8:00–21:00 in the client's time
  * zone. A stopped address is never contacted.
  */
@@ -78,7 +78,7 @@ async function sendOne(db: Db, r: Claimed, now: Date) {
 
   if (wantEmail) {
     if (!hasReviewEmail()) {
-      errors.push("Email isn't set up (RESEND_API_KEY, REVIEWS_EMAIL_FROM).")
+      errors.push("Email isn't set up (SENDGRID_API_KEY, REVIEWS_EMAIL_FROM).")
       permanent = false
     } else {
       try {
@@ -95,7 +95,8 @@ async function sendOne(db: Db, r: Claimed, now: Date) {
           subject,
           text,
           html,
-          idempotencyKey: `lm-review-${r.id}-${r.kind}`,
+          ref: `lm-review-${r.id}-${r.kind}`,
+          unsubscribeUrl: `${link}/stop`,
         })
         out.email_id = sent.id
       } catch (error) {
@@ -241,7 +242,7 @@ async function sendFeedbackEmails(db: Db): Promise<number> {
         html: `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1d1b2c">${lines
           .map((l) => `<p style="margin:0 0 8px">${escapeHtml(l).replace(/\n/g, "<br>")}</p>`)
           .join("")}</div>`,
-        idempotencyKey: `lm-review-feedback-${f.id}`,
+        ref: `lm-review-feedback-${f.id}`,
       })
       sent++
     } catch (error) {

@@ -3,9 +3,10 @@ import "server-only"
 import { getReviewEmailConfig } from "@/lib/env.server"
 
 /**
- * Email through Resend (docs/plans/reviews/00-research.md). One JSON POST; the Idempotency-Key
- * makes a retry within 24 hours return the first answer instead of sending twice. Never retried
- * automatically here: the queue decides.
+ * Email through Twilio SendGrid's v3 Mail Send API (docs/plans/reviews/00-research.md):
+ * `POST /v3/mail/send`, bearer API key, 202 Accepted with the id in `X-Message-Id`.
+ * SendGrid has no idempotency key, so the queue's claim (one sender per request) is what keeps
+ * a message from going out twice; this function never retries by itself.
  */
 
 const TIMEOUT_MS = 15_000
@@ -13,7 +14,7 @@ const TIMEOUT_MS = 15_000
 export class MessagingError extends Error {
   constructor(
     message: string,
-    /** Retrying won't help (a bad address, a stopped number, a rejected key). */
+    /** Retrying won't help (a bad address, a stopped number, a malformed message). */
     readonly permanent: boolean,
     readonly code: string | null = null,
   ) {
@@ -30,10 +31,13 @@ export type EmailMessage = {
   subject: string
   text: string
   html: string
-  idempotencyKey: string
+  /** Our reference (e.g. "lm-review-<id>-request"), kept on the message as a custom arg. */
+  ref: string
+  /** The "don't send me these" page, also offered to mail apps as List-Unsubscribe. */
+  unsubscribeUrl?: string | null
 }
 
-/** A display name that can't break the From header. */
+/** A display name without characters that could break the From header. */
 function safeName(name: string) {
   return (
     name
@@ -43,51 +47,70 @@ function safeName(name: string) {
   )
 }
 
+type SendGridError = { errors?: { message?: string; field?: string | null }[] }
+
 export async function sendEmail(message: EmailMessage): Promise<{ id: string }> {
-  const { apiKey, from } = getReviewEmailConfig()
+  const { apiKey, from, apiBase } = getReviewEmailConfig()
+  const body = {
+    personalizations: [{ to: [{ email: message.to }] }],
+    from: { email: from, name: safeName(message.fromName) },
+    ...(message.replyTo ? { reply_to: { email: message.replyTo } } : {}),
+    subject: message.subject.replace(/[\r\n]+/g, " ").slice(0, 200),
+    // text/plain first, then text/html (SendGrid's order).
+    content: [
+      { type: "text/plain", value: message.text },
+      { type: "text/html", value: message.html },
+    ],
+    ...(message.unsubscribeUrl && /^https?:\/\/\S+$/.test(message.unsubscribeUrl)
+      ? { headers: { "List-Unsubscribe": `<${message.unsubscribeUrl}>` } }
+      : {}),
+    custom_args: { lm_ref: message.ref.slice(0, 200) },
+    // The links carry the customer's private token: SendGrid must not rewrite or track them.
+    tracking_settings: {
+      click_tracking: { enable: false, enable_text: false },
+      open_tracking: { enable: false },
+      subscription_tracking: { enable: false },
+    },
+  }
+
   let response: Response
   try {
-    response = await fetch("https://api.resend.com/emails", {
+    response = await fetch(`${apiBase}/v3/mail/send`, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": message.idempotencyKey.slice(0, 256),
-      },
-      body: JSON.stringify({
-        from: `"${safeName(message.fromName)}" <${from}>`,
-        to: [message.to],
-        ...(message.replyTo ? { reply_to: message.replyTo } : {}),
-        subject: message.subject.replace(/[\r\n]+/g, " ").slice(0, 200),
-        text: message.text,
-        html: message.html,
-      }),
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
     })
   } catch (error) {
     throw new MessagingError(
-      `Email service didn't answer: ${error instanceof Error ? error.message : String(error)}`,
+      `SendGrid didn't answer: ${error instanceof Error ? error.message : String(error)}`,
       false,
     )
   }
 
-  const body = (await response.json().catch(() => null)) as {
-    id?: string
-    message?: string
-    name?: string
-  } | null
-  if (response.ok && body?.id) return { id: body.id }
-  const detail = body?.message ?? `HTTP ${response.status}`
-  // 4xx other than rate limits won't get better by retrying (bad address, unverified domain, bad key).
-  const permanent =
-    response.status >= 400 &&
-    response.status < 500 &&
-    response.status !== 429 &&
-    response.status !== 409
+  if (response.status === 202 || response.ok) {
+    // The id isn't needed to send; it ties the message to SendGrid's Activity feed.
+    return { id: response.headers.get("x-message-id") ?? `sendgrid-${response.status}` }
+  }
+
+  const json = (await response.json().catch(() => null)) as SendGridError | null
+  const detail =
+    json?.errors
+      ?.map((e) => [e.message, e.field ? `(${e.field})` : ""].filter(Boolean).join(" "))
+      .join("; ") || `HTTP ${response.status}`
+  const status = response.status
+  let hint = ""
+  if (status === 401) hint = " SENDGRID_API_KEY was rejected."
+  if (status === 403)
+    hint =
+      " Check that REVIEWS_EMAIL_FROM is a verified sender in SendGrid and the key can send mail."
+  // 400 and 413: the message itself is wrong, so retrying can't help. 401/403 are setup problems
+  // an admin can fix, 429 and 5xx are temporary: those are retried by the queue.
+  const permanent = status === 400 || status === 413
   throw new MessagingError(
-    `Email not sent: ${detail}`.slice(0, 500),
+    `Email not sent: ${detail}.${hint}`.slice(0, 500),
     permanent,
-    body?.name ?? String(response.status),
+    String(status),
   )
 }

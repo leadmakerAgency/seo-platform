@@ -13,7 +13,7 @@ From `docs/product-plan.md` (frozen):
   Google and 1–3 alert the owner; AI reply drafts posted to Google; settings.
 - **#12 Review requests by email + SMS:** triggers are a CSV upload, a Zapier/webhook from the
   client's job system (Jobber, ServiceTitan, Housecall Pro) or a manual send. Email from our domain
-  with the client's name as the sender and reply-to set to the client (Postmark/Resend). SMS uses
+  with the client's name as the sender and reply-to set to the client (Twilio SendGrid). SMS uses
   Twilio (US 10DLC registration). "Send from the client's own Gmail" is phase 3.
 - **#13 Hide bad reviews: no.** Review gating is against Google's policy and the FTC rule. Every
   customer sees the Google button; 1–3 stars **also** get a private feedback form and an instant
@@ -60,10 +60,19 @@ on 429/5xx and never retries writes.
 
 ## Sending: email and SMS
 
-- **Email: Resend** (`POST https://api.resend.com/emails`, bearer key, `Idempotency-Key` header,
-  24 hours). One verified sending domain for the agency (for example `reviews.leadmaker.agency`),
-  the client's name as the display name (`"King Air" <reviews@…>`) and `reply_to` the client's
-  email. Postmark would work the same way; Resend was picked because the call is one JSON POST.
+- **Email: Twilio SendGrid** v3 Mail Send (`POST https://api.sendgrid.com/v3/mail/send`,
+  `Authorization: Bearer <SENDGRID_API_KEY>`, JSON: `personalizations[].to`, `from {email, name}`,
+  `reply_to`, `subject`, `content` text/plain then text/html, `custom_args`, `headers`). Success
+  is **202 Accepted** with the id in the `X-Message-Id` header; errors are
+  `{"errors":[{"message","field"}]}` (400 bad request, 401 key, 403 sender not verified or key
+  without Mail Send, 413 too large, 429 rate limit, 5xx). There is **no idempotency key**, so the
+  queue's database claim is what keeps a request from going out twice. Click and open tracking
+  are turned off per message (`tracking_settings`), because the links carry the customer's
+  private token and must not be rewritten. One verified sender or authenticated domain for the
+  agency (for example `reviews.leadmaker.agency`), the client's name as the display name
+  (`"King Air" <reviews@…>`) and `reply_to` the client's email. `api.eu.sendgrid.com` only for an
+  EU-pinned subuser (`SENDGRID_REGION=eu`). Twilio is already the text provider, so one vendor
+  covers both.
 - **SMS: Twilio** Messaging (`POST /2010-04-01/Accounts/{sid}/Messages.json`, basic auth,
   `From` number or `MessagingServiceSid`). US sending needs an approved A2P 10DLC brand and
   campaign; Twilio handles STOP/HELP replies itself (error 21610 = the number opted out).

@@ -11,7 +11,7 @@ One page per client (`/clients/[clientSlug]/reviews`) where the team:
    in through Zernio (webhooks plus a sync), Claude (Sonnet 5.5) drafts a reply, a VA or account
    manager edits and approves it, and it is posted through Zernio.
 2. **Asks the client's customers for reviews** after each job: one customer, a CSV, or the
-   client's job system (Zapier/webhook). Email (Resend) and text (Twilio) with one reminder, or
+   client's job system (Zapier/webhook). Email (Twilio SendGrid) and text (Twilio) with one reminder, or
    a link the team shares by hand. Each one sent is a `review_requests` work item.
 3. **Catches unhappy customers without hiding them.** The customer's page shows the Google
    button for every rating; 1–3 stars also get a private feedback form, and the feedback raises a
@@ -29,7 +29,7 @@ One page per client (`/clients/[clientSlug]/reviews`) where the team:
 | Who replies             | Admins, account managers and VAs (VAs: clients in their tasks). Viewers read. Writers don't see the page (as in `navigation.ts`)                                                                                                                                                                                            |
 | AI drafts               | Claude Sonnet 5.5, structured output, feature `reviews.reply_draft`, inside the shared monthly AI budget (`dfs_ai_budget_problem`). Review text is untrusted: fenced with `untrusted()` in the prompt, rendered only as plain text. Auto-drafts (setting, on by default) for new reviews with no reply, at most 20 per sync |
 | Posting                 | Only a person posts, after a confirm ("This posts publicly on Google"). One post at a time per review (`review_claim_reply`). Google keeps one reply, so editing replaces it                                                                                                                                                |
-| Sending                 | Resend for email, Twilio for texts, both optional (`RESEND_API_KEY` + `REVIEWS_EMAIL_FROM`; `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_FROM`). Without them the request is a link the team shares and it counts when created                                                                                      |
+| Sending                 | SendGrid for email, Twilio for texts, both optional (`SENDGRID_API_KEY` + `REVIEWS_EMAIL_FROM`; `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_FROM`). Without them the request is a link the team shares and it counts when created                                                                                  |
 | Who the email is from   | `"<sender name>" <REVIEWS_EMAIL_FROM>`, reply-to the client's email. Sender name defaults to the business name                                                                                                                                                                                                              |
 | Customer page           | `/r/<token>` (22-character token, also served on the onboarding host `connect.leadmaker.agency/r/<token>`). The client's business name and colours of LeadMaker's client pages; no Shockwave anywhere. noindex, no-referrer                                                                                                 |
 | Gating                  | None. The Google button is on the page for every rating. Low ratings add the private form                                                                                                                                                                                                                                   |
@@ -46,7 +46,7 @@ One page per client (`/clients/[clientSlug]/reviews`) where the team:
 | 1   | **Data model** (`0080`–`0083`): kinds, tables, RLS, team RPCs, service-role store/claim functions, anon page functions, triggers (work items, alerts, notifications, history), the `reviews` cron job and token | Advisors clean; types regenerated                                          |
 | 2   | **Zernio reviews:** `src/lib/zernio/reviews.ts` (v2 list/get/reply/delete), `features/reviews/sync.ts` (`syncClientReviews`), webhook events `review.*`, the cron's stale-client sync                           | A client's reviews mirror Zernio; a webhook stores one review              |
 | 3   | **Reviews tab:** stats, filters in the URL, review list, AI draft, edit, post, delete reply                                                                                                                     | A reply can be drafted, posted and removed from the page                   |
-| 4   | **Requests:** `src/lib/messaging/` (Resend, Twilio), `features/reviews/send.ts` (queue, reminders, quiet hours, stops), New request sheet (one customer or CSV), Requests tab                                   | Requests queue, send (or give a link), remind, and count on the Overview   |
+| 4   | **Requests:** `src/lib/messaging/` (SendGrid, Twilio), `features/reviews/send.ts` (queue, reminders, quiet hours, stops), New request sheet (one customer or CSV), Requests tab                                 | Requests queue, send (or give a link), remind, and count on the Overview   |
 | 5   | **Customer page and feedback:** `/r/[token]` (stars, Google/Facebook buttons, private form, thank-you), `/r/[token]/go`, `/r/[token]/stop`, Feedback tab, owner email                                           | A customer can rate, click through and leave feedback; the team is alerted |
 | 6   | **Settings and intake:** Settings tab, the job-system intake URL `/api/reviews/intake/<token>`                                                                                                                  | A Zapier POST creates a request                                            |
 | 7   | **Wiring and docs:** navigation flipped, notifications bell, activity wording, `CLAUDE.md` rule, `docs/architecture.md` section, as-built below                                                                 | Build passes; checked in the browser                                       |
@@ -85,7 +85,7 @@ to it:
   customer page at 2 stars (private form and the Google button both shown), feedback → alert →
   handled, the `/go` redirect (303 to the saved link), settings save, intake on (201, then
   `recent` on a repeat, `no_name`), cancel a failed request. Not checked locally: real Zernio
-  calls, Resend, Twilio and Claude (no keys on this machine).
-- **Before it sends for real:** set `RESEND_API_KEY` + `REVIEWS_EMAIL_FROM` (a verified Resend
-  domain) and/or `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_FROM` in DigitalOcean.
+  calls, SendGrid, Twilio and Claude (no keys on this machine).
+- **Before it sends for real:** set `SENDGRID_API_KEY` (Mail Send permission) + `REVIEWS_EMAIL_FROM` (a
+  verified SendGrid sender or authenticated domain) and/or `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_FROM` in DigitalOcean.
   Without them the sheet offers only "make the link".

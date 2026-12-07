@@ -483,7 +483,8 @@ Migrations `0080`–`0084`.
   (`postReviewReply` → `review_claim_reply` → Zernio → `review_finish_reply`).
 - **Requests:** `create_review_requests` (one customer or a CSV of up to 500, consent required),
   the intake URL, or a link to share. `runReviewQueue` (`features/reviews/send.ts`) claims due
-  requests and sends them with Resend (`RESEND_API_KEY`, `REVIEWS_EMAIL_FROM`) and Twilio
+  requests and sends them with Twilio SendGrid (`SENDGRID_API_KEY`, `REVIEWS_EMAIL_FROM`; no
+  idempotency key, so the claim is what stops a double send) and Twilio
   (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`), right after creation (`after()`)
   and from the cron; one reminder after `reminder_days`. Links use `https://ONBOARDING_HOST`
   when set (`reviewLinkBase`).
