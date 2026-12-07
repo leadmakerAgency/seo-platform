@@ -17,6 +17,8 @@
     "wp:test": "node wordpress-plugin/bin/test.mjs",
     "wp:test-seo": "node wordpress-plugin/bin/test-seo.mjs",
     "wp:test-update": "node wordpress-plugin/bin/test-update.mjs",
+    "wp:test-redirection": "node wordpress-plugin/bin/test-redirection.mjs",
+    "wp:test-compat": "node wordpress-plugin/bin/test-compat.mjs",
     "wp:pcp": "node wordpress-plugin/bin/pcp.mjs",
     "wp:pot": "node wordpress-plugin/bin/pot.mjs",
     "wp:release": "node wordpress-plugin/bin/release.mjs"

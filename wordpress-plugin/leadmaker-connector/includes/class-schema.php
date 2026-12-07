@@ -139,7 +139,7 @@ final class Schema {
 				'previous' => null,
 			);
 		}
-		delete_option( self::OPTION );
+		update_option( self::OPTION, array(), true ); // Kept, empty: a missing option costs a query per page.
 		$purged = Cache::purge_all();
 		Log::add( 'leadmaker', 'schema.clear', __( 'Removed the business structured data', 'leadmaker-connector' ), '', 0, $before['data'], null );
 		return array(

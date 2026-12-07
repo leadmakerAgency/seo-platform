@@ -1,0 +1,97 @@
+# LeadMaker Connector (the WordPress plugin in wordpress-plugin/): checks and tests.
+# docs/plans/wp-connector/11-testing-qa.md
+#
+# On a push or pull request that touches the plugin: static checks, the smoke test on the
+# default PHP × WordPress matrix, the SEO plugins, Redirection and the signed update.
+# Weekly and by hand: the full matrix and the plugin-compatibility run over real HTTP.
+# Everything runs inside WordPress Playground: no MySQL or Docker. The real signing key is
+# never used here (the update test signs with a throwaway key).
+
+name: WP Connector
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "wordpress-plugin/**"
+      - ".github/workflows/wp-connector.yml"
+  pull_request:
+    paths:
+      - "wordpress-plugin/**"
+      - ".github/workflows/wp-connector.yml"
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC: new WordPress, PHP and plugin releases
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wp-connector-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LMC_TEST_JOBS: "3"
+
+jobs:
+  static:
+    name: Static checks (PHP 7.4 syntax, PHPCS + PHPCompatibility, lint, Plugin Check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: wordpress-plugin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "7.4"
+          tools: composer:v2
+          coverage: none
+      - name: PHP 7.4 syntax
+        run: find leadmaker-connector -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: composer install --no-interaction --no-progress
+      - name: PHPCS (WordPress Coding Standards + PHP 7.4 compatibility)
+        run: vendor/bin/phpcs
+      - run: node bin/lint.mjs
+      - run: node bin/pcp.mjs
+
+  smoke:
+    name: Smoke test (${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || 'default' }} matrix)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Smoke test
+        run: node wordpress-plugin/bin/test.mjs ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--full' || '' }}
+
+  plugins:
+    name: SEO plugins, Redirection, signed update
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: node wordpress-plugin/bin/test-seo.mjs
+      - run: node wordpress-plugin/bin/test-redirection.mjs
+      - run: node wordpress-plugin/bin/test-update.mjs
+
+  compat:
+    name: Plugin compatibility over HTTP
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: node wordpress-plugin/bin/test-compat.mjs

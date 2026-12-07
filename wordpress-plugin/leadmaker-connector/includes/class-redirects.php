@@ -480,10 +480,10 @@ final class Redirects {
 		foreach ( self::lmc_rows() as $row ) {
 			$map[ $row['source'] ] = array( $row['id'], $row['target'], $row['code'] );
 		}
+		// Deleted and added again so the autoload flag follows the size (WordPress 6.0 doesn't
+		// change it on update). Kept even when empty: a missing option costs a query per page.
 		delete_option( self::MAP );
-		if ( $map ) {
-			add_option( self::MAP, $map, '', count( $map ) <= 500 );
-		}
+		add_option( self::MAP, $map, '', count( $map ) <= 500 );
 	}
 
 	// ---------------------------------------------------------------------------------------

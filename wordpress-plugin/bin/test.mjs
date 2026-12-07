@@ -2,7 +2,8 @@
 // Builds the zip, then runs tests/smoke.php inside WordPress Playground for each
 // WordPress × PHP combination. No local PHP, MySQL or Docker needed (Node 20.18+).
 //
-//   node wordpress-plugin/bin/test.mjs              the default matrix
+//   node wordpress-plugin/bin/test.mjs              the default matrix (11 pairs, every push)
+//   node wordpress-plugin/bin/test.mjs --full       the full matrix (docs/plans/wp-connector/11-testing-qa.md)
 //   node wordpress-plugin/bin/test.mjs 8.3:latest   one or more php:wp pairs
 //   LMC_TEST_JOBS=2 node wordpress-plugin/bin/test.mjs
 
@@ -23,6 +24,18 @@ const DEFAULT_MATRIX = [
   "8.0:latest",
   "8.3:latest",
   "8.5:latest",
+]
+
+// The table in docs/plans/wp-connector/11-testing-qa.md: every supported PHP with the WordPress
+// versions that run on it, plus WordPress nightly on current PHP.
+const FULL_MATRIX = [
+  ...["6.0", "6.4", "6.8", "7.0", "latest"].map((wp) => `7.4:${wp}`),
+  ...["6.0", "6.4", "6.8", "7.0", "latest"].map((wp) => `8.0:${wp}`),
+  ...["6.8", "7.0", "latest"].map((wp) => `8.1:${wp}`),
+  ...["6.8", "7.0", "latest"].map((wp) => `8.2:${wp}`),
+  ...["6.0", "6.4", "6.8", "7.0", "latest", "nightly"].map((wp) => `8.3:${wp}`),
+  ...["7.0", "latest", "nightly"].map((wp) => `8.4:${wp}`),
+  ...["7.0", "latest", "nightly"].map((wp) => `8.5:${wp}`),
 ]
 
 async function runOne(php, wp, zipName) {
@@ -48,9 +61,10 @@ async function main() {
   const zipName = built.out.split(/[\\/]/).pop()
   console.log(`Built ${zipName} (${built.files} files). Running Playground…`)
 
-  const pairs = (process.argv.slice(2).length ? process.argv.slice(2) : DEFAULT_MATRIX).map((p) =>
-    p.split(":"),
-  )
+  const argv = process.argv.slice(2)
+  const full = argv.includes("--full")
+  const named = argv.filter((a) => a !== "--full")
+  const pairs = (named.length ? named : full ? FULL_MATRIX : DEFAULT_MATRIX).map((p) => p.split(":"))
   const jobs = Math.max(1, Number(process.env.LMC_TEST_JOBS) || 3)
   const results = []
   const queue = [...pairs]

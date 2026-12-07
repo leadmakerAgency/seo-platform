@@ -119,6 +119,11 @@ add_filter(
 		if ( 0 !== strpos( $url, 'https://shockwave.leadmaker.agency/' ) ) {
 			return $pre;
 		}
+		// LeadMaker down (section 6d).
+		if ( ! empty( $GLOBALS['lmc_api_down'] ) ) {
+			$GLOBALS['lmc_http_down'][] = $url;
+			return new WP_Error( 'http_request_failed', 'cURL error 7: Failed to connect to shockwave.leadmaker.agency' );
+		}
 		$GLOBALS['lmc_http'][] = array(
 			'url'     => $url,
 			'headers' => isset( $args['headers'] ) ? $args['headers'] : array(),
@@ -179,7 +184,9 @@ lmc_check( 'is active', is_plugin_active( $plugin ) );
 lmc_check( 'creates lmc_log table', lmc_table_exists( 'lmc_log' ) );
 lmc_check( 'creates lmc_redirects table', lmc_table_exists( 'lmc_redirects' ) );
 lmc_check( 'site key made', 1 === preg_match( '/^[a-f0-9]{32}$/', (string) get_option( 'lmc_site_key' ) ) );
-lmc_check( 'db version stored', '1' === get_option( 'lmc_db_version' ) );
+lmc_check( 'db version stored', '2' === get_option( 'lmc_db_version' ) );
+$autoload = $wpdb->get_col( "SELECT autoload FROM {$wpdb->options} WHERE option_name IN ( 'lmc_db_version', 'lmc_redirect_map', 'lmc_schema' )" );
+lmc_check( 'options read on every page exist and are autoloaded (no query per page)', 3 === count( $autoload ) && ! array_diff( $autoload, array( 'yes', 'on', 'auto-on', 'auto' ) ), $autoload );
 lmc_check( 'settings stored', is_array( get_option( 'lmc_settings' ) ) );
 
 use LeadMaker\Connector\Admin;
@@ -976,6 +983,34 @@ lmc_check( 'connected page shows client, approver and Disconnect', false !== str
 $_POST    = array();
 $_REQUEST = array();
 
+// 6d. LeadMaker unreachable: nothing changes for visitors or admins, nothing is lost.
+use LeadMaker\Connector\Connection;
+use LeadMaker\Connector\Updater;
+
+$GLOBALS['lmc_api_down']  = true;
+$GLOBALS['lmc_http_down'] = array();
+lmc_check( 'LeadMaker down: an event fails quietly', false === Connection::send_event( 'test' ) );
+delete_site_transient( Updater::TRANSIENT );
+lmc_check( 'LeadMaker down: the update check answers nothing', null === Updater::release( true ) );
+$asked = count( $GLOBALS['lmc_http_down'] );
+Updater::release();
+lmc_check( 'LeadMaker down: a failed update check is remembered, not repeated on every page', count( $GLOBALS['lmc_http_down'] ) === $asked, $GLOBALS['lmc_http_down'] );
+ob_start();
+try {
+	Plugin::instance()->admin->render();
+	$down_ok = true;
+} catch ( Throwable $e ) {
+	$down_ok = $e->getMessage();
+}
+$down_html = ob_get_clean();
+lmc_check( 'LeadMaker down: the settings page still shows the connection', true === $down_ok && false !== strpos( $down_html, 'Acme Ltd' ), is_string( $down_ok ) ? $down_ok : substr( wp_strip_all_tags( $down_html ), 0, 300 ) );
+deactivate_plugins( $plugin );
+activate_plugin( $plugin );
+lmc_check( 'LeadMaker down: deactivating and activating again keeps the connection', is_plugin_active( $plugin ) && is_connected() );
+$r = Router::handle( lmc_signed( $ping ), $ping );
+lmc_check( 'LeadMaker down: its requests to the site still work', 200 === $r['status'], $r );
+$GLOBALS['lmc_api_down'] = false;
+
 // 7. Deactivate keeps data; uninstall removes everything.
 deactivate_plugins( $plugin );
 lmc_check( 'deactivated', ! is_plugin_active( $plugin ) );
@@ -994,6 +1029,15 @@ wp_cache_flush();
 $left = $wpdb->get_col( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE 'lmc%' OR option_name LIKE '%transient%lmc%'" );
 lmc_check( 'uninstall removes options and transients', empty( $left ), $left );
 lmc_check( 'uninstall drops tables', ! lmc_table_exists( 'lmc_log' ) && ! lmc_table_exists( 'lmc_redirects' ) );
+$lmc_cron = array();
+foreach ( (array) _get_cron_array() as $lmc_hooks ) {
+	foreach ( array_keys( (array) $lmc_hooks ) as $lmc_hook ) {
+		if ( 0 === strpos( (string) $lmc_hook, 'lmc_' ) || 0 === strpos( (string) $lmc_hook, 'leadmaker_' ) ) {
+			$lmc_cron[] = $lmc_hook;
+		}
+	}
+}
+lmc_check( 'uninstall leaves no scheduled events', empty( $lmc_cron ), $lmc_cron );
 lmc_check( 'uninstall removes the native SEO fields and LeadMaker’s markers, keeps the posts', 'publish' === get_post_status( $pub['id'] ) &&  0 === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key LIKE '\_lmc\_%'" ) );
 
 $deleted = delete_plugins( array( $plugin ) );

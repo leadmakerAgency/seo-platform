@@ -17,7 +17,7 @@ final class Log {
 	/**
 	 * Bump when the table definitions change; dbDelta runs again on the next load.
 	 */
-	const DB_VERSION = '1';
+	const DB_VERSION = '2';
 
 	/**
 	 * Rows kept in the log.
@@ -87,7 +87,12 @@ final class Log {
 ) {$charset};"
 		);
 
-		update_option( Settings::OPTION_DB_VERSION, self::DB_VERSION, false );
+		// Read on every request, so autoloaded. The redirect map and the schema exist from the
+		// start (empty) and stay autoloaded: WordPress looks up a missing option with a query on
+		// every page, and these two are read on every page.
+		add_option( Redirects::MAP, array(), '', true );
+		add_option( Schema::OPTION, array(), '', true );
+		update_option( Settings::OPTION_DB_VERSION, self::DB_VERSION, true );
 	}
 
 	/**
