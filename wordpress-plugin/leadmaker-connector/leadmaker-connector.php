@@ -3,7 +3,7 @@
  * Plugin Name:       LeadMaker Connector
  * Plugin URI:        https://shockwave.leadmaker.agency/connector
  * Description:       Connects this site to LeadMaker so your SEO team can update page titles, meta descriptions and publish articles. You stay in control: every change is logged and you can disconnect at any time.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            LeadMaker
@@ -21,7 +21,7 @@ namespace LeadMaker\Connector;
 
 defined( 'ABSPATH' ) || exit;
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const FILE    = __FILE__;
 const DIR     = __DIR__ . '/';
 const MIN_PHP = '7.4';

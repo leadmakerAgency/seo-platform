@@ -4,22 +4,22 @@
 > - **In the repo:**
 >   - **`CLAUDE.md`:** a "LeadMaker Connector" rule (signed RPC only through `src/lib/wp-connector`, the secret only in Vault, every site change recorded first, site content untrusted, signed releases with the key never in the repo, CI or DigitalOcean, PHP 7.4 and no front-end queries). The Content rule now names the connector as the third way articles go out.
 >   - **`docs/architecture.md`:** a "WordPress Connector" section.
->   - **Client help page, live in the app:** `https://shockwave.leadmaker.agency/connector` (`src/app/connector/page.tsx`, public, in `PUBLIC_PATHS`). The plugin links to it from its settings page, "View details" and its Plugin URI (from 1.1.0; 1.0.0 still links to `leadmaker.agency/connector`), and the onboarding steps link to it. It has three sections: install (`#install`), what LeadMaker can change (`#what-we-can-change`), and the firewall guide (`#firewall`: Wordfence, a Cloudflare skip rule, Sucuri, other security plugins), with the menu paths checked against each vendor's current docs. No screenshots yet.
->   - **Announcement email, as a draft:** `help/announcement-email.md`.
+>   - **Client help page, live:** `https://shockwave.leadmaker.agency/connector` (`src/app/connector/page.tsx`, public, in `PUBLIC_PATHS`). The plugin links to it from its settings page, "View details" and its Plugin URI (from 1.1.0; 1.0.0 still links to `leadmaker.agency/connector`), and the onboarding steps link to it. It has three sections: install (`#install`), what LeadMaker can change (`#what-we-can-change`), and the firewall guide (`#firewall`: Wordfence, a Cloudflare skip rule, Sucuri, other security plugins), with the menu paths checked against each vendor's current docs. No screenshots yet.
+>   - **Announcement email, a draft to send at launch:** `help/announcement-email.md`.
 >   - **Pilot queries and the playbook (below):** the playbook now uses the error codes and messages Shockwave really shows.
->   - **Release 1.1.0 prepared:** the readme has its changelog entry. Publishing it is a separate step (below).
+>   - **Release 1.1.0 published (2026-12-07, stable):** signed and uploaded by `npm run wp:release -- 1.1.0`. Checked after publishing: the stored zip's SHA-384 matches `wp_plugin_releases`, the signature verifies with the plugin's built-in public key, and the live `/api/wp/plugin/info` and `/downloads/leadmaker-connector.zip` serve 1.1.0. Sites on 1.0.0 are offered it at their next update check (about 12 hours).
 >   - **CI:** a cold-cache race in Playground ("wp-config.php is not a valid PHP file") is retried like a failed download, in every runner (`RETRYABLE` in `bin/playground.mjs`). The actions are on `checkout@v5` / `setup-node@v5`.
 > - **Already in place from earlier phases:** `WP_CONNECTOR_ENABLED` (in `.env.example`); admins-only Connections card and On-page SEO until it's on; the onboarding offer only with the flag and a published release (`connectorOfferReady`); connector sites are the default Content destination.
-> - **Not done here, and not code:** the steps in "Before the pilot" below. They are outward-facing (the public website, a signed release, a production setting), so they're yours.
+> - **Not done here, and not code:** the remaining steps in "Before the pilot" below (a real host, the pilot clients, the production flag).
 > - **Not built:** a pilot dashboard in the app. With 2–3 sites, the queries below answer every question in "What we watch". Build a view only if the launch needs one.
 
 ## Before the pilot (your steps, in this order)
 
-1. **Read the help page** at `https://shockwave.leadmaker.agency/connector` once it's deployed. Screenshots can be added later (`public/` + `next/image`).
-2. **Publish release 1.1.0:** `npm run wp:release -- 1.1.0 --dry-run`, then without `--dry-run`. The only release today is 1.0.0, from before publishing, redirects, schema and the front-end query fix, and new installs download the newest stable release.
-3. **Install on an internal test site** on a real host (the host checklist in doc 11), from the onboarding link, and edit, publish, redirect and update once.
-4. **Pick the pilot sites** (below) and send them their onboarding links. Leave `WP_CONNECTOR_ENABLED` off: pilot connections are made by admins.
-5. **After about two weeks**, if the pilot passes: set `WP_CONNECTOR_ENABLED=1` in DigitalOcean (Run Time variable), redeploy, and send the announcement email.
+1. ~~**The help page**~~ live at `https://shockwave.leadmaker.agency/connector` (screenshots can be added later: `public/` + `next/image`).
+2. ~~**Release 1.1.0**~~ published and checked (above).
+3. **Install on an internal test site** on a real host (the host checklist in doc 11): an admin makes a code on the client's Connections card. Then edit, publish, redirect and disconnect once.
+4. **Pick the pilot sites** (below). Leave `WP_CONNECTOR_ENABLED` off: while it's off, onboarding links don't offer the Connector (`connectorOfferReady`), so an admin connects each pilot site. Send the client the zip (`https://shockwave.leadmaker.agency/downloads/leadmaker-connector.zip`) and the help page; when they've activated it, make a code on their Connections card (it lasts 30 minutes) and send it, or connect together on a call.
+5. **After about two weeks**, if the pilot passes: set `WP_CONNECTOR_ENABLED=1` in DigitalOcean (Run Time variable), redeploy, check an onboarding link now offers the Connector, and send the announcement email.
 
 ## Pilot (2–3 friendly clients, about 2 weeks)
 1. **Pick the sites:** one Yoast site, one Rank Math site, and one on a strict host (WP Engine or Kinsta) or with Wordfence.
@@ -32,7 +32,7 @@
    - any front-end issue reported.
 4. **Feature flag:** `WP_CONNECTOR_ENABLED` (env, `src/lib/env.server.ts`). Off: the Connections card and On-page SEO are for admins only, and the onboarding doesn't offer the Connector. On: everyone, and the onboarding offers it once a release is published.
 5. **The pilot passes when:**
-   - every pilot site connected (from the onboarding link) without the team's help, or the reason is in the playbook;
+   - every pilot site installed the plugin and connected with only the code and the help page, or the reason is in the playbook;
    - SEO edits and an article showed on the live page as a logged-out visitor;
    - no front-end problem reported, and no plugin error in the sites' PHP logs;
    - the health check kept each site `connected` (no unexplained `needs_attention`).
