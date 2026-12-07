@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -89,8 +89,11 @@ export function WebsiteStep({
   onSteps: (s: StepStatuses) => void
   onGoToLogins: () => void
 }) {
+  // A connected site answers the question: the plugin means WordPress, a repository a Git site.
+  const inferred: WebsitePlatform | null =
+    website?.platform ?? (wp ? "wordpress" : git ? "git_cms" : null)
   const [v, setV] = useState<Values>({
-    platform: website?.platform ?? "",
+    platform: inferred ?? "",
     url: website?.url ?? "",
     managed_by: website?.managed_by ?? "",
     developer_name: website?.developer_name ?? "",
@@ -105,6 +108,15 @@ export function WebsiteStep({
     setV((s) => ({ ...s, [key]: value }))
     save.queue({ [key]: value } as WebsitePatchInput, now)
   }
+
+  // Connected, but no platform saved (it was cleared, or the connection came first): save what
+  // the connection says, once, so the step's status counts the connection.
+  const repaired = useRef(false)
+  useEffect(() => {
+    if (repaired.current || readOnly || website?.platform || !inferred) return
+    repaired.current = true
+    save.queue({ platform: inferred }, true)
+  }, [readOnly, website?.platform, inferred, save])
   const steps = v.platform ? INSTRUCTIONS[v.platform]?.(agencyEmail) : undefined
   const noSite = v.platform === "none"
   const gitCms = v.platform === "git_cms"
@@ -128,7 +140,8 @@ export function WebsiteStep({
           value={v.platform}
           onChange={(e) => set("platform", e.target.value as WebsitePlatform)}
         >
-          <option value="">Choose…</option>
+          {/* Once chosen, the answer can be changed but not emptied again. */}
+          {!v.platform && <option value="">Choose…</option>}
           {WEBSITE_PLATFORMS.map((p) => (
             <option key={p.value} value={p.value}>
               {p.label}
@@ -160,7 +173,7 @@ export function WebsiteStep({
               value={v.managed_by}
               onChange={(e) => set("managed_by", e.target.value as WebsiteManager)}
             >
-              <option value="">Choose…</option>
+              {!v.managed_by && <option value="">Choose…</option>}
               {WEBSITE_MANAGERS.map((m) => (
                 <option key={m.value} value={m.value}>
                   {m.label}

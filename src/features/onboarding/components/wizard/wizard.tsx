@@ -66,6 +66,10 @@ export function OnboardingWizard({
       return "review"
     return STEPS.find((s) => !isFinished(data.onboarding[s.key]))?.key ?? "review"
   })
+  // Steps stay mounted once opened (hidden when another step shows), so what the client typed,
+  // chose or connected in this visit is still there when they come back. A step remounted from
+  // the data loaded with the page would show stale answers (and re-run its first-open saves).
+  const [opened, setOpened] = useState<Set<View>>(() => new Set([view]))
   const top = useRef<HTMLDivElement>(null)
   const readOnly = steps.status === "reviewed"
   const index = ORDER.indexOf(view)
@@ -100,6 +104,7 @@ export function OnboardingWizard({
 
   function go(next: View) {
     setView(next)
+    setOpened((s) => (s.has(next) ? s : new Set(s).add(next)))
     // Keep the address in step with the page, so a reload or a shared link opens the same step.
     // (A shallow history update: no server round trip.)
     window.history.replaceState(null, "", `${pathname}?step=${next}`)
@@ -112,6 +117,13 @@ export function OnboardingWizard({
       {children}
     </fieldset>
   )
+  /** A step: rendered from its first opening on, shown only while it's the current one. */
+  const pane = (key: StepKey, children: React.ReactNode) =>
+    opened.has(key) ? (
+      <div key={key} hidden={view !== key}>
+        {children}
+      </div>
+    ) : null
 
   return (
     <div ref={top} className="flex scroll-mt-4 flex-col gap-8">
@@ -189,7 +201,8 @@ export function OnboardingWizard({
           </div>
         )}
 
-        {view === "business" &&
+        {pane(
+          "business",
           lockable(
             <BusinessStep
               token={data.token}
@@ -199,17 +212,20 @@ export function OnboardingWizard({
               readOnly={readOnly}
               onSteps={setSteps}
             />,
-          )}
-        {view === "social" && (
+          ),
+        )}
+        {pane(
+          "social",
           <SocialStep
             token={data.token}
             accounts={data.accounts}
             notUsing={data.notUsing}
             connectReady={connectReady}
             onSteps={setSteps}
-          />
+          />,
         )}
-        {view === "google" &&
+        {pane(
+          "google",
           lockable(
             <GoogleStep
               token={data.token}
@@ -218,8 +234,10 @@ export function OnboardingWizard({
               readOnly={readOnly}
               onSteps={setSteps}
             />,
-          )}
-        {view === "website" &&
+          ),
+        )}
+        {pane(
+          "website",
           lockable(
             <WebsiteStep
               token={data.token}
@@ -233,8 +251,10 @@ export function OnboardingWizard({
               onSteps={setSteps}
               onGoToLogins={() => toast.info("Add the website login on the “Logins” step.")}
             />,
-          )}
-        {view === "logins" &&
+          ),
+        )}
+        {pane(
+          "logins",
           lockable(
             <LoginsStep
               token={data.token}
@@ -243,7 +263,8 @@ export function OnboardingWizard({
               readOnly={readOnly}
               onSteps={setSteps}
             />,
-          )}
+          ),
+        )}
         {view === "review" && (
           <ReviewStep
             token={data.token}
