@@ -151,7 +151,8 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
         ]
       : []
 
-  const nothingConnected = data.accounts.length === 0 && data.wordpress.length === 0 && data.gitSites.length === 0
+  const nothingConnected =
+    data.accounts.length === 0 && data.wordpress.length === 0 && data.gitSites.length === 0 && data.connectorSites.length === 0
 
   return (
     <ConfirmProvider>
@@ -181,7 +182,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
 
       {!zernioReady && (
         <Notice>
-          Zernio isn&apos;t set up yet, so social posts and WordPress articles can&apos;t be published{data.gitSites.length ? " (articles for Git-based sites still can)" : ""}. An admin needs to add ZERNIO_API_KEY.
+          Zernio isn&apos;t set up yet, so social posts and WordPress articles can&apos;t be published{data.gitSites.length || data.connectorSites.length ? " (articles for Git-based sites and LeadMaker Connector sites still can)" : ""}. An admin needs to add ZERNIO_API_KEY.
         </Notice>
       )}
       {zernioReady && nothingConnected && (
@@ -232,6 +233,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           canWrite={canWrite}
           hasWordPress={data.wordpress.length > 0}
           gitSites={data.gitSites}
+          connectorSites={data.connectorSites}
           connectionsHref={clientHref(client.slug, "connections")}
         />
       )}
@@ -242,6 +244,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           settings={data.settings}
           wordpress={data.wordpress}
           gitSites={data.gitSites}
+          connectorSites={data.connectorSites}
           canEdit={canSettings}
           connectionsHref={clientHref(client.slug, "connections")}
         />

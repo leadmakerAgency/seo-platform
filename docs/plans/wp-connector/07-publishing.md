@@ -2,6 +2,26 @@
 
 **Goal:** an article in Content can be published, scheduled, updated, unpublished and deleted on a connected WordPress site, with SEO fields, categories, tags, the featured image and inline images. No more "paste into Yoast".
 
+> **As built (phase 7)**
+> - **Plugin (`includes/class-post-ops.php`):**
+>   - `terms.list` (scope `content.read`: reading categories changes nothing); `media.sideload`, `post.publish`, `post.update`, `post.unpublish`, `post.delete` (scope `posts.write`).
+>   - Posts only (type `post`), and update, unpublish and delete refuse any post without LeadMaker's `_lmc_article_id`: the client's own posts are never touched.
+>   - `post.publish` is idempotent: a post that already carries the article's ID is updated (and brought back from the trash) instead of a second one being made. The content goes through `wp_kses_post`; a future date becomes now (WordPress never holds a scheduled post); categories must exist; tags are created by name; the SEO fields go through the SEO plugin's adapter (phase 5), and fields the plugin doesn't have are skipped and reported.
+>   - `post.update` with `expect_modified_gmt` answers `conflict` (409) when the post was edited in WordPress since; `force` overwrites.
+>   - `post.delete` moves the post to the trash; a post already gone is not an error.
+>   - `media.sideload`: https only, from the hosts Shockwave names when the site connects (`media_hosts`, our Supabase storage host), through `download_url()` (WordPress's safe requests), images only (JPG, PNG, GIF, WebP, AVIF), up to 10 MB, alt text and title set. Deduplicated by a `source_key` Shockwave sends (`_lmc_source`), so re-sending an article never imports its images twice.
+>   - Not built: `terms.ensure` (tags are created by `post.publish`; creating categories stays a WordPress decision) and `users.list` (posts are by the WordPress user who approved the connection).
+>   - Uninstall removes `_lmc_article_id` and `_lmc_source` too; the posts and images stay, they belong to the site.
+> - **Database:** `0077_wp_publishing` (applied): the columns as planned, `save_content_article` / `save_content_settings` with the connector destination and categories (the destination is fixed once a post exists), `wp_store_article_result` (service role) and the activity entries naming the connector site.
+> - **Shockwave:**
+>   - `wp-connector/publish.ts` (`runWpSend`): images first (the featured image through a 15-minute signed URL of the private bucket, inline images from the public bucket, rewritten to the site's media URLs), then `post.publish` or `post.update`; conflicts come back as Overwrite / Publish again in the editor. `wp-connector/article.ts`: the actions and `sendDueWpArticles` for the content-publish cron (every 5 minutes).
+>   - Editor: the connector site is a "Publish to" choice (default when the client has one and no Zernio blog is set), a categories list from `terms.list` (kept an hour), no "Author no." (WordPress uses the approving user), no SEO paste step, and the SEO note names the site's SEO plugin. Content settings: "Where articles go", the connector sites with their state, and default categories. The article list labels connector articles "Sent" and links the live post.
+>   - Found and fixed along the way (every destination): pressing Publish while an autosave was running made a second copy of a new article. The save now always reads the saved ID.
+> - **Checks:**
+>   - Smoke (`tests/smoke.php`, 177 checks on all 11 PHP/WordPress pairs), PHPCS and Plugin Check clean, update test unchanged.
+>   - End to end against a local WordPress with Yoast 29 (Playground): publish (the live page had the Yoast title and description, the featured image with its alt text, the inline image moved into the media library, the script removed, tags and the default category), update, edited in WordPress → conflict → overwrite, unpublish, a due scheduled article sent by the cron function, delete (to the trash), publish again (the same post back from the trash). Then from the editor in the browser: categories loaded, published with the "Pool care" category and the Yoast fields; publishing during a slowed autosave made one article.
+>   - Not done: the cron route itself on the live app (it calls the same function), and a real hosted site.
+
 ## Plugin ops (scope `posts.write`; posts of type `post` only in v1)
 
 | Op | Arguments | Does |
@@ -50,7 +70,7 @@
 - **Moving off Zernio:** if a client has both Zernio WordPress and the connector, **the connector is the default** and the Zernio option stays (labelled "WordPress via Zernio").
 
 ## Checks
-- [ ] **PHPUnit:**
+- [x] **PHPUnit** (smoke test, see As built)**:**
   - publish creates the post with terms, the featured image and SEO fields;
   - repeating the same `lmc_article_id` updates instead of duplicating;
   - media from a non-allowlisted host is refused;

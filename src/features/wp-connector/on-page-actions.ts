@@ -8,6 +8,7 @@ import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { suggestSeo, SUGGEST_MAX_PAGES, type PageSuggestions } from "./ai"
 import { ISSUE_INFO, type IssueCode } from "./issues"
+import { callConnection } from "./server"
 import {
   getOnPageChanges,
   getOnPageRowsForCsv,
@@ -120,4 +121,57 @@ export async function exportWpPagesCsv(
     ]),
   )
   return { ok: true, data: { csv, count: rows.length } }
+}
+
+export type WpCategory = { id: number; name: string; parent: number; count: number }
+
+/** terms.list answers, kept an hour per site (categories rarely change). */
+const categoryCache = new Map<
+  string,
+  { at: number; data: { categories: WpCategory[]; defaultId: number | null } }
+>()
+
+/** The site's categories, for the article editor and Content settings. */
+export async function listWpCategories(
+  connectionId: string,
+  opts: { fresh?: boolean } = {},
+): Promise<ActionResult<{ categories: WpCategory[]; defaultId: number | null }>> {
+  try {
+    await requirePermission("content.write")
+  } catch (e) {
+    if (e instanceof PermissionError) return { ok: false, error: e.message }
+    throw e
+  }
+  if (!(await visibleConnection(connectionId))) return { ok: false, error: "Unknown site." }
+  const cached = categoryCache.get(connectionId)
+  if (cached && !opts.fresh && Date.now() - cached.at < 3600_000)
+    return { ok: true, data: cached.data }
+  if (!hasSupabaseSecretKey()) return { ok: false, error: "The server isn't set up for this yet." }
+  const r = await callConnection<{ terms?: unknown[]; default?: unknown }>(
+    createSupabaseAdminClient() as unknown as Db,
+    connectionId,
+    "terms.list",
+    { taxonomy: "category" },
+    { read: true, timeoutMs: 20_000 },
+  )
+  if (!r.ok) return { ok: false, error: r.message }
+  const categories: WpCategory[] = []
+  for (const t of Array.isArray(r.data.terms) ? r.data.terms.slice(0, 500) : []) {
+    const o = (t && typeof t === "object" ? t : {}) as Record<string, unknown>
+    const id = Number(o.id)
+    if (!Number.isInteger(id) || id <= 0 || typeof o.name !== "string") continue
+    categories.push({
+      id,
+      name: o.name.slice(0, 200),
+      parent: Number.isInteger(Number(o.parent)) ? Number(o.parent) : 0,
+      count: Number.isInteger(Number(o.count)) ? Number(o.count) : 0,
+    })
+  }
+  const defaultId =
+    Number.isInteger(Number(r.data.default)) && Number(r.data.default) > 0
+      ? Number(r.data.default)
+      : null
+  const data = { categories, defaultId }
+  categoryCache.set(connectionId, { at: Date.now(), data })
+  return { ok: true, data }
 }

@@ -110,6 +110,7 @@ final class Connection {
 				'connected_at'  => time(),
 				'user_id'       => (int) $user->ID,
 				'api_base'      => api_base(),
+				'media_hosts'   => Settings::clean_hosts( isset( $body['media_hosts'] ) && is_array( $body['media_hosts'] ) ? $body['media_hosts'] : array() ),
 			),
 			$secret
 		);

@@ -21,10 +21,32 @@ export type ContentSettings = {
   wpDefaultAuthor: string | null
   wpDefaultTags: string[]
   /** Where new articles go by default. */
-  siteKind: "wordpress" | "git"
+  siteKind: SiteKind
   gitConnectionId: string | null
   gitDefaultAuthor: string | null
   gitDefaultTags: string[]
+  /** The LeadMaker Connector site articles go to by default, and its default categories. */
+  wpConnectorConnectionId: string | null
+  wpDefaultCategories: number[]
+}
+
+/** Where an article goes: WordPress through Zernio, a Git site, or the LeadMaker Connector. */
+export type SiteKind = "wordpress" | "git" | "wp_connector"
+
+const siteKindOf = (v: string | null | undefined): SiteKind =>
+  v === "git" ? "git" : v === "wp_connector" ? "wp_connector" : "wordpress"
+
+/** A WordPress site connected with the LeadMaker Connector, as the Content page needs it. */
+export type ConnectorSiteLite = {
+  id: string
+  /** "acmepools.com" */
+  label: string
+  homeUrl: string
+  status: "connected" | "needs_attention"
+  /** The client left "Publish blog articles" on. */
+  canPublish: boolean
+  /** The SEO plugin's name ("Yoast SEO"), or null without one. */
+  seoName: string | null
 }
 
 /** A connected Git site (Sveltia / Decap), as the Content page needs it. */
@@ -61,6 +83,7 @@ export type ContentBase = {
   accounts: ContentAccount[]
   wordpress: ContentAccount[]
   gitSites: GitSiteLite[]
+  connectorSites: ConnectorSiteLite[]
   progress: {
     month: string
     articles: number
@@ -76,7 +99,7 @@ export type ContentBase = {
 export async function getContentBase(clientId: string): Promise<ContentBase> {
   const db = await createSupabaseServerClient()
   const month = agencyMonth()
-  const [settings, accounts, client, work, scheduledPosts, scheduledArticles, failedPosts, failedArticles, git] =
+  const [settings, accounts, client, work, scheduledPosts, scheduledArticles, failedPosts, failedArticles, git, wpc] =
     await Promise.all([
       db.from("content_settings").select("*").eq("client_id", clientId).maybeSingle(),
       db
@@ -94,6 +117,12 @@ export async function getContentBase(clientId: string): Promise<ContentBase> {
       db
         .from("git_connections")
         .select("id, owner, repo, status, folder, url_pattern, site_url, field_map")
+        .eq("client_id", clientId)
+        .neq("status", "removed")
+        .order("created_at", { ascending: true }),
+      db
+        .from("wp_connections")
+        .select("id, home_url, status, scopes, seo_plugin, detected")
         .eq("client_id", clientId)
         .neq("status", "removed")
         .order("created_at", { ascending: true }),
@@ -124,11 +153,12 @@ export async function getContentBase(clientId: string): Promise<ContentBase> {
       wpSiteUrl: s?.wp_site_url ?? null,
       wpDefaultAuthor: s?.wp_default_author ?? null,
       wpDefaultTags: s?.wp_default_tags ?? [],
-      // "wp_connector" (the LeadMaker Connector) arrives with publishing in wp-connector phase 7.
-      siteKind: s?.site_kind === "git" ? "git" : "wordpress",
+      siteKind: siteKindOf(s?.site_kind),
       gitConnectionId: s?.git_connection_id ?? null,
       gitDefaultAuthor: s?.git_default_author ?? null,
       gitDefaultTags: s?.git_default_tags ?? [],
+      wpConnectorConnectionId: s?.wp_connector_connection_id ?? null,
+      wpDefaultCategories: s?.wp_default_categories ?? [],
     },
     accounts: all.filter((a) => isSocialPlatform(a.platform)),
     wordpress: all.filter((a) => a.platform === "wordpress"),
@@ -145,6 +175,17 @@ export async function getContentBase(clientId: string): Promise<ContentBase> {
         hasAuthorField: Boolean(map.author),
         hasSeoTitleField: Boolean(map.seoTitle),
         excerptIsMeta: excerptIsMeta(map),
+      }
+    }),
+    connectorSites: (wpc.data ?? []).map((w) => {
+      const site = ((w.detected ?? {}) as { site?: { name?: string | null; seo_plugin?: { name?: string | null } } }).site
+      return {
+        id: w.id,
+        label: w.home_url.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, ""),
+        homeUrl: w.home_url,
+        status: w.status === "connected" ? ("connected" as const) : ("needs_attention" as const),
+        canPublish: w.scopes.length === 0 || w.scopes.includes("posts.write"),
+        seoName: w.seo_plugin !== "none" && w.seo_plugin !== "other" ? (site?.seo_plugin?.name ?? null) : null,
       }
     }),
     progress: {
@@ -342,8 +383,12 @@ export type ArticleRow = {
   wpArticleId: string | null
   wpUrl: string | null
   wpStatus: string | null
-  siteKind: "wordpress" | "git"
+  siteKind: SiteKind
   gitConnectionId: string | null
+  /** The LeadMaker Connector site, the post's ID there and the chosen categories. */
+  wpConnectionId: string | null
+  wpPostId: number | null
+  wpCategories: number[]
   /** owner/repo of the Git site (links to commits). */
   gitRepo: string | null
   gitPath: string | null
@@ -368,7 +413,7 @@ export type ArticleFull = ArticleRow & { bodyHtml: string }
 
 const ARTICLE_SELECT = `id, title, slug, excerpt, tags, featured_media_id, seo_title, meta_description, focus_keyword,
   keyword_id, topic, author, word_count, status, publish_at, wp_article_id, wp_url, wp_status, version, sent_version,
-  site_kind, git_connection_id, git_path, git_commit_sha, git_deploy_state, git_deploy_error, git_deploy_url, live_url, author_name,
+  site_kind, git_connection_id, wp_connection_id, wp_post_id, wp_categories, git_path, git_commit_sha, git_deploy_state, git_deploy_error, git_deploy_url, live_url, author_name,
   git:git_connections!content_articles_git_connection_id_fkey(owner, repo),
   sending_at, seo_pasted_at, last_error, published_at, created_at, updated_at,
   creator:team_members!content_articles_created_by_fkey(full_name, email)`
@@ -392,8 +437,11 @@ type ArticleDb = {
   wp_article_id: string | null
   wp_url: string | null
   wp_status: string | null
-  site_kind: "wordpress" | "git"
+  site_kind: string
   git_connection_id: string | null
+  wp_connection_id: string | null
+  wp_post_id: number | null
+  wp_categories: number[]
   git_path: string | null
   git_commit_sha: string | null
   git_deploy_state: "none" | "waiting" | "building" | "live" | "failed"
@@ -434,8 +482,11 @@ function articleOf(a: ArticleDb): ArticleRow {
     wpArticleId: a.wp_article_id,
     wpUrl: a.wp_url,
     wpStatus: a.wp_status,
-    siteKind: a.site_kind === "git" ? "git" : "wordpress",
+    siteKind: siteKindOf(a.site_kind),
     gitConnectionId: a.git_connection_id,
+    wpConnectionId: a.wp_connection_id,
+    wpPostId: a.wp_post_id,
+    wpCategories: a.wp_categories ?? [],
     gitRepo: a.git ? `${a.git.owner}/${a.git.repo}` : null,
     gitPath: a.git_path,
     gitCommitSha: a.git_commit_sha,

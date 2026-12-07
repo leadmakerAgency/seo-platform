@@ -69,6 +69,7 @@ async function Body({ params }: Pick<Props, "params">) {
         settings={base.settings}
         hasWordPress={base.wordpress.length > 0}
         gitSites={base.gitSites}
+        connectorSites={base.connectorSites}
         canWrite={canWrite}
         events={events}
       />

@@ -124,7 +124,35 @@ final class Settings {
 			'connected_at'  => isset( $connection['connected_at'] ) ? (int) $connection['connected_at'] : 0,
 			'user_id'       => isset( $connection['user_id'] ) ? (int) $connection['user_id'] : 0,
 			'api_base'      => isset( $connection['api_base'] ) ? esc_url_raw( (string) $connection['api_base'] ) : '',
+			'media_hosts'   => isset( $connection['media_hosts'] ) && is_array( $connection['media_hosts'] ) ? self::clean_hosts( $connection['media_hosts'] ) : array(),
 		);
+	}
+
+	/**
+	 * Host names, lower case; anything that isn't a plain public host name is dropped.
+	 *
+	 * @param array $hosts Hosts.
+	 * @return string[]
+	 */
+	public static function clean_hosts( $hosts ) {
+		$out = array();
+		foreach ( array_slice( (array) $hosts, 0, 5 ) as $host ) {
+			$host = strtolower( trim( (string) $host ) );
+			if ( 1 === preg_match( '/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $host ) ) {
+				$out[] = $host;
+			}
+		}
+		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * The hosts LeadMaker may send images from (its storage), named when the site connected.
+	 *
+	 * @return string[]
+	 */
+	public static function media_hosts() {
+		$connection = self::connection();
+		return $connection ? $connection['media_hosts'] : array();
 	}
 
 	/**

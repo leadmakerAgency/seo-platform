@@ -4,6 +4,7 @@ import { checkGitDeploy } from "@/features/git-sites/deploy"
 import { runGitSend } from "@/features/git-sites/publish"
 import { checkGitConnection } from "@/features/git-sites/server"
 import { checkWpConnection } from "@/features/wp-connector/server"
+import { sendDueWpArticles } from "@/features/wp-connector/article"
 import { runConnectorJobs } from "@/features/wp-connector/sync"
 import type { Db } from "@/lib/dataforseo/client"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
@@ -15,7 +16,8 @@ import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/
  *    posts until the next build, so nothing is committed early);
  * 2. builds of recent commits are checked until the post is live (or failed);
  * 3. once a day, each Git site's connection is checked;
- * 4. LeadMaker Connector sites: the daily health check and due page syncs (docs/plans/wp-connector/04).
+ * 4. LeadMaker Connector articles whose scheduled time has come are sent (docs/plans/wp-connector/07);
+ * 5. LeadMaker Connector sites: the daily health check and due page syncs (docs/plans/wp-connector/04).
  * Each part has a time budget so one run stays well under a minute.
  */
 export const maxDuration = 60
@@ -31,7 +33,7 @@ export async function POST(request: Request) {
 
   const started = Date.now()
   const left = () => BUDGET_MS - (Date.now() - started)
-  const out = { published: 0, failed: 0, checked: 0, live: 0, sites: 0, wpChecked: 0, wpSynced: 0 }
+  const out = { published: 0, failed: 0, checked: 0, live: 0, sites: 0, wpArticles: 0, wpChecked: 0, wpSynced: 0 }
 
   // 1. Due scheduled articles (oldest first).
   const { data: due } = await db
@@ -84,7 +86,15 @@ export async function POST(request: Request) {
     out.sites++
   }
 
-  // 4. Connector sites: health, then page syncs (whatever budget is left).
+  // 4. LeadMaker Connector articles whose scheduled time has come (WordPress never holds them).
+  if (left() > 15_000) {
+    out.wpArticles = await sendDueWpArticles(db, left() - 10_000).catch((error) => {
+      console.error("[wp-connector] due articles failed", error)
+      return 0
+    })
+  }
+
+  // 5. Connector sites: health, then page syncs (whatever budget is left).
   if (left() > 20_000) {
     const wp = await runConnectorJobs(db, left() - 5_000, (id) => checkWpConnection(db, id)).catch((error) => {
       console.error("[wp-connector] jobs failed", error)

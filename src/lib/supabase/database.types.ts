@@ -3253,6 +3253,10 @@ export type Database = {
           wp_blog_id: string | null
           wp_status: string | null
           wp_url: string | null
+          wp_connection_id: string | null
+          wp_post_id: number | null
+          wp_categories: number[]
+          wp_modified_gmt: string | null
         }
         Insert: {
           author?: string | null
@@ -3301,6 +3305,10 @@ export type Database = {
           wp_blog_id?: string | null
           wp_status?: string | null
           wp_url?: string | null
+          wp_connection_id?: string | null
+          wp_post_id?: number | null
+          wp_categories?: number[]
+          wp_modified_gmt?: string | null
         }
         Update: {
           author?: string | null
@@ -3349,6 +3357,10 @@ export type Database = {
           wp_blog_id?: string | null
           wp_status?: string | null
           wp_url?: string | null
+          wp_connection_id?: string | null
+          wp_post_id?: number | null
+          wp_categories?: number[]
+          wp_modified_gmt?: string | null
         }
         Relationships: [
           {
@@ -3733,6 +3745,8 @@ export type Database = {
           wp_default_author: string | null
           wp_default_tags: string[]
           wp_site_url: string | null
+          wp_connector_connection_id: string | null
+          wp_default_categories: number[]
         }
         Insert: {
           client_id: string
@@ -3751,6 +3765,8 @@ export type Database = {
           wp_default_author?: string | null
           wp_default_tags?: string[]
           wp_site_url?: string | null
+          wp_connector_connection_id?: string | null
+          wp_default_categories?: number[]
         }
         Update: {
           client_id?: string
@@ -3769,6 +3785,8 @@ export type Database = {
           wp_default_author?: string | null
           wp_default_tags?: string[]
           wp_site_url?: string | null
+          wp_connector_connection_id?: string | null
+          wp_default_categories?: number[]
         }
         Relationships: [
           {
@@ -7609,6 +7627,7 @@ export type Database = {
       }
       expire_wp_changes: { Args: never; Returns: number }
       wp_issue_counts: { Args: { p_connection_id: string }; Returns: Json }
+      wp_store_article_result: { Args: { p: Json; p_article_id: string }; Returns: Json }
     }
     Enums: {
       ai_tool: "chatgpt" | "perplexity" | "gemini" | "ai_overviews" | "claude"

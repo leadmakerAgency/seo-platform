@@ -54,7 +54,8 @@ import {
   type ArticleInput,
 } from "../actions"
 import { articleChecks, META_MAX, SEO_TITLE_MAX, slugify, STATUS_META, wordsOf } from "../constants"
-import type { ArticleFull, ContentEvent, ContentSettings, GitSiteLite, MediaRow } from "../queries"
+import { listWpCategories, type WpCategory } from "@/features/wp-connector/on-page-actions"
+import type { ArticleFull, ConnectorSiteLite, ContentEvent, ContentSettings, GitSiteLite, MediaRow } from "../queries"
 import { formatInZone, utcToZoned, zonedToUtc, zoneLabel } from "../time"
 import { useConfirm } from "./confirm"
 import { DeployStatus } from "./deploy-status"
@@ -77,6 +78,7 @@ export function ArticleEditor({
   settings,
   hasWordPress,
   gitSites = [],
+  connectorSites = [],
   canWrite,
   events,
 }: {
@@ -91,30 +93,65 @@ export function ArticleEditor({
   hasWordPress: boolean
   /** Connected Git sites (Sveltia / Decap): the other place articles can go. */
   gitSites?: GitSiteLite[]
+  /** WordPress sites with the LeadMaker Connector: published straight to the site, SEO fields included. */
+  connectorSites?: ConnectorSiteLite[]
   canWrite: boolean
   events: ContentEvent[]
 }) {
   const router = useRouter()
   const confirm = useConfirm()
   const tz = settings.timezone
-  // Destination: "wordpress" or "git:<connection id>". Fixed once the article was sent anywhere.
-  const sentAnywhere = Boolean(article && (article.sentVersion !== null || article.wpArticleId || article.gitPath))
+  // Destination: "wordpress" (Zernio), "git:<id>" or "wpc:<id>" (the LeadMaker Connector).
+  // Fixed once the article was sent anywhere.
+  const sentAnywhere = Boolean(
+    article && (article.sentVersion !== null || article.wpArticleId || article.gitPath || article.wpPostId),
+  )
   const initialDest = article
     ? article.siteKind === "git" && article.gitConnectionId
       ? `git:${article.gitConnectionId}`
-      : "wordpress"
+      : article.siteKind === "wp_connector" && article.wpConnectionId
+        ? `wpc:${article.wpConnectionId}`
+        : "wordpress"
     : settings.siteKind === "git" && settings.gitConnectionId
       ? `git:${settings.gitConnectionId}`
-      : !hasWordPress && gitSites[0]
-        ? `git:${gitSites[0].id}`
-        : "wordpress"
+      : settings.siteKind === "wp_connector" && settings.wpConnectorConnectionId
+        ? `wpc:${settings.wpConnectorConnectionId}`
+        : connectorSites[0] && !(hasWordPress && settings.wpBlogId)
+          ? `wpc:${connectorSites[0].id}`
+          : !hasWordPress && gitSites[0]
+            ? `git:${gitSites[0].id}`
+            : "wordpress"
   const [dest, setDest] = useState(initialDest)
   const isGit = dest.startsWith("git:")
   const gitSite = isGit ? (gitSites.find((g) => `git:${g.id}` === dest) ?? null) : null
-  const siteLabel = isGit ? (gitSite?.label ?? "the site") : "WordPress"
+  const isWpc = dest.startsWith("wpc:")
+  const wpcSite = isWpc ? (connectorSites.find((w) => `wpc:${w.id}` === dest) ?? null) : null
+  const siteLabel = isGit ? (gitSite?.label ?? "the site") : isWpc ? (wpcSite?.label ?? "the site") : "WordPress"
+  const [cats, setCats] = useState<number[]>(
+    article?.wpCategories?.length ? article.wpCategories : settings.wpDefaultCategories,
+  )
+  const [catList, setCatList] = useState<WpCategory[] | null>(null)
+  const [catError, setCatError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!wpcSite) return
+    let live = true
+    void listWpCategories(wpcSite.id).then((r) => {
+      if (!live) return
+      if (r.ok) {
+        setCatList(r.data.categories)
+        setCatError(null)
+      } else setCatError(r.error)
+    })
+    return () => {
+      live = false
+    }
+  }, [wpcSite])
   const [authorName, setAuthorName] = useState(article?.authorName ?? "")
   const [conflict, setConflict] = useState<null | { kind: "changed" | "missing"; op: "publish" | "update" | "unpublish" }>(null)
   const [id, setId] = useState<string | null>(article?.id ?? null)
+  // The saved article's ID, read at save time: a save that waited for an autosave must update
+  // the article that autosave created, not insert a second one (its closure may predate the ID).
+  const idRef = useRef<string | null>(article?.id ?? null)
   const [title, setTitle] = useState(article?.title ?? "")
   const [slug, setSlug] = useState(article?.slug ?? "")
   const [slugTouched, setSlugTouched] = useState(Boolean(article?.slug))
@@ -140,9 +177,13 @@ export function ArticleEditor({
   const saving = useRef<Promise<string | null> | null>(null)
 
   const status = article?.status ?? "draft"
-  const onSite = isGit ? Boolean(article?.gitPath) : Boolean(article?.wpArticleId)
-  const destReady = isGit ? Boolean(gitSite?.ready) : hasWordPress && Boolean(settings.wpBlogId)
-  const liveLink = isGit ? (article?.liveUrl ?? null) : (article?.wpUrl ?? null)
+  const onSite = isGit ? Boolean(article?.gitPath) : isWpc ? Boolean(article?.wpPostId) : Boolean(article?.wpArticleId)
+  const destReady = isGit
+    ? Boolean(gitSite?.ready)
+    : isWpc
+      ? Boolean(wpcSite && wpcSite.status === "connected" && wpcSite.canPublish)
+      : hasWordPress && Boolean(settings.wpBlogId)
+  const liveLink = isGit || isWpc ? (article?.liveUrl ?? null) : (article?.wpUrl ?? null)
   const readOnly = !canWrite || status === "publishing"
   // Files uploaded in this editor, shown straight away (an upload never refreshes the page).
   const [uploaded, setUploaded] = useState<MediaRow[]>([])
@@ -178,7 +219,7 @@ export function ArticleEditor({
 
   const input = useCallback(
     (): ArticleInput => ({
-      id,
+      id: idRef.current ?? id,
       title,
       slug: slug || null,
       bodyHtml: editor?.getHTML() ?? html,
@@ -192,11 +233,13 @@ export function ArticleEditor({
       topic: topic || null,
       author: author || null,
       publishAt: date && time ? zonedToUtc(date, time, tz) : null,
-      siteKind: isGit ? "git" : "wordpress",
+      siteKind: isGit ? "git" : isWpc ? "wp_connector" : "wordpress",
       gitConnectionId: gitSite?.id ?? null,
+      wpConnectionId: wpcSite?.id ?? null,
+      ...(isWpc ? { wpCategories: cats } : {}),
       authorName: authorName || null,
     }),
-    [id, title, slug, editor, html, excerpt, tags, featured, seoTitle, meta, focus, keywordId, topic, author, date, time, tz, isGit, gitSite, authorName],
+    [id, title, slug, editor, html, excerpt, tags, featured, seoTitle, meta, focus, keywordId, topic, author, date, time, tz, isGit, gitSite, isWpc, wpcSite, cats, authorName],
   )
 
   const save = useCallback(async (patch?: Partial<ArticleInput>): Promise<string | null> => {
@@ -213,7 +256,8 @@ export function ArticleEditor({
       }
       setSaved(dirty.current ? "dirty" : "saved")
       setSavedVersion(r.data.version)
-      if (!id) {
+      if (!idRef.current) {
+        idRef.current = r.data.id
         setId(r.data.id)
         // Keep the editor (and the cursor) where it is; only the address changes.
         window.history.replaceState(null, "", `${listHref}/articles/${r.data.id}`)
@@ -226,7 +270,7 @@ export function ArticleEditor({
     } finally {
       saving.current = null
     }
-  }, [clientId, input, id, listHref])
+  }, [clientId, input, listHref])
 
   /**
    * Reload the page's data without losing work: after the first save the address changes
@@ -309,7 +353,7 @@ export function ArticleEditor({
             ? `Scheduled on ${siteLabel}`
             : isGit
               ? `Committed to ${gitSite?.repo ?? "the repo"}. It's usually live in a minute or two.`
-              : "Published on WordPress",
+              : `Published on ${siteLabel}`,
           { action: { label: "View", onClick: () => router.push(`${listHref}/articles/${saved}`) } },
         )
         // Back to the Articles list, where the article now shows with its status and link.
@@ -323,6 +367,10 @@ export function ArticleEditor({
             ? mode === "now"
               ? `It's committed to ${gitSite?.repo ?? "the repo"} with its images, and the site rebuilds. It's usually live within a couple of minutes.`
               : "It's committed at that time (within 5 minutes), then the site rebuilds. You can still edit or unschedule it here."
+            : isWpc
+              ? mode === "now"
+                ? `It goes live on ${siteLabel} right away, with its images, categories and SEO title and description.`
+                : "It's sent to the site at that time (within 5 minutes). You can still edit or unschedule it here."
             : mode === "now"
               ? "The article goes live on the client's site right away."
               : "WordPress publishes it at that time by itself. You can still edit or unschedule it here.") +
@@ -413,7 +461,7 @@ export function ArticleEditor({
       {/* Side panel */}
       <aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:pr-1">
         <Panel title="Publish">
-          {(hasWordPress ? 1 : 0) + gitSites.length > 1 && (
+          {(hasWordPress ? 1 : 0) + gitSites.length + connectorSites.length > 1 && (
             <div className="flex flex-col gap-1">
               <Label className="text-xs">Publish to</Label>
               <Select value={dest} onValueChange={(v) => field(setDest)(v)} disabled={readOnly || sentAnywhere}>
@@ -421,7 +469,17 @@ export function ArticleEditor({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {hasWordPress && <SelectItem value="wordpress">WordPress{settings.wpBlogName ? ` · ${settings.wpBlogName}` : ""}</SelectItem>}
+                  {hasWordPress && (
+                    <SelectItem value="wordpress">
+                      {connectorSites.length ? "WordPress via Zernio" : "WordPress"}
+                      {settings.wpBlogName ? ` · ${settings.wpBlogName}` : ""}
+                    </SelectItem>
+                  )}
+                  {connectorSites.map((w) => (
+                    <SelectItem key={w.id} value={`wpc:${w.id}`}>
+                      {w.label} (LeadMaker Connector)
+                    </SelectItem>
+                  ))}
                   {gitSites.map((g) => (
                     <SelectItem key={g.id} value={`git:${g.id}`}>
                       {g.label} (Git)
@@ -432,7 +490,29 @@ export function ArticleEditor({
               {sentAnywhere && <p className="text-xs text-muted-foreground">Fixed after the first send.</p>}
             </div>
           )}
-          {isGit ? (
+          {isWpc ? (
+            !wpcSite ? (
+              <p className="text-sm text-muted-foreground">
+                This article&apos;s WordPress site was disconnected.{" "}
+                <Link className="underline" href={connectionsHref}>
+                  Check Connections
+                </Link>
+                .
+              </p>
+            ) : wpcSite.status !== "connected" ? (
+              <p className="text-sm text-muted-foreground">
+                {wpcSite.label} needs attention in{" "}
+                <Link className="underline" href={connectionsHref}>
+                  Connections
+                </Link>{" "}
+                before anything can be published.
+              </p>
+            ) : !wpcSite.canPublish ? (
+              <p className="text-sm text-muted-foreground">
+                The client switched off “Publish blog articles” in the LeadMaker Connector settings on {wpcSite.label}.
+              </p>
+            ) : null
+          ) : isGit ? (
             !gitSite ? (
               <p className="text-sm text-muted-foreground">
                 This article&apos;s Git site was disconnected.{" "}
@@ -479,7 +559,9 @@ export function ArticleEditor({
               <p className="flex items-start gap-2">
                 <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
                 {conflict.kind === "changed"
-                  ? "The post was changed on the site (for example in the CMS) since it was published. Overwrite it with this version?"
+                  ? isWpc
+                    ? "The post was edited in WordPress since it was last sent from here. Overwrite it with this version?"
+                    : "The post was changed on the site (for example in the CMS) since it was published. Overwrite it with this version?"
                   : "The post was deleted on the site. Publish it again?"}
               </p>
               <div className="flex gap-2">
@@ -518,7 +600,7 @@ export function ArticleEditor({
                   <Button size="sm" disabled={pending || !changedSinceSent} onClick={() => act(async () => {
                     if (!(await save())) return
                     const r = await updateArticleOnWordPress(article!.id)
-                    if (r.ok) toast.success(isGit ? `Update committed. ${siteLabel} rebuilds in a minute or two.` : "Updated on WordPress")
+                    if (r.ok) toast.success(isGit ? `Update committed. ${siteLabel} rebuilds in a minute or two.` : `Updated on ${siteLabel}`)
                     else {
                       const c = r.fieldErrors?.conflict
                       if (c === "changed" || c === "missing") setConflict({ kind: c, op: "update" })
@@ -531,7 +613,7 @@ export function ArticleEditor({
                   </Button>
                   <Button size="sm" variant="ghost" disabled={pending} onClick={() => act(async () => {
                     const r = await unpublishArticle(article!.id)
-                    if (r.ok) toast.success(isGit ? "Marked as a draft on the site. It comes off after the next build." : "Moved back to a WordPress draft")
+                    if (r.ok) toast.success(isGit ? "Marked as a draft on the site. It comes off after the next build." : "Moved back to a draft in WordPress")
                     else {
                       const c = r.fieldErrors?.conflict
                       if (c === "changed" || c === "missing") setConflict({ kind: c, op: "unpublish" })
@@ -542,7 +624,7 @@ export function ArticleEditor({
                     title: "Unpublish this article?",
                     description: isGit
                       ? "The post file stays in the repo with draft: true, so the site hides it at its next build. You can publish it again."
-                      : "It goes back to a draft on WordPress and comes off the site. You can publish it again.",
+                      : "It goes back to a draft in WordPress and comes off the site. You can publish it again.",
                     action: "Unpublish",
                     danger: true,
                   })}>
@@ -563,7 +645,7 @@ export function ArticleEditor({
                   {status === "scheduled" && (
                     <Button size="sm" variant="ghost" disabled={pending} onClick={() => act(async () => {
                       const r = await unpublishArticle(article!.id)
-                      if (r.ok) toast.success(isGit ? "Unscheduled. It's a draft again." : "Unscheduled. It's a WordPress draft now.")
+                      if (r.ok) toast.success(isGit || isWpc ? "Unscheduled. It's a draft again." : "Unscheduled. It's a WordPress draft now.")
                       else toast.error(r.error)
                       await refreshSaved()
                     })}>
@@ -578,7 +660,9 @@ export function ArticleEditor({
             <p className="text-xs text-muted-foreground">
               {isGit
                 ? `Committed on ${formatInZone(article.publishAt, tz, { year: "numeric" })} (within 5 minutes); the site goes live about a minute later.`
-                : `WordPress publishes it on ${formatInZone(article.publishAt, tz, { year: "numeric" })}.`}
+                : isWpc
+                  ? `Sent to ${siteLabel} on ${formatInZone(article.publishAt, tz, { year: "numeric" })} (within 5 minutes).`
+                  : `WordPress publishes it on ${formatInZone(article.publishAt, tz, { year: "numeric" })}.`}
             </p>
           )}
           {canWrite && (onSite || id) && (
@@ -593,7 +677,9 @@ export function ArticleEditor({
                   title: `Delete it from ${siteLabel}?`,
                   description: isGit
                     ? "The post file is removed from the repo (its images stay), and the site drops it at the next build. Git keeps the history. It stays here as a draft."
-                    : "WordPress deletes it for good (not to the trash). It stays here as a draft.",
+                    : isWpc
+                      ? "It moves to the WordPress trash, where it can be restored. It stays here as a draft."
+                      : "WordPress deletes it for good (not to the trash). It stays here as a draft.",
                   action: `Delete from ${siteLabel}`,
                   danger: true,
                 })}>
@@ -619,7 +705,7 @@ export function ArticleEditor({
           )}
         </Panel>
 
-        {status === "published" && !isGit && (
+        {status === "published" && !isGit && !isWpc && (
           <SeoPasteStep articleId={article!.id} seoTitle={seoTitle} meta={meta} done={Boolean(article!.seoPastedAt)} wpEdit={wpEdit} canWrite={canWrite} />
         )}
 
@@ -630,6 +716,8 @@ export function ArticleEditor({
             <p className="truncate text-xs text-muted-foreground">
               {isGit && gitSite?.siteUrl && gitSite.urlPattern
                 ? `${gitSite.siteUrl}${gitSite.urlPattern.replace("{slug}", slug || "…")}`
+                : isWpc && wpcSite
+                ? `${wpcSite.homeUrl.replace(/\/+$/, "")}/${slug || "…"}`
                 : `${(settings.wpSiteUrl ?? "https://example.com").replace(/\/+$/, "")}/${slug || "…"}`}
             </p>
             <p className="line-clamp-1 text-[15px] text-[#1a0dab] dark:text-[#8ab4f8]">{seoTitle || title || "Article title"}</p>
@@ -642,7 +730,9 @@ export function ArticleEditor({
                 : gitSite && !gitSite.hasSeoTitleField
                   ? "The meta description is written into the post. This site has no SEO title field, so the title is used."
                   : "Written into the post's front matter."
-              : "Zernio can't set SEO plugin fields; after publishing you paste these into WordPress."}
+              : isWpc
+                ? `Sent to ${wpcSite?.seoName ?? "the site's SEO settings"} with the article: nothing to paste.`
+                : "Zernio can't set SEO plugin fields; after publishing you paste these into WordPress."}
           </p>
         </Panel>
 
@@ -696,6 +786,38 @@ export function ArticleEditor({
             <Label htmlFor="excerpt">Excerpt</Label>
             <Textarea id="excerpt" rows={3} maxLength={600} value={excerpt} disabled={readOnly} onChange={(e) => field(setExcerpt)(e.target.value)} placeholder="Shown on blog lists. Empty = the first lines." />
           </div>
+          {isWpc && (
+            <div className="flex flex-col gap-1.5">
+              <Label>Categories</Label>
+              {catError ? (
+                <p className="text-xs text-muted-foreground">{catError}</p>
+              ) : catList === null ? (
+                <p className="text-xs text-muted-foreground">Loading the site&apos;s categories…</p>
+              ) : catList.length === 0 ? (
+                <p className="text-xs text-muted-foreground">The site has no categories.</p>
+              ) : (
+                <ul className="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-md border p-2">
+                  {catList.map((c) => (
+                    <li key={c.id}>
+                      <label className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={cats.includes(c.id)}
+                          disabled={readOnly}
+                          onCheckedChange={(on) =>
+                            field(setCats)(on ? [...cats, c.id].slice(0, 20) : cats.filter((x) => x !== c.id))
+                          }
+                        />
+                        <span className={c.parent ? "pl-3" : undefined}>{c.name}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {catList && catList.length > 0 && cats.length === 0 && (
+                <p className="text-xs text-muted-foreground">None ticked: WordPress uses its default category.</p>
+              )}
+            </div>
+          )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="tags">Tags</Label>
             <ChipsInput id="tags" values={tags} onChange={field(setTags)} max={20} maxLength={50} placeholder="Type a tag and press Enter" />
@@ -705,7 +827,7 @@ export function ArticleEditor({
               <Label htmlFor="topic">Topic</Label>
               <Input id="topic" value={topic} maxLength={120} disabled={readOnly} onChange={(e) => field(setTopic)(e.target.value)} />
             </div>
-            {isGit ? (
+            {isWpc ? null : isGit ? (
               gitSite?.hasAuthorField && (
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="author">Author</Label>
@@ -738,7 +860,9 @@ export function ArticleEditor({
             <p className="text-sm text-muted-foreground">
               {isGit
                 ? "Committed to the site's image folder together with the article."
-                : "WordPress copies it into its media library when the article is published."}
+                : isWpc
+                  ? "Copied into the site's media library, with its alt text, when the article is published."
+                  : "WordPress copies it into its media library when the article is published."}
             </p>
           )}
           {!readOnly && (

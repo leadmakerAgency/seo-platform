@@ -283,16 +283,16 @@ msgid "LeadMaker sent an unexpected answer. Please try again."
 msgstr ""
 
 #. translators: 1: client name, 2: user login.
-#: includes/class-connection.php:121
+#: includes/class-connection.php:122
 #, php-format
 msgid "Connected to LeadMaker for %1$s (approved by %2$s)"
 msgstr ""
 
-#: includes/class-connection.php:144
+#: includes/class-connection.php:145
 msgid "LeadMaker disconnected this site"
 msgstr ""
 
-#: includes/class-connection.php:144
+#: includes/class-connection.php:145
 msgid "Disconnected from LeadMaker"
 msgstr ""
 
@@ -304,7 +304,30 @@ msgstr ""
 msgid "This site uses the LeadMaker Connector so our SEO agency can update page titles, meta descriptions and publish articles. When connected, the plugin shares post and page content and SEO settings with LeadMaker. It does not share visitor data, user accounts or passwords. The plugin also asks LeadMaker whether a newer version of itself exists, sending only its version and the WordPress and PHP versions."
 msgstr ""
 
-#: includes/class-router.php:248
+#. translators: %s: post title.
+#: includes/class-post-ops.php:282
+#, php-format
+msgid "Published “%s”"
+msgstr ""
+
+#: includes/class-post-ops.php:282
+#, php-format
+msgid "Updated “%s”"
+msgstr ""
+
+#. translators: %s: post title.
+#: includes/class-post-ops.php:329
+#, php-format
+msgid "Moved “%s” back to a draft"
+msgstr ""
+
+#. translators: %s: post title.
+#: includes/class-post-ops.php:358
+#, php-format
+msgid "Moved “%s” to the trash"
+msgstr ""
+
+#: includes/class-router.php:276
 msgid "Refused a request with an invalid signature"
 msgstr ""
 

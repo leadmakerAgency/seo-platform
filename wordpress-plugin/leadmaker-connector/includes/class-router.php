@@ -134,6 +134,34 @@ final class Router {
 				'scope' => 'seo.write',
 				'run'   => array( Seo_Ops::class, 'update' ),
 			),
+			'terms.list'            => array(
+				'scope' => 'content.read',
+				'run'   => array( Post_Ops::class, 'terms_list' ),
+			),
+			'media.sideload'        => array(
+				'scope' => 'posts.write',
+				'run'   => array( Post_Ops::class, 'media_sideload' ),
+			),
+			'post.publish'          => array(
+				'scope' => 'posts.write',
+				'run'   => array( Post_Ops::class, 'publish' ),
+			),
+			'post.update'           => array(
+				'scope' => 'posts.write',
+				'run'   => static function ( $args ) {
+					return empty( $args['id'] )
+						? new \WP_Error( 'invalid', 'The post ID is missing.', array( 'status' => 400 ) )
+						: Post_Ops::publish( $args );
+				},
+			),
+			'post.unpublish'        => array(
+				'scope' => 'posts.write',
+				'run'   => array( Post_Ops::class, 'unpublish' ),
+			),
+			'post.delete'           => array(
+				'scope' => 'posts.write',
+				'run'   => array( Post_Ops::class, 'trash' ),
+			),
 		);
 	}
 

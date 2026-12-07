@@ -95,6 +95,7 @@ require_once DIR . 'includes/seo/class-native.php';
 require_once DIR . 'includes/seo/class-unsupported.php';
 require_once DIR . 'includes/class-seo-ops.php';
 require_once DIR . 'includes/class-native-seo.php';
+require_once DIR . 'includes/class-post-ops.php';
 require_once DIR . 'includes/class-router.php';
 require_once DIR . 'includes/class-updater.php';
 require_once DIR . 'includes/class-admin.php';

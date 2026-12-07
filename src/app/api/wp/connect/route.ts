@@ -5,6 +5,7 @@ import { codeMessage } from "@/features/wp-connector/messages"
 import { checkWpConnection, withinRateLimit } from "@/features/wp-connector/server"
 import { syncConnection } from "@/features/wp-connector/sync"
 import type { Db } from "@/lib/dataforseo/client"
+import { getSupabaseUrl } from "@/lib/env"
 import type { Json } from "@/lib/supabase/database.types"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { allowLocalSites, isCallableSiteUrl, normalizeCode } from "@/lib/wp-connector/site"
@@ -113,7 +114,14 @@ export async function POST(request: NextRequest) {
   })
 
   return NextResponse.json(
-    { ok: true, connection_id: connectionId, secret: r.secret, client_name: r.client_name ?? "" },
+    {
+      ok: true,
+      connection_id: connectionId,
+      secret: r.secret,
+      client_name: r.client_name ?? "",
+      // Where the plugin may download article images from (media.sideload): our storage only.
+      media_hosts: [new URL(getSupabaseUrl()).hostname],
+    },
     { headers: noStore },
   )
 }

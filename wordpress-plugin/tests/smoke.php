@@ -106,6 +106,16 @@ $GLOBALS['lmc_http'] = array();
 add_filter(
 	'pre_http_request',
 	static function ( $pre, $args, $url ) {
+		// Images "in LeadMaker's storage" for media.sideload: a real PNG, or text for the bad one.
+		if ( isset( $GLOBALS['lmc_image_host'] ) && 0 === strpos( $url, 'https://' . $GLOBALS['lmc_image_host'] . '/' ) ) {
+			$GLOBALS['lmc_image_requests'][] = $url;
+			$png = base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg==' );
+			$body = false !== strpos( $url, 'not-an-image' ) ? 'just text' : $png;
+			if ( ! empty( $args['stream'] ) && ! empty( $args['filename'] ) ) {
+				file_put_contents( $args['filename'], $body );
+			}
+			return array( 'headers' => array( 'content-type' => 'image/png' ), 'body' => $args['stream'] ? '' : $body, 'response' => array( 'code' => 200, 'message' => 'OK' ), 'cookies' => array(), 'filename' => isset( $args['filename'] ) ? $args['filename'] : null );
+		}
 		if ( 0 !== strpos( $url, 'https://shockwave.leadmaker.agency/' ) ) {
 			return $pre;
 		}
@@ -121,7 +131,7 @@ add_filter(
 		} elseif ( '/api/wp/connect' === $path ) {
 			$sent = json_decode( (string) $args['body'], true );
 			$json = 'LMC-7F3K-Q9XP' === $sent['code']
-				? array( 'ok' => true, 'connection_id' => LMC_TEST_CONN, 'secret' => LMC_TEST_SECRET, 'client_name' => 'Acme Ltd' )
+				? array( 'ok' => true, 'connection_id' => LMC_TEST_CONN, 'secret' => LMC_TEST_SECRET, 'client_name' => 'Acme Ltd', 'media_hosts' => array( 'Storage.LeadMaker-Test.com', 'bad host', 'http://x.com' ) )
 				: array( 'ok' => false, 'message' => 'This code was made for other.example. Make a new code for this site.' );
 		}
 		return array(
@@ -310,6 +320,7 @@ lmc_check(
 		&& false === strpos( lmc_last_http( '/api/wp/connect' )['body'], (string) get_option( 'admin_email' ) ),
 	$sent
 );
+lmc_check( 'media hosts from the handshake stored, cleaned', array( 'storage.leadmaker-test.com' ) === Settings::media_hosts(), Settings::connection() );
 lmc_check(
 	'secret stored, not autoloaded',
 	LMC_TEST_SECRET === Settings::secret() && LMC_TEST_CONN === Settings::connection()['connection_id'],
@@ -566,6 +577,98 @@ lmc_check( 'All in One SEO fields (its own table)', 'AIO title' === $aio['title'
 $none = Seo_Reader::read( $about_id, 'aioseo' );
 lmc_check( 'All in One SEO: no row means defaults', null === $none['title'] && ! $none['noindex'] );
 
+// 6b2. Publishing articles (phase 7). No SEO plugin here: the native fields.
+// The image "storage" is this site's own host, so WordPress's safe-request check passes offline.
+$GLOBALS['lmc_image_host']     = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+$GLOBALS['lmc_image_requests'] = array();
+$saved                         = get_option( 'lmc_connection' );
+$settings_before               = Settings::get();
+$on                            = $settings_before;
+$on['scopes']['posts.write']   = true;
+Settings::save( $on );
+$img                           = 'https://' . $GLOBALS['lmc_image_host'] . '/storage/v1/object/sign/content-media/a/photo.png?token=abc';
+
+$r = lmc_op( 'terms.list', array( 'taxonomy' => 'category' ) );
+lmc_check( 'terms.list: categories with the default one', 200 === $r['status'] && in_array( $r['body']['data']['default'], wp_list_pluck( $r['body']['data']['terms'], 'id' ), true ), $r );
+lmc_check( 'terms.list: unknown taxonomy refused', 400 === lmc_op( 'terms.list', array( 'taxonomy' => 'nav_menu' ) )['status'] );
+
+$r = lmc_op( 'media.sideload', array( 'url' => $img, 'source_key' => str_repeat( 'a', 40 ), 'alt' => 'A pool' ) );
+lmc_check( 'media.sideload: refused from a host LeadMaker didn’t name', 403 === $r['status'] && array() === $GLOBALS['lmc_image_requests'], $r );
+update_option( 'lmc_connection', array_merge( $saved, array( 'media_hosts' => array( $GLOBALS['lmc_image_host'] ) ) ), false );
+$r      = lmc_op( 'media.sideload', array( 'url' => $img, 'source_key' => str_repeat( 'a', 40 ), 'filename' => 'pool.png', 'alt' => 'A clean pool', 'title' => 'Pool' ) );
+$att_id = 200 === $r['status'] ? $r['body']['data']['attachment_id'] : 0;
+lmc_check( 'media.sideload: the image is in the media library with its alt text', $att_id && wp_attachment_is_image( $att_id ) && 'A clean pool' === get_post_meta( $att_id, '_wp_attachment_image_alt', true ) && true === $r['body']['data']['created'], $r );
+$r = lmc_op( 'media.sideload', array( 'url' => $img, 'source_key' => str_repeat( 'a', 40 ) ) );
+lmc_check( 'media.sideload: the same image again is not imported twice', 200 === $r['status'] && $att_id === $r['body']['data']['attachment_id'] && false === $r['body']['data']['created'] && 1 === count( $GLOBALS['lmc_image_requests'] ), $r );
+$r = lmc_op( 'media.sideload', array( 'url' => 'https://' . $GLOBALS['lmc_image_host'] . '/not-an-image.png', 'source_key' => str_repeat( 'b', 40 ) ) );
+lmc_check( 'media.sideload: a file that isn’t an image is refused', 400 === $r['status'], $r );
+lmc_check( 'media.sideload: http and a bad key refused', 400 === lmc_op( 'media.sideload', array( 'url' => str_replace( 'https:', 'http:', $img ), 'source_key' => str_repeat( 'c', 40 ) ) )['status'] && 400 === lmc_op( 'media.sideload', array( 'url' => $img, 'source_key' => 'x' ) )['status'] );
+
+$cat     = wp_insert_term( 'Pool care', 'category' );
+$cat_id  = is_wp_error( $cat ) ? 0 : (int) $cat['term_id'];
+$article = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+$args    = array(
+	'lmc_article_id'         => $article,
+	'title'                  => 'How to keep your pool clean',
+	'slug'                   => 'keep-your-pool-clean',
+	'content_html'           => '<h2>Skim daily</h2><p>Leaves sink.</p><script>alert(1)</script><p><img src="' . esc_url( wp_get_attachment_url( $att_id ) ) . '" alt="x"></p>',
+	'excerpt'                => 'Three habits.',
+	'status'                 => 'publish',
+	'categories'             => array( $cat_id, 999999 ),
+	'tags'                   => array( 'Summer', 'Pools' ),
+	'featured_attachment_id' => $att_id,
+	'seo'                    => array( 'title' => 'Keep your pool clean | Acme', 'description' => 'Three daily habits that keep your pool clear all summer.', 'focus_keyword' => 'pool cleaning' ),
+);
+$r       = lmc_op( 'post.publish', $args );
+$pub     = 200 === $r['status'] ? $r['body']['data'] : array();
+$post    = $pub ? get_post( $pub['id'] ) : null;
+lmc_check(
+	'post.publish: a published post with its terms, featured image and SEO fields',
+	$post && 'publish' === $post->post_status && 'post' === $post->post_type && 'keep-your-pool-clean' === $post->post_name
+		&& array( $cat_id ) === wp_get_post_categories( $post->ID ) && array( 'Pools', 'Summer' ) === wp_get_post_tags( $post->ID, array( 'fields' => 'names', 'orderby' => 'name' ) )
+		&& $att_id === (int) get_post_thumbnail_id( $post->ID ) && 'Keep your pool clean | Acme' === get_post_meta( $post->ID, '_lmc_seo_title', true )
+		&& true === $pub['created'] && array( 'focus_keyword' ) === $pub['seo']['skipped'] && $article === get_post_meta( $post->ID, '_lmc_article_id', true ),
+	$r
+);
+lmc_check( 'post.publish: scripts removed from the content', $post && false === strpos( $post->post_content, '<script' ) && false !== strpos( $post->post_content, '<h2>Skim daily</h2>' ) );
+$r = lmc_op( 'post.publish', array_merge( $args, array( 'title' => 'How to keep your pool clean (2026)' ) ) );
+lmc_check( 'post.publish again for the same article: the same post, updated', 200 === $r['status'] && $pub['id'] === $r['body']['data']['id'] && false === $r['body']['data']['created'] && 1 === count( get_posts( array( 'post_type' => 'post', 'meta_key' => '_lmc_article_id', 'meta_value' => $article, 'post_status' => 'any' ) ) ), $r );
+$modified = $r['body']['data']['modified_gmt'];
+
+$stale = array_merge( $args, array( 'id' => $pub['id'], 'expect_modified_gmt' => '2001-01-01T00:00:00Z' ) );
+$r     = lmc_op( 'post.update', $stale );
+lmc_check( 'post.update: refused when the post was edited in WordPress since (conflict)', 409 === $r['status'] && 'conflict' === $r['body']['error']['code'] && $modified === $r['body']['error']['details']['modified_gmt'], $r );
+$r = lmc_op( 'post.update', array_merge( $stale, array( 'force' => true, 'excerpt' => 'Forced.' ) ) );
+lmc_check( 'post.update: force overwrites', 200 === $r['status'] && 'Forced.' === get_post( $pub['id'] )->post_excerpt, $r );
+$r = lmc_op( 'post.update', array_merge( $args, array( 'id' => $pub['id'], 'expect_modified_gmt' => $r['body']['data']['modified_gmt'] ) ) );
+lmc_check( 'post.update: goes through when nothing changed in WordPress', 200 === $r['status'], $r );
+$theirs = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'The owner’s own post' ) );
+$r      = lmc_op( 'post.update', array_merge( $args, array( 'id' => $theirs ) ) );
+$r2     = lmc_op( 'post.delete', array( 'id' => $theirs, 'lmc_article_id' => $article ) );
+lmc_check( 'posts LeadMaker didn’t publish are never changed or deleted', 403 === $r['status'] && 403 === $r2['status'] && 'publish' === get_post_status( $theirs ), array( $r, $r2 ) );
+lmc_check( 'post.update without an ID refused', 400 === lmc_op( 'post.update', $args )['status'] );
+
+$future = lmc_op( 'post.publish', array_merge( $args, array( 'lmc_article_id' => 'aaaaaaaa-bbbb-4ccc-8ddd-ffffffffffff', 'slug' => 'later', 'date_gmt' => gmdate( 'c', time() + 86400 ) ) ) );
+lmc_check( 'post.publish: never scheduled in WordPress (a future date becomes now)', 200 === $future['status'] && 'publish' === $future['body']['data']['status'], $future );
+$back = lmc_op( 'post.publish', array_merge( $args, array( 'lmc_article_id' => 'aaaaaaaa-bbbb-4ccc-8ddd-000000000001', 'slug' => 'dated', 'date_gmt' => '2026-01-15T09:30:00Z' ) ) );
+lmc_check( 'post.publish: a past date is kept', 200 === $back['status'] && '2026-01-15 09:30:00' === get_post( $back['body']['data']['id'] )->post_date_gmt, $back );
+
+$r = lmc_op( 'post.unpublish', array( 'id' => $pub['id'], 'lmc_article_id' => $article ) );
+lmc_check( 'post.unpublish: back to a draft', 200 === $r['status'] && 'draft' === get_post_status( $pub['id'] ), $r );
+$r = lmc_op( 'post.delete', array( 'id' => $pub['id'], 'lmc_article_id' => $article ) );
+lmc_check( 'post.delete: to the trash, not deleted for good', 200 === $r['status'] && 'trash' === get_post_status( $pub['id'] ), $r );
+$r = lmc_op( 'post.publish', $args );
+lmc_check( 'post.publish after a delete: the post comes back from the trash, no duplicate', 200 === $r['status'] && $pub['id'] === $r['body']['data']['id'] && 'publish' === get_post_status( $pub['id'] ), $r );
+lmc_check( 'post.delete of a post already gone: no error', 200 === lmc_op( 'post.delete', array( 'id' => 99999999, 'lmc_article_id' => $article ) )['status'] );
+
+$settings                          = Settings::get();
+$settings['scopes']['posts.write'] = false;
+Settings::save( $settings );
+$r = lmc_op( 'post.publish', $args );
+lmc_check( 'publishing switched off: post.publish refused, terms.list still works', 403 === $r['status'] && 'scope_disabled' === $r['body']['error']['code'] && 200 === lmc_op( 'terms.list' )['status'] );
+Settings::save( $settings_before );
+update_option( 'lmc_connection', $saved, false );
+
 // 6c. SEO edits (phase 5). No SEO plugin here: the native adapter, plus each meta adapter's storage.
 use LeadMaker\Connector\Native_Seo;
 use LeadMaker\Connector\Seo_Ops;
@@ -789,7 +892,7 @@ wp_cache_flush();
 $left = $wpdb->get_col( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE 'lmc%' OR option_name LIKE '%transient%lmc%'" );
 lmc_check( 'uninstall removes options and transients', empty( $left ), $left );
 lmc_check( 'uninstall drops tables', ! lmc_table_exists( 'lmc_log' ) && ! lmc_table_exists( 'lmc_redirects' ) );
-lmc_check( 'uninstall removes the native SEO fields', 0 === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key LIKE '\_lmc\_%'" ) );
+lmc_check( 'uninstall removes the native SEO fields and LeadMaker’s markers, keeps the posts', 'publish' === get_post_status( $pub['id'] ) &&  0 === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key LIKE '\_lmc\_%'" ) );
 
 $deleted = delete_plugins( array( $plugin ) );
 lmc_check( 'plugin files delete cleanly', true === $deleted && ! file_exists( WP_PLUGIN_DIR . '/leadmaker-connector' ), is_wp_error( $deleted ) ? $deleted->get_error_message() : $deleted );
