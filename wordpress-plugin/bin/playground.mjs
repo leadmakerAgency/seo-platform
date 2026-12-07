@@ -8,6 +8,13 @@ import { fileURLToPath } from "node:url"
 export const PLAYGROUND = "@wp-playground/cli@3.1.67"
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..")
 
+/**
+ * Output of a run that failed for Playground's own reasons, worth one more try: parallel runs on
+ * an empty cache (a fresh CI runner) can race while downloading WordPress, leaving a half-written
+ * zip or wp-config.php, and the network can drop.
+ */
+export const RETRYABLE = /\.zip\.partial|ENOENT|ECONNRESET|ETIMEDOUT|is not a valid PHP file/
+
 const quote = (s) =>
   process.platform === "win32" ? `"${s}"` : `'${String(s).replace(/'/g, "'\\''")}'`
 

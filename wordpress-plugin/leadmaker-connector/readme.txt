@@ -51,6 +51,10 @@ Your pages, posts and their SEO settings. Never visitor data, user accounts or p
 
 Updates appear on Dashboard → Updates like any other plugin. They come from LeadMaker, and the plugin only installs a file that carries LeadMaker's signature.
 
+= LeadMaker says my firewall blocks it =
+
+Some firewalls and security plugins block requests they don't recognise. The steps for Wordfence, Cloudflare, Sucuri and others are at https://leadmaker.agency/connector#firewall
+
 = How do I disconnect? =
 
 Open LeadMaker in the left menu and click Disconnect, or deactivate the plugin.
@@ -62,6 +66,13 @@ The plugin is updated from LeadMaker, not WordPress.org: it asks LeadMaker wheth
 Nothing else is sent anywhere until an administrator connects the site. Once connected, the plugin shares post and page content, SEO settings, and basic site facts (WordPress, PHP and plugin versions, the active SEO plugin) with LeadMaker (https://leadmaker.agency). It does not share visitor data, user email addresses or passwords.
 
 == Changelog ==
+
+= 1.1.0 =
+* LeadMaker can publish blog articles: posts with their images, categories, tags and SEO settings. Pages are never changed.
+* Redirects: send visitors from old addresses to new ones. With the Redirection plugin, they show in its "LeadMaker" group.
+* Business details for search engines (LocalBusiness schema) on your home page.
+* After a redirect or business-details change, the whole page cache is cleared (LiteSpeed Cache, WP Rocket, W3 Total Cache, WP Super Cache, SiteGround Optimizer, WP Fastest Cache), so visitors see it straight away.
+* Faster: the plugin no longer runs any database query while your pages are shown to visitors.
 
 = 1.0.0 =
 * First release.

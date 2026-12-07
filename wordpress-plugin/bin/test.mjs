@@ -9,7 +9,7 @@
 
 import { fileURLToPath } from "node:url"
 import { build } from "./build.mjs"
-import { ROOT, runPhp } from "./playground.mjs"
+import { ROOT, runPhp, RETRYABLE } from "./playground.mjs"
 
 // php:wp. Old WordPress only with the PHP versions it supports.
 const DEFAULT_MATRIX = [
@@ -76,7 +76,7 @@ async function main() {
         // Parallel runs can race on Playground's WordPress download cache; retry those.
         for (
           let i = 0;
-          i < 2 && !r.result && /\.zip\.partial|ENOENT|ECONNRESET|ETIMEDOUT/.test(r.out);
+          i < 2 && !r.result && RETRYABLE.test(r.out);
           i++
         ) {
           r = await runOne(php, wp, zipName)

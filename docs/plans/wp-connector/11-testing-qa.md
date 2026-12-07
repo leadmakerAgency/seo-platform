@@ -110,7 +110,7 @@ Playground's `--login` answers cookie-less requests with a 302 to the same URL; 
 
 SiteGround, Hostinger, GoDaddy Managed WP, WP Engine, Kinsta, Bluehost, Cloudways, and a Cloudflare-proxied site with the WAF on.
 
-| Host | Upload, activate, connect | Transports that answer | SEO edit in the HTML | Article with images | 1.0.0 → 1.0.1 | Disconnect | Deactivate, uninstall | Notes |
+| Host | Upload, activate, connect | Transports that answer | SEO edit in the HTML | Article with images | 1.0.0 → 1.1.0 | Disconnect | Deactivate, uninstall | Notes |
 |---|---|---|---|---|---|---|---|---|
 | SiteGround | | | | | | | | |
 | Hostinger | | | | | | | | |
@@ -126,7 +126,7 @@ SiteGround, Hostinger, GoDaddy Managed WP, WP Engine, Kinsta, Bluehost, Cloudway
 2. the three transports (Connections → Check shows which one answered);
 3. an SEO edit visible in the HTML (as a logged-out visitor, so the host's page cache is in the way);
 4. an article publish with images;
-5. update 1.0.0 → 1.0.1;
+5. update 1.0.0 → 1.1.0 (install 1.0.0 from Storage or `wp_plugin_releases`, then Dashboard → Updates);
 6. Disconnect;
 7. deactivate and uninstall cleanly.
 

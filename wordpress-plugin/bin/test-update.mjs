@@ -15,7 +15,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { build } from "./build.mjs"
-import { ROOT, runPhp } from "./playground.mjs"
+import { ROOT, runPhp, RETRYABLE } from "./playground.mjs"
 import { newKeyPair, signRelease } from "./sign.mjs"
 
 const NEXT = "9.9.9"
@@ -90,7 +90,7 @@ async function main() {
         let r = await runOne(php, wp, f)
         for (
           let i = 0;
-          i < 2 && !r.result && /\.zip\.partial|ENOENT|ECONNRESET|ETIMEDOUT/.test(r.out);
+          i < 2 && !r.result && RETRYABLE.test(r.out);
           i++
         ) {
           r = await runOne(php, wp, f)

@@ -113,9 +113,10 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   (`/api/cron/ai-visibility`); its spend is `private.aiv_month_spend()` and its Claude features are
   `ai_visibility.*`. Brand colours are `--series-1…8` by `aiv_brands.color_slot` (never by rank).
   Plan: `docs/plans/ai-visibility/`.
-- **Content (`src/features/content/`):** social posts and WordPress articles go out only through
-  Zernio (`src/lib/zernio/content.ts`); articles for Git-based sites go out only through
-  `src/features/git-sites/` (below). Zernio sends use an `Idempotency-Key` per post/article version
+- **Content (`src/features/content/`):** social posts and Zernio WordPress articles go out only
+  through Zernio (`src/lib/zernio/content.ts`); articles for LeadMaker Connector sites go out only
+  through `src/features/wp-connector/article.ts`, and for Git-based sites only through
+  `src/features/git-sites/` (both below). Zernio sends use an `Idempotency-Key` per post/article version
   (`sendKey`) and one send at a time (`content_claim_send`). Team writes go only through the 0060
   RPCs; what Zernio says is stored only by the service-role `zernio_store_post_result` /
   `zernio_store_article_result` (webhooks read the post back with `getPost`; the payload is a hint).
@@ -137,6 +138,23 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   Scheduled Git articles are committed by the `content-publish` cron when due (static sites hide
   future-dated posts until the next build), and a post counts as live only after the page check
   (`deploy.ts`, public https sites only: `isPublicSiteUrl`). Plan: `docs/plans/git-cms/`.
+- **LeadMaker Connector (our WordPress plugin, `wordpress-plugin/`, `src/lib/wp-connector/`,
+  `src/features/wp-connector/`):** Shockwave talks to a site only through the signed RPC in
+  `src/lib/wp-connector/client.ts` (HMAC over method, path, time, nonce and body hash; REST, then
+  `?rest_route=`, then admin-ajax), called by `callConnection` in `features/wp-connector/server.ts`.
+  The per-site secret lives only in Vault (`wp_connection_secrets`, read only by the service-role
+  `wp_connection_secret`; never selected, returned or logged). Every change to a site is recorded
+  first (`start_wp_seo_change` / `start_wp_seo_revert` / `start_wp_site_change`, then
+  `finish_wp_change`) so it shows in history with Undo; articles are stored only by
+  `wp_store_article_result`. What a site sends (pages, titles, facts, errors) is untrusted: cleaned
+  by `inventory.ts` before `store_wp_pages`, fenced in AI prompts, never rendered as HTML.
+  `/api/wp/connect` trusts only the one-time code (hash, 30 minutes, rate limited); `/api/wp/events`
+  only a valid signature. Plugin releases are signed with Ed25519 by `npm run wp:release` (the
+  user's step); the private key `WP_CONNECTOR_SIGNING_KEY` lives only in `.env.local` of the
+  machine that signs: never in the repo, CI or DigitalOcean, never printed or regenerated. The
+  plugin must stay PHP 7.4-compatible, run no queries on front-end pages, and pass
+  `npm run wp:lint`, `wp:phpcs`, `wp:test` and `wp:pcp`. `WP_CONNECTOR_ENABLED` gates the
+  Connections card, On-page SEO and the onboarding offer. Plan: `docs/plans/wp-connector/`.
 - **Ranking scan (Rankings → Ranking now, `src/features/rankings/scan*.ts`):** what a client
   already ranks for, from DataForSEO Labs (`ranked_keywords`, after a cheap `domain_rank_overview`),
   Google Search Console and Google Business Profile search keywords (both through Zernio,

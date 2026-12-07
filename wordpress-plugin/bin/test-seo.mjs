@@ -10,7 +10,7 @@ import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { ROOT, runPhp } from "./playground.mjs"
+import { ROOT, runPhp, RETRYABLE } from "./playground.mjs"
 
 // Our slug → the wordpress.org plugin.
 const PLUGINS = {
@@ -87,7 +87,7 @@ async function main() {
         let r = await runOne(dir, slug, php, wp, render)
         for (
           let i = 0;
-          i < 2 && !r.result && /\.zip\.partial|ENOENT|ECONNRESET|ETIMEDOUT/.test(r.out);
+          i < 2 && !r.result && RETRYABLE.test(r.out);
           i++
         ) {
           r = await runOne(dir, slug, php, wp, render)

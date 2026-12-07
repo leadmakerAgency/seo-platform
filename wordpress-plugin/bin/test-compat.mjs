@@ -24,7 +24,7 @@ import { mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { PLAYGROUND, ROOT } from "./playground.mjs"
+import { PLAYGROUND, RETRYABLE, ROOT } from "./playground.mjs"
 
 const SECRET = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 const CONN = "11111111-2222-3333-4444-555555555555"
@@ -349,7 +349,11 @@ async function main() {
     Array.from({ length: Math.min(jobs, queue.length) }, async (_, w) => {
       while (queue.length) {
         const slug = queue.shift()
-        const r = await runOne(slug, (Number(process.env.LMC_COMPAT_PORT) || 9500) + w, php, wp, dir)
+        const port = (Number(process.env.LMC_COMPAT_PORT) || 9500) + w
+        let r = await runOne(slug, port, php, wp, dir)
+        // A server that didn't start for Playground's own reasons (see RETRYABLE) gets one more try.
+        if (r.checks.length === 1 && !r.checks[0][1] && RETRYABLE.test(r.checks[0][2]))
+          r = await runOne(slug, port, php, wp, dir)
         results.push(r)
         const failed = r.checks.filter((c) => !c[1])
         const t = r.info.transports ? ` · transports: ${r.info.transports.join(", ") || "none"}` : ""

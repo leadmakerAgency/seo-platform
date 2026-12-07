@@ -401,6 +401,49 @@ the `content-publish` pg_cron job, every 5 minutes).
 - **Webhook:** `/api/webhooks/github` (app uninstalled or repo removed → needs attention).
 - **Work ledger:** the same triggers as WordPress; the URL is `coalesce(wp_url, live_url)`.
 
+## WordPress Connector (the LeadMaker Connector plugin)
+
+Plan: `docs/plans/wp-connector/` (00 research to 12 rollout). Migrations `0069`–`0079`.
+
+- **The plugin** (`wordpress-plugin/leadmaker-connector/`, PHP 7.4+, WordPress 6.0+): the client
+  uploads it, activates it, and approves the connection. It answers signed requests for an
+  allowlist of operations: `site.info`, `content.list/get`, `seo.get/update`,
+  `post.publish/update/unpublish/delete`, `media.sideload`, `terms.list`,
+  `redirects.list/create/delete`, `schema.get/set/clear`, `connection.disconnect`. Each runs as the
+  WordPress user who approved, inside the scopes the site owner leaves on (read, SEO, posts,
+  redirects, schema), and lands in the plugin's activity log. SEO fields go through an adapter per
+  SEO plugin (Yoast, Rank Math, AIOSEO, SEOPress, The SEO Framework, or our own tags when there is
+  none); edits purge the known page caches.
+- **Connecting** (Connections → Website → LeadMaker Connector, or the onboarding link):
+  - a one-time code `LMC-XXXX-XXXX` (`create_wp_connect_code` / `onboarding_create_wp_connect_code`; hash only, 30 minutes), used by one click (`/wp-admin/admin.php?page=leadmaker-connector&lmc_code=…`) or pasted;
+  - the plugin calls `/api/wp/connect` (`wp_connect_preview`, then `wp_finish_connect`); the 32-byte secret goes to Vault (`wp_connection_secrets`) and to a non-autoloaded option on the site.
+- **Requests** (`src/lib/wp-connector/client.ts`): HMAC-SHA256 over method, path, time, nonce and
+  body hash in `X-LMC-*` headers; the plugin checks a ±5-minute window and remembers nonces. Tried
+  in order: `/wp-json/lmc/v1/rpc`, `/?rest_route=/lmc/v1/rpc`, `admin-ajax.php?action=lmc_rpc`;
+  the one that answered is kept in `wp_connections.transport`.
+- **Events** (`/api/wp/events`, signed): `deactivated` and `update_signature_failed` → needs
+  attention; `disconnected` → removed; `activated`, `updated`, `scopes_changed` → the facts are
+  refreshed.
+- **Inventory and On-page SEO** (`/clients/[slug]/on-page-seo`): pages and posts synced into
+  `wp_pages` (`store_wp_pages`, incremental by modified time), issues computed by `issues.ts`;
+  inline and bulk edits, Claude suggestions (`ai.ts`, reviewed before sending), Redirects and
+  Schema tabs. Every change is a `wp_changes` row (started, then finished or failed) with Undo.
+- **Publishing:** Content articles to a connector site go through `features/wp-connector/article.ts`
+  (`post.*`, images sideloaded, SEO fields and categories set directly); due scheduled articles are
+  sent by the `content-publish` cron.
+- **Cron** (`/api/cron/content-publish`, every 5 minutes): due articles, the daily health check
+  (`checkWpConnection`) and due page syncs (`runConnectorJobs`).
+- **Releases and updates:** `npm run wp:release -- <version>` builds, signs (Ed25519, key only in
+  the signer's `.env.local`), uploads to the private `plugin-releases` bucket and writes
+  `wp_plugin_releases`. Sites ask `/api/wp/plugin/info` and download through
+  `/api/wp/plugin/download`; the plugin verifies the signature before installing. The newest stable
+  zip is also at `/downloads/leadmaker-connector.zip`.
+- **Pilot flag:** `WP_CONNECTOR_ENABLED=1` shows the Connections card and On-page SEO to the whole
+  team (admins only until then) and, with a published release, the onboarding offer
+  (`connectorOfferReady`).
+- **Tests:** `npm run wp:test` (smoke, PHP × WordPress matrix), `wp:test-seo`, `wp:test-redirection`,
+  `wp:test-update`, `wp:test-compat`, `wp:pcp`; CI in `.github/workflows/wp-connector.yml`.
+
 ## Ranking scan (Rankings → Ranking now)
 
 Plan: `docs/plans/ranking-scan/` (00 research to 08 checks). Migrations `0061`–`0063`.
