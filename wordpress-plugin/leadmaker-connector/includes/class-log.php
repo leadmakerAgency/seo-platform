@@ -35,7 +35,7 @@ final class Log {
 	}
 
 	/**
-	 * The redirects table name (used from phase 8).
+	 * The redirects table name (redirects LeadMaker adds when the Redirection plugin isn't set up).
 	 *
 	 * @return string
 	 */

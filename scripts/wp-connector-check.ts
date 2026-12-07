@@ -35,6 +35,14 @@ import {
 } from "../src/features/wp-connector/seo-suggest"
 import { isLocked, planSync, stateAfter } from "../src/features/wp-connector/sync-plan"
 import {
+  buildLocalBusiness,
+  findBusinessSchema,
+  guessBusinessType,
+  isBusinessType,
+  openingHours,
+  type BusinessProfile,
+} from "../src/features/wp-connector/schema-build"
+import {
   callSite,
   parseAnswer,
   transportUrl,
@@ -926,6 +934,98 @@ ${hash}`,
     const r = truncateToWidth(long, 300, measure)
     assert.ok(r.cut && r.text.endsWith(" …") && measure(r.text) <= 300, r.text)
     assert.ok(long.startsWith(r.text.slice(0, -2)), "cut at a word")
+  })
+
+  await group("Schema: LocalBusiness from the business profile", () => {
+    const profile: BusinessProfile = {
+      business_name: "Acme Pools",
+      legal_name: "Acme Pools LLC",
+      phone: "+1 602 555 0100",
+      public_email: null,
+      street: "1 Main St",
+      city: "Phoenix",
+      region: "AZ",
+      postal_code: "85001",
+      country_code: "US",
+      service_area_business: false,
+      service_areas: [],
+      primary_category: "Pool cleaning service",
+      services: ["Pool cleaning", "Pool repair"],
+      hours: {
+        mon: [{ open: "08:00", close: "17:00" }],
+        tue: [{ open: "08:00", close: "17:00" }],
+        sat: [{ open: "09:00", close: "24:00" }],
+      },
+      year_founded: 2010,
+      description: "Pool care in Phoenix.",
+    }
+    const r = buildLocalBusiness(profile, {
+      type: "HomeAndConstructionBusiness",
+      homeUrl: "https://acme.example/",
+      clientName: "Acme",
+      sameAs: ["https://facebook.com/acme", "http://insecure.example", "https://facebook.com/acme"],
+    })
+    assert.ok(r.schema)
+    const s = r.schema
+    assert.equal(s["@type"], "HomeAndConstructionBusiness")
+    assert.equal(s["@id"], "https://acme.example/#lmc-business")
+    assert.equal(s.url, "https://acme.example/")
+    assert.equal(s.legalName, "Acme Pools LLC")
+    assert.deepEqual(s.address, {
+      "@type": "PostalAddress",
+      streetAddress: "1 Main St",
+      addressLocality: "Phoenix",
+      addressRegion: "AZ",
+      postalCode: "85001",
+      addressCountry: "US",
+    })
+    assert.deepEqual(s.sameAs, ["https://facebook.com/acme"])
+    assert.equal(s.foundingDate, "2010")
+    assert.equal((s.makesOffer as unknown[]).length, 2)
+    assert.deepEqual(s.openingHoursSpecification, [
+      { "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday"], opens: "08:00", closes: "17:00" },
+      { "@type": "OpeningHoursSpecification", dayOfWeek: ["Saturday"], opens: "09:00", closes: "23:59" },
+    ])
+    assert.deepEqual(r.gaps, [])
+    assert.deepEqual(openingHours({ mon: [{ open: "8am", close: "17:00" }], xyz: [] }), [])
+
+    // Service-area business: no street; service areas instead.
+    const sab = buildLocalBusiness(
+      { ...profile, service_area_business: true, street: null, service_areas: ["Phoenix", "Mesa"] },
+      { type: "Plumber", homeUrl: "https://acme.example", clientName: "Acme" },
+    )
+    assert.ok(sab.schema && !("streetAddress" in (sab.schema.address as object)))
+    assert.deepEqual(sab.schema.areaServed, ["Phoenix", "Mesa"])
+
+    // Required gaps → no schema; the client name stands in for a missing business name.
+    const empty = buildLocalBusiness(null, { type: "LocalBusiness", homeUrl: "https://a.example", clientName: "Acme" })
+    assert.equal(empty.schema, null)
+    assert.deepEqual(
+      empty.gaps.filter((g) => g.required).map((g) => g.field),
+      ["street", "city"],
+    )
+    const bad = buildLocalBusiness(profile, { type: "Spaceship", homeUrl: "https://a.example", clientName: "Acme" })
+    assert.equal(bad.schema?.["@type"], "LocalBusiness")
+  })
+
+  await group("Schema: business type from the category", () => {
+    assert.equal(guessBusinessType("Emergency plumber"), "Plumber")
+    assert.equal(guessBusinessType("HVAC contractor"), "HVACBusiness")
+    assert.equal(guessBusinessType("Pool cleaning service"), "HomeAndConstructionBusiness")
+    assert.equal(guessBusinessType("Dental clinic"), "Dentist")
+    assert.equal(guessBusinessType(null), "LocalBusiness")
+    assert.ok(isBusinessType("Attorney") && !isBusinessType("Thing") && !isBusinessType(null))
+  })
+
+  await group("Schema: finding business schema another plugin prints", () => {
+    const yoast = `<script type="application/ld+json" class="yoast-schema-graph">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"x"},{"@type":"Organization","name":"Acme","logo":{}}]}</script>`
+    assert.deepEqual(findBusinessSchema(yoast), { types: [], provider: null }, "an organization without an address isn't a business listing")
+    const local = `<script type='application/ld+json' class='rank-math-schema'>{"@graph":[{"@type":["LocalBusiness","Plumber"],"name":"Acme"}]}</script>`
+    assert.deepEqual(findBusinessSchema(local), { types: ["LocalBusiness", "Plumber"], provider: "Rank Math" })
+    const org = `<script type="application/ld+json">{"@type":"Organization","address":{"@type":"PostalAddress"}}</script>`
+    assert.deepEqual(findBusinessSchema(org), { types: ["Organization"], provider: null })
+    const ours = `<script type="application/ld+json" class="lmc-schema">{"@type":"Plumber"}</script><script type="application/ld+json">{broken</script>`
+    assert.deepEqual(findBusinessSchema(ours), { types: [], provider: null })
   })
 
   console.log(`${n} groups pass`)

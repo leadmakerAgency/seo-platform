@@ -39,6 +39,11 @@ export type CallErrorCode =
   | "blocked"
   | "unreachable"
   | "unsafe_url"
+  // Redirects (phase 8): the address is already redirected, is a live page, or would loop.
+  | "exists"
+  | "live_page"
+  | "loop"
+  | "chain"
 
 export type CallResult<T = unknown> =
   | { ok: true; data: T; transport: Transport; pluginVersion: string | null }

@@ -12,6 +12,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { getClientBySlug } from "@/features/clients/queries"
 import { HistoryList } from "@/features/wp-connector/components/on-page/history-list"
 import { PagesTable } from "@/features/wp-connector/components/on-page/pages-table"
+import { RedirectsPanel } from "@/features/wp-connector/components/on-page/redirects-panel"
+import { SchemaPanel } from "@/features/wp-connector/components/on-page/schema-panel"
 import { OnPageToolbar } from "@/features/wp-connector/components/on-page/toolbar"
 import { ISSUE_INFO, type IssueCode } from "@/features/wp-connector/issues"
 import {
@@ -23,6 +25,7 @@ import {
   PAGE_SIZE,
   type OnPageFilter,
 } from "@/features/wp-connector/on-page"
+import { getRedirectsView, getSchemaView } from "@/features/wp-connector/site-tools"
 import { SEO_PLUGIN_LABEL } from "@/features/wp-connector/types"
 import { getCurrentMember } from "@/lib/auth"
 import { isWpConnectorEnabled } from "@/lib/env.server"
@@ -53,6 +56,15 @@ const STRIP: { key: IssueCode | "any"; label: string }[] = [
   { key: "no_focus_keyword", label: "No focus keyword" },
 ]
 const ISSUE_KEYS = new Set<string>(STRIP.map((s) => s.key))
+
+const TABS = ["pages", "redirects", "schema", "history"] as const
+type Tab = (typeof TABS)[number]
+const TAB_LABEL: Record<Tab, string> = {
+  pages: "Pages",
+  redirects: "Redirects",
+  schema: "Schema",
+  history: "History",
+}
 
 export default function OnPageSeoPage({ params, searchParams }: Props) {
   return (
@@ -134,7 +146,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     sites.find((s) => s.id === one(search.site)) ??
     sites.find((s) => s.status === "connected") ??
     sites[0]
-  const tab = one(search.tab) === "history" ? "history" : "pages"
+  const tab: Tab = TABS.find((t) => t === one(search.tab)) ?? "pages"
   const rawIssue = one(search.issue)
   const rawType = one(search.type)
   const rawSort = one(search.sort)
@@ -146,18 +158,22 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     page: Math.max(1, Math.min(500, Number.parseInt(one(search.page) ?? "1", 10) || 1)),
   }
 
-  const [counts, data, changes, keywords] = await Promise.all([
+  const [counts, data, changes, keywords, redirects, schema] = await Promise.all([
     getIssueCounts(site.id),
     tab === "pages" ? getOnPageRows(site.id, filter) : Promise.resolve(null),
     tab === "history" ? getOnPageChanges(site.id, { limit: 200 }) : Promise.resolve(null),
     tab === "pages" && canEdit ? getTrackedKeywords(client.id) : Promise.resolve([]),
+    tab === "redirects" ? getRedirectsView(site.id, site.homeUrl) : Promise.resolve(null),
+    tab === "schema"
+      ? getSchemaView({ id: client.id, name: client.name }, site.id, site.homeUrl)
+      : Promise.resolve(null),
   ])
 
   const href = (over: Record<string, string | null>) => {
     const p = new URLSearchParams()
     const cur: Record<string, string | null> = {
       site: sites.length > 1 ? site.id : null,
-      tab: tab === "history" ? "history" : null,
+      tab: tab === "pages" ? null : tab,
       issue: filter.issue,
       type: filter.type,
       q: filter.q,
@@ -211,6 +227,19 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
         : site.supports && site.supports.length === 0
           ? "LeadMaker can't edit this site's SEO plugin. It works with Yoast SEO, Rank Math, All in One SEO, SEOPress and The SEO Framework."
           : null
+  const scopeOff = (scope: string) => site.scopes.length > 0 && !site.scopes.includes(scope)
+  const siteBlocked = (scope: string, what: string) =>
+    !canEdit
+      ? null
+      : site.status !== "connected"
+        ? "The site needs attention (see Connections), so changes can't be sent right now."
+        : scopeOff(scope)
+          ? `The client switched off “${what}” in the plugin's settings.`
+          : null
+  const redirectsBlocked = siteBlocked("redirects.write", "Manage redirects")
+  const schemaBlocked = siteBlocked("schema.write", "Add business details for search engines")
+  const tabBlocked =
+    tab === "redirects" ? redirectsBlocked : tab === "schema" ? schemaBlocked : editBlocked
 
   return (
     <>
@@ -261,71 +290,98 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           )}
         </Notice>
       )}
-      {editBlocked && site.status === "connected" && <Notice tone="warning">{editBlocked}</Notice>}
+      {tabBlocked && site.status === "connected" && <Notice tone="warning">{tabBlocked}</Notice>}
 
-      {(counts._all ?? 0) === 0 ? (
-        <Empty
-          title={site.syncing ? "Reading the site's pages" : "No pages yet"}
-          text={
-            site.syncing
-              ? "The first read is still going. Large sites take a few runs; this page fills in as it goes."
-              : "Pages show here after the site is read. Use Sync now, or wait for the next automatic read."
-          }
+      <nav
+        aria-label="On-page SEO sections"
+        className="flex w-fit max-w-full overflow-x-auto rounded-lg border bg-card p-0.5"
+      >
+        {TABS.map((t) => {
+          const active = t === tab
+          return (
+            <Link
+              key={t}
+              href={href({ tab: t === "pages" ? null : t })}
+              scroll={false}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex h-8 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap transition-colors",
+                active
+                  ? "bg-foreground text-background dark:bg-muted dark:text-foreground dark:ring-1 dark:ring-input"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              {TAB_LABEL[t]}
+            </Link>
+          )
+        })}
+      </nav>
+
+      {tab === "pages" &&
+        ((counts._all ?? 0) === 0 ? (
+          <Empty
+            title={site.syncing ? "Reading the site's pages" : "No pages yet"}
+            text={
+              site.syncing
+                ? "The first read is still going. Large sites take a few runs; this page fills in as it goes."
+                : "Pages show here after the site is read. Use Sync now, or wait for the next automatic read."
+            }
+          />
+        ) : (
+          <>
+            <StatStrip items={strip} label="Filter pages by issue" />
+            {data && (
+              <PagesTable
+                key={`${site.id}|${filter.issue}|${filter.type}|${filter.q}|${filter.sort}|${filter.page}`}
+                site={{
+                  id: site.id,
+                  homeUrl: site.homeUrl,
+                  supports: site.supports,
+                  supportsFocus: site.supportsFocus,
+                }}
+                rows={data.rows}
+                total={data.total}
+                filter={filter}
+                pageSize={PAGE_SIZE}
+                basePath={base}
+                siteParam={sites.length > 1 ? site.id : null}
+                csvName={`${client.slug}-on-page-seo`}
+                keywords={keywords}
+                canEdit={canEdit}
+                editBlocked={editBlocked}
+              />
+            )}
+          </>
+        ))}
+      {tab === "redirects" &&
+        redirects &&
+        (redirects.ok ? (
+          <RedirectsPanel
+            connectionId={site.id}
+            homeUrl={site.homeUrl}
+            backend={redirects.backend}
+            max={redirects.max}
+            redirects={redirects.redirects}
+            suggestions={redirects.suggestions}
+            changes={redirects.changes}
+            canEdit={canEdit}
+            editBlocked={redirectsBlocked}
+          />
+        ) : (
+          <Empty title="Couldn't read the redirects" text={redirects.error} />
+        ))}
+      {tab === "schema" && schema && (
+        <SchemaPanel
+          connectionId={site.id}
+          homeUrl={site.homeUrl}
+          view={schema}
+          profileHref={clientHref(client.slug, "onboarding")}
+          canEdit={canEdit}
+          editBlocked={schemaBlocked}
         />
-      ) : (
-        <>
-          <StatStrip items={strip} label="Filter pages by issue" />
-
-          <nav
-            aria-label="On-page SEO sections"
-            className="flex w-fit max-w-full overflow-x-auto rounded-lg border bg-card p-0.5"
-          >
-            {(["pages", "history"] as const).map((t) => {
-              const active = t === tab
-              return (
-                <Link
-                  key={t}
-                  href={href({ tab: t === "history" ? "history" : null })}
-                  scroll={false}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex h-8 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap transition-colors",
-                    active
-                      ? "bg-foreground text-background dark:bg-muted dark:text-foreground dark:ring-1 dark:ring-input"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  {t === "pages" ? "Pages" : "History"}
-                </Link>
-              )
-            })}
-          </nav>
-
-          {tab === "pages" && data && (
-            <PagesTable
-              key={`${site.id}|${filter.issue}|${filter.type}|${filter.q}|${filter.sort}|${filter.page}`}
-              site={{
-                id: site.id,
-                homeUrl: site.homeUrl,
-                supports: site.supports,
-                supportsFocus: site.supportsFocus,
-              }}
-              rows={data.rows}
-              total={data.total}
-              filter={filter}
-              pageSize={PAGE_SIZE}
-              basePath={base}
-              siteParam={sites.length > 1 ? site.id : null}
-              csvName={`${client.slug}-on-page-seo`}
-              keywords={keywords}
-              canEdit={canEdit}
-              editBlocked={editBlocked}
-            />
-          )}
-          {tab === "history" && changes && (
-            <HistoryList changes={changes} canUndo={canEdit && !editBlocked} showPage />
-          )}
-        </>
+      )}
+      {tab === "history" && changes && (
+        <HistoryList changes={changes} canUndo={canEdit && !editBlocked} showPage />
       )}
     </>
   )

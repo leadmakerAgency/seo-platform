@@ -669,6 +669,108 @@ lmc_check( 'publishing switched off: post.publish refused, terms.list still work
 Settings::save( $settings_before );
 update_option( 'lmc_connection', $saved, false );
 
+// 6b3. Redirects and LocalBusiness schema (phase 8). No Redirection plugin here: our own table.
+use LeadMaker\Connector\Redirects;
+use LeadMaker\Connector\Schema;
+
+$all_on           = $settings_before;
+$all_on['scopes'] = array_fill_keys( Settings::SCOPES, true );
+Settings::save( $all_on );
+$r = lmc_op( 'redirects.list' );
+lmc_check( 'redirects.list: empty, our own table', 200 === $r['status'] && 'lmc' === $r['body']['data']['backend'] && array() === $r['body']['data']['redirects'], $r );
+$r     = lmc_op( 'redirects.create', array( 'source' => '/Old-Page/', 'target' => '/new-place', 'code' => 301 ) );
+$red_a = 200 === $r['status'] ? $r['body']['data']['redirect'] : null;
+lmc_check( 'redirects.create: stored with a clean source', $red_a && '/old-page' === $red_a['source'] && '/new-place' === $red_a['target'] && 301 === $red_a['code'], $r );
+$hit = Redirects::find( '/OLD-PAGE/?utm_source=x' );
+lmc_check( 'redirect matches ignoring case, slash and query; the query is passed on', $hit && 301 === $hit['code'] && home_url( '/new-place' ) . '?utm_source=x' === Redirects::destination( $hit ), $hit );
+lmc_check( 'other addresses don’t match', null === Redirects::find( '/old-page-2' ) && null === Redirects::find( '/' ) );
+$r = lmc_op( 'redirects.create', array( 'source' => '/old-page', 'target' => '/elsewhere' ) );
+lmc_check( 'redirects.create: the same source twice refused', 409 === $r['status'] && 'exists' === $r['body']['error']['code'] && $red_a['id'] === $r['body']['error']['details']['id'], $r );
+$r = lmc_op( 'redirects.create', array( 'source' => '/new-place', 'target' => home_url( '/old-page/' ) ) );
+lmc_check( 'redirects.create: a loop refused', 400 === $r['status'] && 'loop' === $r['body']['error']['code'], $r );
+foreach ( array( array( '/c', '/d' ), array( '/b', '/c' ), array( '/a', '/b' ) ) as $pair ) {
+	lmc_op( 'redirects.create', array( 'source' => $pair[0], 'target' => $pair[1] ) );
+}
+lmc_check( 'a chain of 3 is allowed', 4 === count( lmc_op( 'redirects.list' )['body']['data']['redirects'] ) );
+$r = lmc_op( 'redirects.create', array( 'source' => '/z', 'target' => '/a' ) );
+lmc_check( 'redirects.create: a chain of 4 refused', 400 === $r['status'] && 'chain' === $r['body']['error']['code'], $r );
+$r = lmc_op( 'redirects.create', array( 'source' => '/gone', 'code' => 410, 'target' => '/ignored' ) );
+lmc_check( 'redirects.create: 410 gone, no target', 200 === $r['status'] && '' === $r['body']['data']['redirect']['target'] && 410 === Redirects::find( '/gone' )['code'], $r );
+$r = lmc_op( 'redirects.create', array( 'source' => '/ext', 'target' => 'https://example.org/x?y=1' ) );
+lmc_check( 'redirects.create: to another https site', 200 === $r['status'] && 'https://example.org/x?y=1' === Redirects::destination( Redirects::find( '/ext?q=2' ) ), $r );
+$bad_targets = array( 'http://example.org/x', 'javascript:alert(1)', '//evil.example/x', 'ftp://example.org', '' );
+$refused     = 0;
+foreach ( $bad_targets as $target ) {
+	$refused += 400 === lmc_op( 'redirects.create', array( 'source' => '/t' . $refused, 'target' => $target ) )['status'] ? 1 : 0;
+}
+lmc_check( 'redirects.create: http, javascript, protocol-relative and empty targets refused', count( $bad_targets ) === $refused );
+$bad_sources = array( '/', 'old', '/wp-admin/x', '/wp-login.php', '/a/../b', 'https://other.example/x', '/' . str_repeat( 'x', 300 ), "/tab\there" );
+$refused     = 0;
+foreach ( $bad_sources as $source ) {
+	$refused += 400 === lmc_op( 'redirects.create', array( 'source' => $source, 'target' => '/x' ) )['status'] ? 1 : 0;
+}
+lmc_check( 'redirects.create: home, relative, WordPress, dot-dot, other-site, long and whitespace sources refused', count( $bad_sources ) === $refused );
+$r = lmc_op( 'redirects.create', array( 'source' => home_url( '/full-address' ), 'target' => '/x' ) );
+lmc_check( 'redirects.create: a full address on this site becomes its path', 200 === $r['status'] && '/full-address' === $r['body']['data']['redirect']['source'], $r );
+$about_path = wp_make_link_relative( get_permalink( $about_id ) );
+$r          = lmc_op( 'redirects.create', array( 'source' => $about_path, 'target' => '/x' ) );
+lmc_check( 'redirects.create: a live page’s address needs force', 409 === $r['status'] && 'live_page' === $r['body']['error']['code'] && $about_id === $r['body']['error']['details']['id'], $r );
+$r     = lmc_op( 'redirects.create', array( 'source' => $about_path, 'target' => '/x', 'force' => true ) );
+$red_f = 200 === $r['status'] ? $r['body']['data']['redirect'] : null;
+lmc_check( 'redirects.create: forced over a live page', $red_f && null !== Redirects::find( $about_path ), $r );
+$r = lmc_op( 'redirects.delete', array( 'id' => $red_f['id'] ) );
+lmc_check( 'redirects.delete: gone from the list and the map, logged', 200 === $r['status'] && null === Redirects::find( $about_path ) && 'redirects.delete' === Log::recent( 1 )[0]['op'], $r );
+lmc_check( 'redirects.delete: unknown ID', 404 === lmc_op( 'redirects.delete', array( 'id' => 99999 ) )['status'] );
+
+$settings                              = Settings::get();
+$settings['scopes']['redirects.write'] = false;
+Settings::save( $settings );
+$r = lmc_op( 'redirects.create', array( 'source' => '/off', 'target' => '/x' ) );
+lmc_check( 'redirects switched off: create refused, list works, existing redirects keep working', 403 === $r['status'] && 200 === lmc_op( 'redirects.list' )['status'] && null !== Redirects::find( '/old-page' ) );
+Settings::save( $all_on );
+
+// Schema.
+$lmc_set_query = static function ( $vars ) {
+	$GLOBALS['wp_query']     = new WP_Query( $vars );
+	$GLOBALS['wp_the_query'] = $GLOBALS['wp_query'];
+};
+$front_vars = 'page' === get_option( 'show_on_front' ) ? array( 'page_id' => (int) get_option( 'page_on_front' ) ) : array();
+$schema     = array(
+	'@context' => 'https://schema.org',
+	'@type'    => 'Plumber',
+	'name'     => 'Acme </script><script>alert(1)</script> & Sons',
+	'address'  => array(
+		'@type'         => 'PostalAddress',
+		'streetAddress' => '1 Main St',
+	),
+);
+$r = lmc_op( 'schema.get' );
+lmc_check( 'schema.get: nothing yet', 200 === $r['status'] && null === $r['body']['data']['schema'], $r );
+lmc_check( 'schema.set: no @context refused', 400 === lmc_op( 'schema.set', array( 'json' => array( '@type' => 'Plumber' ) ) )['status'] );
+lmc_check( 'schema.set: a list refused', 400 === lmc_op( 'schema.set', array( 'json' => array( $schema ) ) )['status'] );
+lmc_check( 'schema.set: over 20 KB refused', 400 === lmc_op( 'schema.set', array( 'json' => array_merge( $schema, array( 'description' => str_repeat( 'x', 21000 ) ) ) ) )['status'] );
+$r = lmc_op( 'schema.set', array( 'json' => wp_json_encode( $schema ) ) );
+lmc_check( 'schema.set: stored (home page)', 200 === $r['status'] && 'front' === $r['body']['data']['where'] && null === $r['body']['data']['previous'], $r );
+$lmc_set_query( $front_vars );
+$tag = Schema::tag();
+preg_match( '#<script type="application/ld\+json" class="lmc-schema">(.*)</script>#s', $tag, $m );
+lmc_check( 'schema printed on the home page, escaped, same data', is_front_page() && 1 === substr_count( $tag, '</script>' ) && false === strpos( $tag, '<script>alert' ) && isset( $m[1] ) && json_decode( $m[1], true ) === $schema, $tag );
+$lmc_set_query( array( 'page_id' => $about_id ) );
+lmc_check( 'schema not printed on other pages', '' === Schema::tag() );
+lmc_op( 'schema.set', array( 'json' => $schema, 'where' => 'all' ) );
+lmc_check( 'schema on every page when asked', '' !== Schema::tag() );
+$settings                           = Settings::get();
+$settings['scopes']['schema.write'] = false;
+Settings::save( $settings );
+$r = lmc_op( 'schema.get' );
+lmc_check( 'schema switched off: not printed, set refused, get says so', '' === Schema::tag() && 403 === lmc_op( 'schema.set', array( 'json' => $schema ) )['status'] && false === $r['body']['data']['printing'], $r );
+Settings::save( $all_on );
+$r = lmc_op( 'schema.clear' );
+lmc_check( 'schema.clear: removed, previous returned', 200 === $r['status'] && true === $r['body']['data']['cleared'] && $schema === $r['body']['data']['previous'] && '' === Schema::tag(), $r );
+lmc_check( 'schema.clear again: nothing to remove', false === lmc_op( 'schema.clear' )['body']['data']['cleared'] );
+$lmc_set_query( array() );
+Settings::save( $settings_before );
+
 // 6c. SEO edits (phase 5). No SEO plugin here: the native adapter, plus each meta adapter's storage.
 use LeadMaker\Connector\Native_Seo;
 use LeadMaker\Connector\Seo_Ops;

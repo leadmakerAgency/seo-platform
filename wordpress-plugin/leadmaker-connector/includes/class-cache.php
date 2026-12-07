@@ -68,4 +68,46 @@ final class Cache {
 		do_action( 'leadmaker_connector_purged_post', $post_id, $url );
 		return $done;
 	}
+
+	/**
+	 * Purge the whole page cache (after a change that shows on every page, like the schema).
+	 *
+	 * @return string[] The caches that were purged.
+	 */
+	public static function purge_all() {
+		$done = array();
+		// The hooks and functions below belong to the cache plugins, not to us.
+		// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		if ( function_exists( 'rocket_clean_domain' ) ) {
+			rocket_clean_domain();
+			$done[] = 'wp-rocket';
+		}
+		if ( has_action( 'litespeed_purge_all' ) ) {
+			do_action( 'litespeed_purge_all' );
+			$done[] = 'litespeed';
+		}
+		if ( function_exists( 'w3tc_flush_all' ) ) {
+			w3tc_flush_all();
+			$done[] = 'w3-total-cache';
+		}
+		if ( function_exists( 'wp_cache_clear_cache' ) ) {
+			wp_cache_clear_cache();
+			$done[] = 'wp-super-cache';
+		}
+		if ( function_exists( 'sg_cachepress_purge_everything' ) ) {
+			sg_cachepress_purge_everything();
+			$done[] = 'siteground';
+		}
+		if ( function_exists( 'wpfc_clear_all_cache' ) ) {
+			wpfc_clear_all_cache();
+			$done[] = 'wp-fastest-cache';
+		}
+		// phpcs:enable
+
+		/**
+		 * After LeadMaker purged the whole page cache, for hosts with their own page cache.
+		 */
+		do_action( 'leadmaker_connector_purged_all' );
+		return $done;
+	}
 }

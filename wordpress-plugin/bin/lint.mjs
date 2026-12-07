@@ -84,7 +84,11 @@ for (const file of walk(SRC)) {
     for (const m of code.matchAll(/\bdefine\(\s*'(\w+)'/g))
       add(file, `global constant ${m[1]} (use a namespaced const)`)
     // Cache plugins' own purge hooks, fired on purpose after a change (includes/class-cache.php).
-    const THIRD_PARTY_HOOKS = new Set(["litespeed_purge_post", "cloudflare_purge_by_url"])
+    const THIRD_PARTY_HOOKS = new Set([
+      "litespeed_purge_post",
+      "litespeed_purge_all",
+      "cloudflare_purge_by_url",
+    ])
     for (const m of code.matchAll(/\b(?:do_action|apply_filters)\(\s*'([^']+)'/g)) {
       if (!/^leadmaker_connector_/.test(m[1]) && !THIRD_PARTY_HOOKS.has(m[1]))
         add(file, `hook '${m[1]}' must start with leadmaker_connector_`)

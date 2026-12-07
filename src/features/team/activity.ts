@@ -343,6 +343,21 @@ export function describeActivity(entry: ActivityLike): string {
         ? `undid a change to ${what} of ${page} on ${str(m.site) || "WordPress"}`
         : `changed ${what} of ${page} on ${str(m.site) || "WordPress"}`
     }
+    case "website.redirect_added":
+    case "website.redirect_removed": {
+      const from = str(m.from) || "an old address"
+      const site = str(m.site) || "WordPress"
+      const undo = m.undo === true ? " (undo)" : ""
+      if (entry.action === "website.redirect_removed")
+        return `removed the redirect from ${from} on ${site}${undo}`
+      return num(m.code) === "410"
+        ? `marked ${from} as gone on ${site}${undo}`
+        : `redirected ${from} to ${str(m.to) || "a new address"} on ${site}${undo}`
+    }
+    case "website.schema_set":
+      return `sent the business details (LocalBusiness schema) to ${str(m.site) || "WordPress"}`
+    case "website.schema_removed":
+      return `removed the business details (LocalBusiness schema) from ${str(m.site) || "WordPress"}`
     case "content.article_failed":
       return `couldn't publish the article “${str(m.title)}”${str(m.error) ? `: ${str(m.error)}` : ""}`
     case "content.article_deleted":

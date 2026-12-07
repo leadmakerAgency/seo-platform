@@ -162,6 +162,30 @@ final class Router {
 				'scope' => 'posts.write',
 				'run'   => array( Post_Ops::class, 'trash' ),
 			),
+			'redirects.list'        => array(
+				'scope' => 'content.read',
+				'run'   => array( Redirects::class, 'list_items' ),
+			),
+			'redirects.create'      => array(
+				'scope' => 'redirects.write',
+				'run'   => array( Redirects::class, 'create' ),
+			),
+			'redirects.delete'      => array(
+				'scope' => 'redirects.write',
+				'run'   => array( Redirects::class, 'delete' ),
+			),
+			'schema.get'            => array(
+				'scope' => 'content.read',
+				'run'   => array( Schema::class, 'get_item' ),
+			),
+			'schema.set'            => array(
+				'scope' => 'schema.write',
+				'run'   => array( Schema::class, 'set' ),
+			),
+			'schema.clear'          => array(
+				'scope' => 'schema.write',
+				'run'   => array( Schema::class, 'clear' ),
+			),
 		);
 	}
 

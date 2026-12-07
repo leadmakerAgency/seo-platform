@@ -7615,6 +7615,15 @@ export type Database = {
         Returns: Json
       }
       start_wp_seo_revert: { Args: { p_change_id: string }; Returns: Json }
+      start_wp_site_change: {
+        Args: {
+          p_connection_id: string
+          p_fields: Json
+          p_kind: string
+          p_reverts?: string
+        }
+        Returns: string
+      }
       finish_wp_change: {
         Args: {
           p_after: Json

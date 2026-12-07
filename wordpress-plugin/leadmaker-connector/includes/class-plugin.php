@@ -57,6 +57,8 @@ final class Plugin {
 		$this->router = new Router();
 		$this->router->hooks();
 		( new Native_Seo() )->hooks();
+		( new Redirects() )->hooks();
+		( new Schema() )->hooks();
 		( new Updater() )->hooks();
 
 		add_action( 'init', array( $this, 'load_textdomain' ) );

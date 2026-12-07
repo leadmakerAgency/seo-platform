@@ -197,11 +197,11 @@ final class Admin {
 			),
 			'redirects.write' => array(
 				__( 'Manage redirects', 'leadmaker-connector' ),
-				__( 'Send visitors from old addresses to new ones, so links keep working.', 'leadmaker-connector' ),
+				__( 'Send visitors from old addresses to new ones, so links keep working. With the Redirection plugin, they show in its “LeadMaker” group.', 'leadmaker-connector' ),
 			),
 			'schema.write'    => array(
 				__( 'Add business details for search engines', 'leadmaker-connector' ),
-				__( 'Your business name, address and opening hours as structured data (LocalBusiness schema).', 'leadmaker-connector' ),
+				__( 'Your business name, address and opening hours as structured data (LocalBusiness schema). Switching this off also removes it from your pages.', 'leadmaker-connector' ),
 			),
 		);
 	}

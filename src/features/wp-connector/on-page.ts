@@ -28,6 +28,7 @@ export type OnPageSite = {
   supportsFocus: boolean
   blogPublic: boolean
   canWrite: boolean
+  scopes: string[]
   lastSyncAt: string | null
   syncing: boolean
 }
@@ -104,6 +105,8 @@ export async function getOnPageSites(clientId: string): Promise<OnPageSite[]> {
       supportsFocus: d.site?.seo_plugin?.supports_focus ?? false,
       blogPublic: d.site?.blog_public !== false,
       canWrite: r.scopes.length === 0 || r.scopes.includes("seo.write"),
+      /** The plugin's switches; empty means everything is on (older plugin answers). */
+      scopes: r.scopes as string[],
       lastSyncAt: lastSync ?? null,
       syncing: Boolean(sync.page && sync.page > 1),
     }

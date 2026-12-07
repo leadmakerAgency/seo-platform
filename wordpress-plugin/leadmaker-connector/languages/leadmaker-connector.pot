@@ -90,7 +90,7 @@ msgid "Manage redirects"
 msgstr ""
 
 #: includes/class-admin.php:200
-msgid "Send visitors from old addresses to new ones, so links keep working."
+msgid "Send visitors from old addresses to new ones, so links keep working. With the Redirection plugin, they show in its “LeadMaker” group."
 msgstr ""
 
 #: includes/class-admin.php:203
@@ -98,7 +98,7 @@ msgid "Add business details for search engines"
 msgstr ""
 
 #: includes/class-admin.php:204
-msgid "Your business name, address and opening hours as structured data (LocalBusiness schema)."
+msgid "Your business name, address and opening hours as structured data (LocalBusiness schema). Switching this off also removes it from your pages."
 msgstr ""
 
 #: includes/class-admin.php:219
@@ -296,11 +296,11 @@ msgstr ""
 msgid "Disconnected from LeadMaker"
 msgstr ""
 
-#: includes/class-plugin.php:145
+#: includes/class-plugin.php:147
 msgid "Settings"
 msgstr ""
 
-#: includes/class-plugin.php:159
+#: includes/class-plugin.php:161
 msgid "This site uses the LeadMaker Connector so our SEO agency can update page titles, meta descriptions and publish articles. When connected, the plugin shares post and page content and SEO settings with LeadMaker. It does not share visitor data, user accounts or passwords. The plugin also asks LeadMaker whether a newer version of itself exists, sending only its version and the WordPress and PHP versions."
 msgstr ""
 
@@ -327,8 +327,40 @@ msgstr ""
 msgid "Moved “%s” to the trash"
 msgstr ""
 
-#: includes/class-router.php:276
+#: includes/class-redirects.php:173
+#, php-format
+msgid "Marked %s as gone (410)"
+msgstr ""
+
+#: includes/class-redirects.php:175
+#, php-format
+msgid "Added a redirect from %1$s to %2$s"
+msgstr ""
+
+#. translators: %s: an address on the site, like /old-page
+#: includes/class-redirects.php:228
+#, php-format
+msgid "Removed the redirect from %s"
+msgstr ""
+
+#: includes/class-redirects.php:573
+msgid "Added by LeadMaker"
+msgstr ""
+
+#: includes/class-router.php:300
 msgid "Refused a request with an invalid signature"
+msgstr ""
+
+#: includes/class-schema.php:113
+msgid "Updated the business structured data (every page)"
+msgstr ""
+
+#: includes/class-schema.php:114
+msgid "Updated the business structured data (home page)"
+msgstr ""
+
+#: includes/class-schema.php:144
+msgid "Removed the business structured data"
 msgstr ""
 
 #. translators: 1: field names, 2: post title.
