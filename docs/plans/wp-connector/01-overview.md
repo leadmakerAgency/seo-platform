@@ -2,7 +2,7 @@
 
 ## Why
 
-Zernio's Blogs API can't set SEO plugin fields or categories, and it can't read or edit existing pages. Today the team pastes SEO fields into Yoast by hand, or asks clients to invite `seo@leadmaker.agency` as an admin.
+Zernio's Blogs API can't set SEO plugin fields or categories, and it can't read or edit existing pages. Today the team pastes SEO fields into Yoast by hand, or asks clients to invite `websites@leadmaker.agency` as an admin.
 
 The **LeadMaker Connector** plugin gives Shockwave safe, scoped and logged access to a client's WordPress: install, activate, connect with one click.
 

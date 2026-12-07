@@ -223,7 +223,7 @@ Everything below in this section is the **later** subdomain switch. It's built n
   - `src/app/onboard/[link]/page.tsx`
   - `src/app/onboard/done/route.ts`
   - `src/app/(app)/clients/[clientSlug]/onboarding/page.tsx`
-- **`src/lib/env.server.ts`:** `getOnboardingBaseUrl()`, `getOnboardingHost()`, `getGoogleReportingEmail()`, `getAgencyAccessEmail()` (default `seo@leadmaker.agency`).
+- **`src/lib/env.server.ts`:** `getOnboardingBaseUrl()`, `getOnboardingHost()`, `getGoogleReportingEmail()`, `getAgencyAccessEmail()` (default `websites@leadmaker.agency`).
 - **`src/lib/supabase/proxy.ts`:** connect-host handling, and `/onboard` as a public path.
 - **`next.config.ts`:** security headers for `/onboard/*` and for the connect host.
 - **`src/lib/navigation.ts`:** client section `onboarding` ("Onboarding", `ClipboardCheck` icon, admins, managers, viewers).
@@ -290,7 +290,7 @@ Everything below in this section is the **later** subdomain switch. It's built n
 - **Now:** nothing for the domain. Links use `https://seo-platform-u3ra3.ondigitalocean.app/onboard/…`.
 - **Optional env vars now:**
   - `GOOGLE_REPORTING_EMAIL`: the Google service account email from Phase 0. Leave it empty if it doesn't exist yet; the step then says we'll send the email.
-  - `AGENCY_ACCESS_EMAIL`: defaults to `seo@leadmaker.agency`.
+  - `AGENCY_ACCESS_EMAIL`: defaults to `websites@leadmaker.agency`.
 - **Later, when the subdomain is ready:**
   - Add the CNAME `connect.leadmaker.agency` pointing to the app, and add the domain under the DigitalOcean app's Domains.
   - Set `ONBOARDING_HOST=connect.leadmaker.agency` and `ONBOARDING_BASE_URL=https://connect.leadmaker.agency`, then redeploy.

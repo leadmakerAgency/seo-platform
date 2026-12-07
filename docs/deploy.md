@@ -55,7 +55,7 @@ costs well under $0.01; spend is recorded in `ai_calls` and capped by `dfs_setti
 under the app's Settings → Domains in DigitalOcean (CNAME at your DNS provider), then set
 `ONBOARDING_HOST=connect.leadmaker.agency` and `ONBOARDING_BASE_URL=https://connect.leadmaker.agency`
 and redeploy. On that host only the onboarding pages answer. Optional: `GOOGLE_REPORTING_EMAIL`
-(the reporting service account) and `AGENCY_ACCESS_EMAIL` (default `seo@leadmaker.agency`).
+(the reporting service account) and `AGENCY_ACCESS_EMAIL` (default `websites@leadmaker.agency`).
 
 If the values are missing anyway, the build stops in the first second with "Missing build-time
 environment variables" (the check is in `next.config.ts`).

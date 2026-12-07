@@ -80,7 +80,7 @@ export function onboardingDoneUrl(appOrigin: string) {
 /**
  * The agency Google account clients add to Search Console (Restricted) and GA4 (Viewer). The
  * team signs in with it to connect Search Console through Zernio. GOOGLE_AGENCY_EMAIL, else the
- * older GOOGLE_REPORTING_EMAIL, else the agency access email (seo@leadmaker.agency).
+ * older GOOGLE_REPORTING_EMAIL, else the agency access email (websites@leadmaker.agency).
  */
 export function getGoogleReportingEmail(): string {
   return (
@@ -92,7 +92,7 @@ export function getGoogleReportingEmail(): string {
 
 /** The email clients invite to their website (WordPress admin, Webflow, Shopify...). */
 export function getAgencyAccessEmail(): string {
-  return process.env.AGENCY_ACCESS_EMAIL?.trim() || "seo@leadmaker.agency"
+  return process.env.AGENCY_ACCESS_EMAIL?.trim() || "websites@leadmaker.agency"
 }
 
 /** Claude API (Backlinks top 30 review). Optional: without it the rules pick the top 30. */

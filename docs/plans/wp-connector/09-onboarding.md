@@ -36,7 +36,7 @@ A new component, `wp-connector-access.tsx`:
    - The step counts as done.
 
 ### Invite us instead (the current path, kept)
-Add `seo@leadmaker.agency` as an Administrator (the existing instructions).
+Add `websites@leadmaker.agency` as an Administrator (the existing instructions).
 
 Plus "Later / I need help", as today.
 

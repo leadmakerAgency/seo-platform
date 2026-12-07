@@ -66,7 +66,7 @@ Each type has its own form for us and its own answer box for the client.
 | **Code**     | One short input, large and clear                                                          | "Enter the 6-digit code HomeAdvisor texted you"                             | `response_text` (shown masked to the team until clicked) |
 | **Files**    | Drag-and-drop or camera upload with previews                                              | "Send 6 before-and-after photos of recent jobs"                             | Files in private storage                                 |
 | **Approval** | What to approve (text, link, amount), then **Approve** or **Ask for changes** with a note | "Approve the Peoria Chamber listing: $250 a year" or "Approve this article" | `decision` + `response_text`                             |
-| **Action**   | Numbered steps and a help link, then **I've done this**                                   | "Add seo@leadmaker.agency as a user in Search Console"                      | `responded_at` (+ optional note)                         |
+| **Action**   | Numbered steps and a help link, then **I've done this**                                   | "Add websites@leadmaker.agency as a user in Search Console"                      | `responded_at` (+ optional note)                         |
 
 Every request also has:
 

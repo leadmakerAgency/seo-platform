@@ -16,7 +16,7 @@ export type RequestTemplate = {
 }
 
 /** The address clients add to Search Console, Analytics and their Google profile. */
-export const AGENCY_ACCESS_EMAIL = "seo@leadmaker.agency"
+export const AGENCY_ACCESS_EMAIL = "websites@leadmaker.agency"
 
 export const REQUEST_TEMPLATES: RequestTemplate[] = [
   {

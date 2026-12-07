@@ -17,7 +17,7 @@
 
 ## One agency email
 
-- **New env:** `GOOGLE_AGENCY_EMAIL`, the agency Google account clients add (e.g. seo@leadmaker.agency). It falls back to `GOOGLE_REPORTING_EMAIL`, then to seo@leadmaker.agency.
+- **New env:** `GOOGLE_AGENCY_EMAIL`, the agency Google account clients add (e.g. websites@leadmaker.agency). It falls back to `GOOGLE_REPORTING_EMAIL`, then to websites@leadmaker.agency.
 - **Used by:**
   - the onboarding Google step: "Add this email as a Restricted user in Search Console. We'll connect it for you";
   - the Search Console request template;
