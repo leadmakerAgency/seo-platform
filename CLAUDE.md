@@ -177,4 +177,17 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   `slugify` never returns `new`. Countries come only from `src/lib/countries.ts` (every ISO
   code, `CountryPicker` in forms) and states/provinces from `src/lib/regions.ts` (US, CA and AU
   stored as short codes like `AZ`). Plan: `docs/plans/add-client-page.md`.
+- **Reviews (`src/features/reviews/`, `/clients/[slug]/reviews`, `/r/<token>`):** reviews are a
+  Zernio mirror: every path (Check for reviews, the `reviews` cron, `review.*` webhooks) ends in
+  `zernio_store_reviews`, and a reply is posted or removed only through `review_claim_reply` →
+  Zernio (`src/lib/zernio/reviews.ts`, v2) → `zernio_store_reviews` → `review_finish_reply`, by a
+  person after a confirm. Review text and reviewer names are untrusted: rendered only as text and
+  fenced with `untrusted()` in the reply prompt (`reviews/ai.ts`, Sonnet 5.5, feature
+  `reviews.reply_draft`, shared AI budget). Requests are created only by `create_review_requests`
+  / `review_intake_create` (consent, 90-day dedupe, 300 a day, opt-outs) and sent only by
+  `runReviewQueue` (`reviews/send.ts`: claim → Resend/Twilio in `src/lib/messaging/` →
+  `review_store_send`; texts 8:00–21:00 client time). The customer page talks only to the
+  token-checked `review_page_*` functions and never gates: the Google button shows for every
+  rating. Work items, alerts and notifications come from triggers. Apply `0084` (cron schedule)
+  with the deploy. Plan: `docs/plans/reviews/`.
 - The `cn` helper comes from the `cn` package (shadcn's), re-exported by `src/lib/utils.ts`.

@@ -25,6 +25,7 @@ export type Database = {
           request_id: string | null
           task_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -94,6 +95,7 @@ export type Database = {
           run_no: number
           tool: Database["public"]["Enums"]["ai_tool"]
         }
+        ComputedFields: never
         Insert: {
           check_id: string
           cited_url?: string | null
@@ -151,6 +153,7 @@ export type Database = {
           task_id: string | null
           web_searches: number
         }
+        ComputedFields: never
         Insert: {
           cache_read_tokens?: number
           cache_write_tokens?: number
@@ -211,6 +214,7 @@ export type Database = {
           started_at: string
           status: Database["public"]["Enums"]["check_status"]
         }
+        ComputedFields: never
         Insert: {
           checked_at?: string | null
           client_id: string
@@ -253,6 +257,7 @@ export type Database = {
           run_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           brief_version?: number | null
           client_id: string
@@ -328,6 +333,7 @@ export type Database = {
           verdict: string | null
           verification: Json
         }
+        ComputedFields: never
         Insert: {
           action?: string | null
           authority?: number | null
@@ -468,6 +474,7 @@ export type Database = {
           target_ids: string[]
           web_searches: number
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           brief_version?: number | null
@@ -554,6 +561,7 @@ export type Database = {
           tokens_out: number
           web_searches: number
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           client_id: string
@@ -637,6 +645,7 @@ export type Database = {
           url: string | null
           work_item_id: string | null
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -735,6 +744,7 @@ export type Database = {
           title: string | null
           url: string | null
         }
+        ComputedFields: never
         Insert: {
           advertiser?: string | null
           chat_id: string
@@ -788,6 +798,7 @@ export type Database = {
           tracked_names: string[]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           client_id: string
@@ -859,6 +870,7 @@ export type Database = {
           status: string
           task_id: string | null
         }
+        ComputedFields: never
         Insert: {
           analysis_version?: string | null
           analyzed_at?: string | null
@@ -943,6 +955,7 @@ export type Database = {
           domain: string
           type: string
         }
+        ComputedFields: never
         Insert: {
           by: string
           classified_at?: string
@@ -964,6 +977,7 @@ export type Database = {
           location_code: number
           synced_at: string
         }
+        ComputedFields: never
         Insert: {
           country_iso: string
           family: string
@@ -992,6 +1006,7 @@ export type Database = {
           run_date: string
           sentiment: number | null
         }
+        ComputedFields: never
         Insert: {
           brand_id?: string | null
           chat_id: string
@@ -1062,6 +1077,7 @@ export type Database = {
           updated_by: string | null
           version: number
         }
+        ComputedFields: never
         Insert: {
           brand_identity?: string[]
           brand_name: string
@@ -1139,6 +1155,7 @@ export type Database = {
           volume_at: string | null
           volume_raw: number | null
         }
+        ComputedFields: never
         Insert: {
           archived_at?: string | null
           branded?: boolean
@@ -1225,6 +1242,7 @@ export type Database = {
           status: Database["public"]["Enums"]["backlink_run_status"]
           trigger: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           client_id: string
@@ -1294,6 +1312,7 @@ export type Database = {
           title: string | null
           url: string
         }
+        ComputedFields: never
         Insert: {
           chat_id: string
           cite_rank?: number | null
@@ -1351,6 +1370,7 @@ export type Database = {
           reason: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -1411,6 +1431,7 @@ export type Database = {
           run_id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           client_id: string
@@ -1475,6 +1496,7 @@ export type Database = {
           name: string
           sort: number
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -1512,6 +1534,7 @@ export type Database = {
           source_key: string | null
           title: string
         }
+        ComputedFields: never
         Insert: {
           action_href?: string | null
           action_label?: string | null
@@ -1565,6 +1588,7 @@ export type Database = {
           updated_by: string | null
           version: number
         }
+        ComputedFields: never
         Insert: {
           adjacent_topics?: string[]
           audience?: string | null
@@ -1656,6 +1680,7 @@ export type Database = {
           verified_by: string | null
           warnings: string | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           benefits?: string[]
@@ -1797,6 +1822,7 @@ export type Database = {
           template: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           buyer?: string[]
@@ -1840,6 +1866,7 @@ export type Database = {
           pages: Json
           rows: number
         }
+        ComputedFields: never
         Insert: {
           client_domain?: string | null
           client_id?: string | null
@@ -1909,6 +1936,7 @@ export type Database = {
           topic_fit: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ai_fit?: number | null
           ai_reason?: string | null
@@ -2027,6 +2055,7 @@ export type Database = {
           query_id: string
           url: string | null
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -2097,6 +2126,7 @@ export type Database = {
           status: Database["public"]["Enums"]["discovery_query_status"]
           target_id: string | null
         }
+        ComputedFields: never
         Insert: {
           cache_id?: string | null
           client_id: string
@@ -2189,6 +2219,7 @@ export type Database = {
           step: number
           target_ids: string[]
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           brief_version?: number | null
@@ -2263,6 +2294,7 @@ export type Database = {
           status: Database["public"]["Enums"]["strength_check_status"]
           targets: string[]
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           cost_usd?: number
@@ -2327,6 +2359,7 @@ export type Database = {
           submission_id: string
           to_status: Database["public"]["Enums"]["submission_status"] | null
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           at?: string
@@ -2398,6 +2431,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           assigned_to?: string | null
           block_note?: string | null
@@ -2523,6 +2557,7 @@ export type Database = {
           search_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           city?: string | null
@@ -2603,6 +2638,7 @@ export type Database = {
           website: string | null
           year_founded: number | null
         }
+        ComputedFields: never
         Insert: {
           business_name?: string | null
           city?: string | null
@@ -2689,6 +2725,7 @@ export type Database = {
           source: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           added_by?: string | null
@@ -2746,6 +2783,7 @@ export type Database = {
           source: Database["public"]["Enums"]["login_source"]
           username: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -2809,6 +2847,7 @@ export type Database = {
           prorated: boolean
           target: number
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -2851,6 +2890,7 @@ export type Database = {
           updated_at: string
           website_status: Database["public"]["Enums"]["onboarding_step_status"]
         }
+        ComputedFields: never
         Insert: {
           business_status?: Database["public"]["Enums"]["onboarding_step_status"]
           client_id: string
@@ -2906,6 +2946,7 @@ export type Database = {
           last_opened_at: string | null
           token: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -2948,6 +2989,7 @@ export type Database = {
           size_bytes: number | null
           storage_path: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -3012,6 +3054,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ask_again_note?: string | null
           auto_complete?: boolean
@@ -3136,6 +3179,7 @@ export type Database = {
           updated_at: string
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           ai_fixes_target?: number
           articles_target?: number
@@ -3251,13 +3295,14 @@ export type Database = {
           wp_account_id: string | null
           wp_article_id: string | null
           wp_blog_id: string | null
+          wp_categories: number[]
+          wp_connection_id: string | null
+          wp_modified_gmt: string | null
+          wp_post_id: number | null
           wp_status: string | null
           wp_url: string | null
-          wp_connection_id: string | null
-          wp_post_id: number | null
-          wp_categories: number[]
-          wp_modified_gmt: string | null
         }
+        ComputedFields: never
         Insert: {
           author?: string | null
           author_name?: string | null
@@ -3303,12 +3348,12 @@ export type Database = {
           wp_account_id?: string | null
           wp_article_id?: string | null
           wp_blog_id?: string | null
+          wp_categories?: number[]
+          wp_connection_id?: string | null
+          wp_modified_gmt?: string | null
+          wp_post_id?: number | null
           wp_status?: string | null
           wp_url?: string | null
-          wp_connection_id?: string | null
-          wp_post_id?: number | null
-          wp_categories?: number[]
-          wp_modified_gmt?: string | null
         }
         Update: {
           author?: string | null
@@ -3355,12 +3400,12 @@ export type Database = {
           wp_account_id?: string | null
           wp_article_id?: string | null
           wp_blog_id?: string | null
+          wp_categories?: number[]
+          wp_connection_id?: string | null
+          wp_modified_gmt?: string | null
+          wp_post_id?: number | null
           wp_status?: string | null
           wp_url?: string | null
-          wp_connection_id?: string | null
-          wp_post_id?: number | null
-          wp_categories?: number[]
-          wp_modified_gmt?: string | null
         }
         Relationships: [
           {
@@ -3412,6 +3457,13 @@ export type Database = {
             referencedRelation: "social_accounts"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "content_articles_wp_connection_id_fkey"
+            columns: ["wp_connection_id"]
+            isOneToOne: false
+            referencedRelation: "wp_connections"
+            referencedColumns: ["id"]
+          },
         ]
       }
       content_events: {
@@ -3425,6 +3477,7 @@ export type Database = {
           kind: string
           post_id: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           article_id?: string | null
@@ -3496,6 +3549,7 @@ export type Database = {
           zernio_uploaded_at: string | null
           zernio_url: string | null
         }
+        ComputedFields: never
         Insert: {
           alt_text?: string | null
           bytes: number
@@ -3572,6 +3626,7 @@ export type Database = {
           updated_at: string
           zernio_account_id: string
         }
+        ComputedFields: never
         Insert: {
           account_name?: string | null
           client_id: string
@@ -3659,6 +3714,7 @@ export type Database = {
           version: number
           zernio_post_id: string | null
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           content?: string
@@ -3742,12 +3798,13 @@ export type Database = {
           wp_account_id: string | null
           wp_blog_id: string | null
           wp_blog_name: string | null
+          wp_connector_connection_id: string | null
           wp_default_author: string | null
+          wp_default_categories: number[]
           wp_default_tags: string[]
           wp_site_url: string | null
-          wp_connector_connection_id: string | null
-          wp_default_categories: number[]
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           default_cta_url?: string | null
@@ -3762,11 +3819,11 @@ export type Database = {
           wp_account_id?: string | null
           wp_blog_id?: string | null
           wp_blog_name?: string | null
+          wp_connector_connection_id?: string | null
           wp_default_author?: string | null
+          wp_default_categories?: number[]
           wp_default_tags?: string[]
           wp_site_url?: string | null
-          wp_connector_connection_id?: string | null
-          wp_default_categories?: number[]
         }
         Update: {
           client_id?: string
@@ -3782,11 +3839,11 @@ export type Database = {
           wp_account_id?: string | null
           wp_blog_id?: string | null
           wp_blog_name?: string | null
+          wp_connector_connection_id?: string | null
           wp_default_author?: string | null
+          wp_default_categories?: number[]
           wp_default_tags?: string[]
           wp_site_url?: string | null
-          wp_connector_connection_id?: string | null
-          wp_default_categories?: number[]
         }
         Relationships: [
           {
@@ -3817,6 +3874,13 @@ export type Database = {
             referencedRelation: "social_accounts"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "content_settings_wp_connector_connection_id_fkey"
+            columns: ["wp_connector_connection_id"]
+            isOneToOne: false
+            referencedRelation: "wp_connections"
+            referencedColumns: ["id"]
+          },
         ]
       }
       dfs_calls: {
@@ -3835,6 +3899,7 @@ export type Database = {
           status_code: number | null
           tasks: number
         }
+        ComputedFields: never
         Insert: {
           api: Database["public"]["Enums"]["dfs_api"]
           client_id?: string | null
@@ -3885,6 +3950,7 @@ export type Database = {
           synced_at: string
           type: string | null
         }
+        ComputedFields: never
         Insert: {
           code: number
           country_iso?: string | null
@@ -3943,6 +4009,7 @@ export type Database = {
           updated_by: string | null
           web_search_price_usd: number
         }
+        ComputedFields: never
         Insert: {
           ai_gap_max_sites?: number
           ai_gap_min_shared?: number
@@ -4065,8 +4132,9 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
-          authority?: number | null
+          authority?: never
           authority_checked_at?: string | null
           authority_raw?: number | null
           authority_source?: string | null
@@ -4103,7 +4171,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
-          authority?: number | null
+          authority?: never
           authority_checked_at?: string | null
           authority_raw?: number | null
           authority_source?: string | null
@@ -4170,6 +4238,7 @@ export type Database = {
           origin: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           connection_id?: string | null
@@ -4234,6 +4303,7 @@ export type Database = {
           token_secret_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           connection_id: string
           deploy_hook_secret_id?: string | null
@@ -4289,6 +4359,7 @@ export type Database = {
           updated_at: string
           url_pattern: string | null
         }
+        ComputedFields: never
         Insert: {
           auth_method: Database["public"]["Enums"]["git_auth_method"]
           branch?: string
@@ -4398,6 +4469,7 @@ export type Database = {
           trend_yearly: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           competition?: number | null
@@ -4500,6 +4572,7 @@ export type Database = {
           source: string
           trend_yearly: number | null
         }
+        ComputedFields: never
         Insert: {
           competition?: number | null
           competition_level?: string | null
@@ -4552,6 +4625,7 @@ export type Database = {
           title: string | null
           url: string | null
         }
+        ComputedFields: never
         Insert: {
           check_id: string
           check_url?: string | null
@@ -4621,6 +4695,7 @@ export type Database = {
           step: number
           trigger: Database["public"]["Enums"]["research_trigger"]
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           client_id: string
@@ -4689,6 +4764,7 @@ export type Database = {
           topic: string | null
           tracked: boolean
         }
+        ComputedFields: never
         Insert: {
           archived_at?: string | null
           archived_by?: string | null
@@ -4767,6 +4843,7 @@ export type Database = {
           social_account_id: string | null
           task_id: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           client_id?: string | null
@@ -4892,6 +4969,7 @@ export type Database = {
           website: string | null
           year_founded: number | null
         }
+        ComputedFields: never
         Insert: {
           applied_at?: string | null
           applied_by?: string | null
@@ -4982,6 +5060,7 @@ export type Database = {
           updated_at: string
           verified_by: string | null
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           ga4_property?: string | null
@@ -5038,6 +5117,7 @@ export type Database = {
           writes_count: number
           writes_window_start: string | null
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -5089,6 +5169,7 @@ export type Database = {
           platform: Database["public"]["Enums"]["social_platform"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           platform: Database["public"]["Enums"]["social_platform"]
@@ -5121,6 +5202,7 @@ export type Database = {
           updated_at: string
           url: string | null
         }
+        ComputedFields: never
         Insert: {
           access_status?: Database["public"]["Enums"]["website_access_status"]
           client_id: string
@@ -5173,6 +5255,7 @@ export type Database = {
           tasks_failed: number
           tasks_total: number
         }
+        ComputedFields: never
         Insert: {
           checked_at?: string | null
           client_id: string
@@ -5244,6 +5327,7 @@ export type Database = {
           status: Database["public"]["Enums"]["rank_run_status"]
           trigger: Database["public"]["Enums"]["rank_run_trigger"]
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           cost_usd?: number
@@ -5327,6 +5411,7 @@ export type Database = {
           topic: string | null
           verdict: Database["public"]["Enums"]["rank_verdict"] | null
         }
+        ComputedFields: never
         Insert: {
           city_volume?: number | null
           client_id: string
@@ -5433,6 +5518,7 @@ export type Database = {
           step: number
           trigger: Database["public"]["Enums"]["rank_scan_trigger"]
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           client_id: string
@@ -5515,6 +5601,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           bing_location_code?: number | null
           brand_terms?: string[]
@@ -5602,6 +5689,390 @@ export type Database = {
           },
         ]
       }
+      review_opt_outs: {
+        Row: {
+          address: string
+          client_id: string
+          created_at: string
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          address: string
+          client_id: string
+          created_at?: string
+          source: string
+        }
+        Update: {
+          address?: string
+          client_id?: string
+          created_at?: string
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_opt_outs_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      review_requests: {
+        Row: {
+          attempts: number
+          channels: string[]
+          claimed_at: string | null
+          client_id: string
+          contact_ok: boolean | null
+          created_at: string
+          created_by: string | null
+          customer_name: string
+          email: string | null
+          email_message_id: string | null
+          email_sent_at: string | null
+          facebook_clicked_at: string | null
+          feedback: string | null
+          feedback_at: string | null
+          feedback_emailed_at: string | null
+          feedback_handled_at: string | null
+          feedback_handled_by: string | null
+          feedback_note: string | null
+          google_clicked_at: string | null
+          id: string
+          job_note: string | null
+          last_error: string | null
+          link_base: string
+          opened_at: string | null
+          page_writes: number
+          phone: string | null
+          rated_at: string | null
+          rating: number | null
+          reminder_due_at: string | null
+          reminder_sent_at: string | null
+          send_after: string
+          sent_at: string | null
+          sms_message_id: string | null
+          sms_sent_at: string | null
+          source: string
+          status: Database["public"]["Enums"]["review_request_status"]
+          stopped_at: string | null
+          token: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          channels?: string[]
+          claimed_at?: string | null
+          client_id: string
+          contact_ok?: boolean | null
+          created_at?: string
+          created_by?: string | null
+          customer_name: string
+          email?: string | null
+          email_message_id?: string | null
+          email_sent_at?: string | null
+          facebook_clicked_at?: string | null
+          feedback?: string | null
+          feedback_at?: string | null
+          feedback_emailed_at?: string | null
+          feedback_handled_at?: string | null
+          feedback_handled_by?: string | null
+          feedback_note?: string | null
+          google_clicked_at?: string | null
+          id?: string
+          job_note?: string | null
+          last_error?: string | null
+          link_base: string
+          opened_at?: string | null
+          page_writes?: number
+          phone?: string | null
+          rated_at?: string | null
+          rating?: number | null
+          reminder_due_at?: string | null
+          reminder_sent_at?: string | null
+          send_after?: string
+          sent_at?: string | null
+          sms_message_id?: string | null
+          sms_sent_at?: string | null
+          source: string
+          status?: Database["public"]["Enums"]["review_request_status"]
+          stopped_at?: string | null
+          token: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          channels?: string[]
+          claimed_at?: string | null
+          client_id?: string
+          contact_ok?: boolean | null
+          created_at?: string
+          created_by?: string | null
+          customer_name?: string
+          email?: string | null
+          email_message_id?: string | null
+          email_sent_at?: string | null
+          facebook_clicked_at?: string | null
+          feedback?: string | null
+          feedback_at?: string | null
+          feedback_emailed_at?: string | null
+          feedback_handled_at?: string | null
+          feedback_handled_by?: string | null
+          feedback_note?: string | null
+          google_clicked_at?: string | null
+          id?: string
+          job_note?: string | null
+          last_error?: string | null
+          link_base?: string
+          opened_at?: string | null
+          page_writes?: number
+          phone?: string | null
+          rated_at?: string | null
+          rating?: number | null
+          reminder_due_at?: string | null
+          reminder_sent_at?: string | null
+          send_after?: string
+          sent_at?: string | null
+          sms_message_id?: string | null
+          sms_sent_at?: string | null
+          source?: string
+          status?: Database["public"]["Enums"]["review_request_status"]
+          stopped_at?: string | null
+          token?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_requests_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "review_requests_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "review_requests_feedback_handled_by_fkey"
+            columns: ["feedback_handled_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      review_settings: {
+        Row: {
+          auto_draft: boolean
+          client_id: string
+          email_body: string
+          email_subject: string
+          facebook_review_url: string | null
+          feedback_email: string | null
+          google_review_url: string | null
+          intake_token: string | null
+          reminder_days: number
+          reply_signoff: string | null
+          reply_to_email: string | null
+          reply_tone: string | null
+          reviews_imported_at: string | null
+          reviews_synced_at: string | null
+          sender_name: string | null
+          sms_body: string
+          sync_error: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          auto_draft?: boolean
+          client_id: string
+          email_body?: string
+          email_subject?: string
+          facebook_review_url?: string | null
+          feedback_email?: string | null
+          google_review_url?: string | null
+          intake_token?: string | null
+          reminder_days?: number
+          reply_signoff?: string | null
+          reply_to_email?: string | null
+          reply_tone?: string | null
+          reviews_imported_at?: string | null
+          reviews_synced_at?: string | null
+          sender_name?: string | null
+          sms_body?: string
+          sync_error?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          auto_draft?: boolean
+          client_id?: string
+          email_body?: string
+          email_subject?: string
+          facebook_review_url?: string | null
+          feedback_email?: string | null
+          google_review_url?: string | null
+          intake_token?: string | null
+          reminder_days?: number
+          reply_signoff?: string | null
+          reply_to_email?: string | null
+          reply_tone?: string | null
+          reviews_imported_at?: string | null
+          reviews_synced_at?: string | null
+          sender_name?: string | null
+          sms_body?: string
+          sync_error?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_settings_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: true
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "review_settings_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reviews: {
+        Row: {
+          anonymous: boolean
+          body: string | null
+          client_id: string
+          deleted_at: string | null
+          draft_at: string | null
+          draft_by: string | null
+          draft_source: string | null
+          draft_text: string | null
+          edited_at: string | null
+          first_seen_at: string
+          has_reply: boolean
+          id: string
+          photos: string[]
+          platform: Database["public"]["Enums"]["social_platform"]
+          posted_at: string
+          posting_at: string | null
+          rating: number | null
+          recommendation: boolean | null
+          replied_by: string | null
+          reply_at: string | null
+          reply_error: string | null
+          reply_text: string | null
+          reviewer_name: string | null
+          reviewer_photo_url: string | null
+          social_account_id: string | null
+          synced_at: string
+          zernio_account_id: string
+          zernio_review_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          anonymous?: boolean
+          body?: string | null
+          client_id: string
+          deleted_at?: string | null
+          draft_at?: string | null
+          draft_by?: string | null
+          draft_source?: string | null
+          draft_text?: string | null
+          edited_at?: string | null
+          first_seen_at?: string
+          has_reply?: boolean
+          id?: string
+          photos?: string[]
+          platform: Database["public"]["Enums"]["social_platform"]
+          posted_at: string
+          posting_at?: string | null
+          rating?: number | null
+          recommendation?: boolean | null
+          replied_by?: string | null
+          reply_at?: string | null
+          reply_error?: string | null
+          reply_text?: string | null
+          reviewer_name?: string | null
+          reviewer_photo_url?: string | null
+          social_account_id?: string | null
+          synced_at?: string
+          zernio_account_id: string
+          zernio_review_id: string
+        }
+        Update: {
+          anonymous?: boolean
+          body?: string | null
+          client_id?: string
+          deleted_at?: string | null
+          draft_at?: string | null
+          draft_by?: string | null
+          draft_source?: string | null
+          draft_text?: string | null
+          edited_at?: string | null
+          first_seen_at?: string
+          has_reply?: boolean
+          id?: string
+          photos?: string[]
+          platform?: Database["public"]["Enums"]["social_platform"]
+          posted_at?: string
+          posting_at?: string | null
+          rating?: number | null
+          recommendation?: boolean | null
+          replied_by?: string | null
+          reply_at?: string | null
+          reply_error?: string | null
+          reply_text?: string | null
+          reviewer_name?: string | null
+          reviewer_photo_url?: string | null
+          social_account_id?: string | null
+          synced_at?: string
+          zernio_account_id?: string
+          zernio_review_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reviews_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reviews_draft_by_fkey"
+            columns: ["draft_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reviews_replied_by_fkey"
+            columns: ["replied_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reviews_social_account_id_fkey"
+            columns: ["social_account_id"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       serp_result_cache: {
         Row: {
           competitors: string[]
@@ -5617,6 +6088,7 @@ export type Database = {
           location_code: number
           query_norm: string
         }
+        ComputedFields: never
         Insert: {
           competitors?: string[]
           cost_usd?: number
@@ -5662,6 +6134,7 @@ export type Database = {
           posted_at: string
           status: Database["public"]["Enums"]["serp_task_status"]
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           check_id: string
@@ -5743,6 +6216,7 @@ export type Database = {
           zernio_account_id: string
           zernio_profile_id: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           can_fetch_analytics?: boolean | null
@@ -5843,6 +6317,7 @@ export type Database = {
           status: Database["public"]["Enums"]["connect_attempt_status"]
           zernio_request_id: string | null
         }
+        ComputedFields: never
         Insert: {
           callback_key_hash?: string | null
           client_id: string
@@ -5920,6 +6395,7 @@ export type Database = {
           done_by: string | null
           task_id: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -5974,6 +6450,7 @@ export type Database = {
           mentions: string[]
           task_id: string
         }
+        ComputedFields: never
         Insert: {
           author_id?: string | null
           body: string
@@ -6035,6 +6512,7 @@ export type Database = {
           units: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           assignee_id?: string | null
           completed_at?: string | null
@@ -6115,6 +6593,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           status: Database["public"]["Enums"]["member_status"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -6150,6 +6629,7 @@ export type Database = {
           title: string
           url: string | null
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -6157,7 +6637,7 @@ export type Database = {
           delivered_on: string
           id?: string
           kind: Database["public"]["Enums"]["deliverable_kind"]
-          month?: string | null
+          month?: never
           note?: string | null
           quantity?: number
           source: Database["public"]["Enums"]["work_source"]
@@ -6173,7 +6653,7 @@ export type Database = {
           delivered_on?: string
           id?: string
           kind?: Database["public"]["Enums"]["deliverable_kind"]
-          month?: string | null
+          month?: never
           note?: string | null
           quantity?: number
           source?: Database["public"]["Enums"]["work_source"]
@@ -6213,89 +6693,6 @@ export type Database = {
           },
         ]
       }
-      zernio_profiles: {
-        Row: {
-          client_id: string
-          created_at: string
-          created_by: string | null
-          zernio_profile_id: string
-        }
-        Insert: {
-          client_id: string
-          created_at?: string
-          created_by?: string | null
-          zernio_profile_id: string
-        }
-        Update: {
-          client_id?: string
-          created_at?: string
-          created_by?: string | null
-          zernio_profile_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "zernio_profiles_client_id_fkey"
-            columns: ["client_id"]
-            isOneToOne: true
-            referencedRelation: "clients"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "zernio_profiles_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "team_members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      zernio_webhook_events: {
-        Row: {
-          attempts: number
-          client_id: string | null
-          event: string
-          id: string
-          last_error: string | null
-          payload: Json
-          processed_at: string | null
-          received_at: string
-          zernio_account_id: string | null
-          zernio_profile_id: string | null
-        }
-        Insert: {
-          attempts?: number
-          client_id?: string | null
-          event: string
-          id: string
-          last_error?: string | null
-          payload: Json
-          processed_at?: string | null
-          received_at?: string
-          zernio_account_id?: string | null
-          zernio_profile_id?: string | null
-        }
-        Update: {
-          attempts?: number
-          client_id?: string | null
-          event?: string
-          id?: string
-          last_error?: string | null
-          payload?: Json
-          processed_at?: string | null
-          received_at?: string
-          zernio_account_id?: string | null
-          zernio_profile_id?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "zernio_webhook_events_client_id_fkey"
-            columns: ["client_id"]
-            isOneToOne: false
-            referencedRelation: "clients"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       wp_changes: {
         Row: {
           actor_id: string | null
@@ -6315,6 +6712,7 @@ export type Database = {
           status: string
           wp_id: number
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           after?: Json | null
@@ -6389,6 +6787,111 @@ export type Database = {
           },
         ]
       }
+      wp_connect_codes: {
+        Row: {
+          attempts: number
+          client_id: string
+          code_hash: string
+          connection_id: string | null
+          created_at: string
+          created_by: string | null
+          expected_host: string
+          expires_at: string
+          id: string
+          onboarding_link_id: string | null
+          origin: string
+          site_url: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          client_id: string
+          code_hash: string
+          connection_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          expected_host: string
+          expires_at?: string
+          id?: string
+          onboarding_link_id?: string | null
+          origin: string
+          site_url: string
+          used_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          client_id?: string
+          code_hash?: string
+          connection_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          expected_host?: string
+          expires_at?: string
+          id?: string
+          onboarding_link_id?: string | null
+          origin?: string
+          site_url?: string
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wp_connect_codes_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wp_connect_codes_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "wp_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wp_connect_codes_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wp_connect_codes_onboarding_link_id_fkey"
+            columns: ["onboarding_link_id"]
+            isOneToOne: false
+            referencedRelation: "onboarding_links"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wp_connection_secrets: {
+        Row: {
+          connection_id: string
+          secret_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          connection_id: string
+          secret_id: string
+          updated_at?: string
+        }
+        Update: {
+          connection_id?: string
+          secret_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wp_connection_secrets_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: true
+            referencedRelation: "wp_connections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wp_connections: {
         Row: {
           ajax_url: string | null
@@ -6419,6 +6922,7 @@ export type Database = {
           wp_user_login: string | null
           wp_version: string | null
         }
+        ComputedFields: never
         Insert: {
           ajax_url?: string | null
           client_id: string
@@ -6507,7 +7011,7 @@ export type Database = {
           in_menu: boolean
           is_front_page: boolean
           is_posts_page: boolean
-          issue_score: number
+          issue_score: number | null
           issues: string[]
           menu_order: number | null
           modified_at: string | null
@@ -6529,6 +7033,7 @@ export type Database = {
           word_count: number | null
           wp_id: number
         }
+        ComputedFields: never
         Insert: {
           author_name?: string | null
           builder?: string | null
@@ -6630,6 +7135,7 @@ export type Database = {
           yanked_at: string | null
           zip_path: string
         }
+        ComputedFields: never
         Insert: {
           changelog?: string
           channel?: string
@@ -6662,6 +7168,91 @@ export type Database = {
         }
         Relationships: []
       }
+      zernio_profiles: {
+        Row: {
+          client_id: string
+          created_at: string
+          created_by: string | null
+          zernio_profile_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          zernio_profile_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          zernio_profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zernio_profiles_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: true
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "zernio_profiles_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zernio_webhook_events: {
+        Row: {
+          attempts: number
+          client_id: string | null
+          event: string
+          id: string
+          last_error: string | null
+          payload: Json
+          processed_at: string | null
+          received_at: string
+          zernio_account_id: string | null
+          zernio_profile_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          client_id?: string | null
+          event: string
+          id: string
+          last_error?: string | null
+          payload: Json
+          processed_at?: string | null
+          received_at?: string
+          zernio_account_id?: string | null
+          zernio_profile_id?: string | null
+        }
+        Update: {
+          attempts?: number
+          client_id?: string | null
+          event?: string
+          id?: string
+          last_error?: string | null
+          payload?: Json
+          processed_at?: string | null
+          received_at?: string
+          zernio_account_id?: string | null
+          zernio_profile_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zernio_webhook_events_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       task_list: {
@@ -6684,6 +7275,7 @@ export type Database = {
           type: Database["public"]["Enums"]["task_type"] | null
           updated_at: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "tasks_assignee_id_fkey"
@@ -6696,7 +7288,7 @@ export type Database = {
       }
     }
     Functions: {
-      account_balances: { Args: never; Returns: Json }
+      account_balances: { Args: Record<PropertyKey, never>; Returns: Json }
       add_aiv_action: {
         Args: { p: Json; p_client_id: string }
         Returns: string
@@ -6754,7 +7346,7 @@ export type Database = {
         }
         Returns: Json
       }
-      aiv_budget_problem: { Args: never; Returns: string }
+      aiv_budget_problem: { Args: Record<PropertyKey, never>; Returns: string }
       aiv_chat: { Args: { p_chat_id: string }; Returns: Json }
       aiv_chats_page: {
         Args: {
@@ -6767,7 +7359,7 @@ export type Database = {
         }
         Returns: Json
       }
-      aiv_cleanup: { Args: never; Returns: undefined }
+      aiv_cleanup: { Args: Record<PropertyKey, never>; Returns: undefined }
       aiv_gap: {
         Args: { f: Json; p_client_id: string; p_limit?: number }
         Returns: Json
@@ -6864,6 +7456,7 @@ export type Database = {
         Args: { p: Json; p_ids: string[] }
         Returns: number
       }
+      cancel_review_request: { Args: { p_id: string }; Returns: undefined }
       client_activity: {
         Args: { p_before?: number; p_client_id: string; p_limit?: number }
         Returns: {
@@ -6875,7 +7468,7 @@ export type Database = {
         }[]
       }
       client_health_counts: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           health: Database["public"]["Enums"]["client_health"]
           total: number
@@ -6901,15 +7494,40 @@ export type Database = {
         Args: { p_id: string; p_kind: string }
         Returns: Json
       }
+      content_publish_cron_status: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       create_client: {
         Args: { p: Json; p_link_token?: string; p_slug: string }
+        Returns: Json
+      }
+      create_review_requests: {
+        Args: {
+          p_channels: string[]
+          p_client_id: string
+          p_consent: boolean
+          p_link_base: string
+          p_rows: Json
+          p_source: string
+        }
+        Returns: Json
+      }
+      create_wp_connect_code: {
+        Args: { p_client_id: string; p_site_url: string }
         Returns: Json
       }
       delete_content_article: { Args: { p_id: string }; Returns: undefined }
       delete_content_media: { Args: { p_id: string }; Returns: string[] }
       delete_content_post: { Args: { p_id: string }; Returns: undefined }
-      dfs_ai_budget_problem: { Args: never; Returns: string }
-      dfs_ai_search_budget_problem: { Args: never; Returns: string }
+      dfs_ai_budget_problem: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      dfs_ai_search_budget_problem: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       dfs_apply_ai_shortlist: {
         Args: { p_items: Json; p_run_id: string }
         Returns: Json
@@ -6918,11 +7536,14 @@ export type Database = {
         Args: { p_items: Json; p_run_id: string }
         Returns: Json
       }
-      dfs_backlinks_budget_problem: { Args: never; Returns: string }
-      dfs_backlinks_cleanup: { Args: never; Returns: Json }
-      dfs_budget_status: { Args: never; Returns: Json }
+      dfs_backlinks_budget_problem: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      dfs_backlinks_cleanup: { Args: Record<PropertyKey, never>; Returns: Json }
+      dfs_budget_status: { Args: Record<PropertyKey, never>; Returns: Json }
       dfs_claim_ai_search_run: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           attempts: number
           brief_version: number | null
@@ -6954,7 +7575,7 @@ export type Database = {
         }
       }
       dfs_claim_aiv_run: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           attempts: number
           client_id: string
@@ -6982,7 +7603,7 @@ export type Database = {
         }
       }
       dfs_claim_backlink_run: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           attempts: number
           brief_version: number | null
@@ -7012,7 +7633,7 @@ export type Database = {
         }
       }
       dfs_claim_rank_run: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           client_id: string
           cost_usd: number
@@ -7036,7 +7657,7 @@ export type Database = {
         }
       }
       dfs_claim_rank_scan: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           attempts: number
           client_id: string
@@ -7063,7 +7684,7 @@ export type Database = {
         }
       }
       dfs_claim_research_run: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           attempts: number
           client_id: string
@@ -7097,8 +7718,8 @@ export type Database = {
         }
         Returns: string
       }
-      dfs_finalize_runs: { Args: never; Returns: string[] }
-      dfs_postback_config: { Args: never; Returns: Json }
+      dfs_finalize_runs: { Args: Record<PropertyKey, never>; Returns: string[] }
+      dfs_postback_config: { Args: Record<PropertyKey, never>; Returns: Json }
       dfs_queue_aiv_runs: { Args: { p_limit?: number }; Returns: string[] }
       dfs_queue_due_runs: { Args: { p_limit?: number }; Returns: number }
       dfs_queue_monthly_scans: { Args: { p_limit?: number }; Returns: number }
@@ -7153,9 +7774,24 @@ export type Database = {
         }
         Returns: undefined
       }
+      expire_wp_changes: { Args: Record<PropertyKey, never>; Returns: number }
       finish_rank_scan: {
         Args: { p: Json; p_scan_id: string }
         Returns: undefined
+      }
+      finish_wp_change: {
+        Args: {
+          p_after: Json
+          p_before: Json
+          p_error: string
+          p_id: string
+          p_status: string
+        }
+        Returns: undefined
+      }
+      finish_wp_full_sync: {
+        Args: { p_connection_id: string; p_started_at: string }
+        Returns: number
       }
       git_attempt_set_installation: {
         Args: { p_attempt_id: string; p_installation_id: number; p_key: string }
@@ -7186,6 +7822,14 @@ export type Database = {
         Args: { p: Json; p_article_id: string }
         Returns: Json
       }
+      handle_review_feedback: {
+        Args: { p_handled: boolean; p_id: string; p_note: string }
+        Returns: undefined
+      }
+      hit_rate_limit: {
+        Args: { p_key: string; p_limit: number; p_window_seconds: number }
+        Returns: boolean
+      }
       keyword_first_ranks: {
         Args: { p_client_id: string }
         Returns: {
@@ -7215,6 +7859,10 @@ export type Database = {
           p_token: string
           p_username: string
         }
+        Returns: Json
+      }
+      onboarding_create_wp_connect_code: {
+        Args: { p_site_url: string; p_token: string }
         Returns: Json
       }
       onboarding_get: { Args: { p_token: string }; Returns: Json }
@@ -7267,6 +7915,7 @@ export type Database = {
       }
       onboarding_start_git_connect: { Args: { p_token: string }; Returns: Json }
       onboarding_submit: { Args: { p_token: string }; Returns: Json }
+      onboarding_wp_status: { Args: { p_token: string }; Returns: Json }
       pick_catalog_sites: {
         Args: { p_catalog_ids: string[]; p_client_id: string }
         Returns: Json
@@ -7318,10 +7967,11 @@ export type Database = {
         Args: { p_client_id: string; p_scan_id: string }
         Returns: string
       }
-      rankings_cron_status: { Args: never; Returns: Json }
+      rankings_cron_status: { Args: Record<PropertyKey, never>; Returns: Json }
       remove_backlink_target: { Args: { p_id: string }; Returns: undefined }
       remove_client_login: { Args: { p_login_id: string }; Returns: undefined }
       remove_git_connection: { Args: { p_id: string }; Returns: undefined }
+      remove_wp_connection: { Args: { p_id: string }; Returns: undefined }
       replace_keyword: {
         Args: { p_keyword_id: string; p_new_phrase: string }
         Returns: Json
@@ -7390,6 +8040,7 @@ export type Database = {
       }
       rerank_backlinks: { Args: { p_client_id: string }; Returns: string }
       research_quota: { Args: { p_client_id: string }; Returns: Json }
+      retry_review_request: { Args: { p_id: string }; Returns: undefined }
       reveal_client_login: { Args: { p_login_id: string }; Returns: string }
       review_ai_prospects: {
         Args: {
@@ -7417,6 +8068,50 @@ export type Database = {
         Args: { p_accept: boolean; p_id: string }
         Returns: undefined
       }
+      review_claim_feedback_emails: { Args: { p_limit: number }; Returns: Json }
+      review_claim_reminders: { Args: { p_limit: number }; Returns: Json }
+      review_claim_reply: { Args: { p_review_id: string }; Returns: Json }
+      review_claim_sends: {
+        Args: { p_ids?: string[]; p_limit: number }
+        Returns: Json
+      }
+      review_finish_reply: {
+        Args: {
+          p_action: string
+          p_actor: string
+          p_error: string
+          p_review_id: string
+        }
+        Returns: undefined
+      }
+      review_intake_create: {
+        Args: {
+          p_channels: string[]
+          p_link_base: string
+          p_row: Json
+          p_token: string
+        }
+        Returns: Json
+      }
+      review_mark_synced: {
+        Args: { p_client_id: string; p_error: string; p_full: boolean }
+        Returns: undefined
+      }
+      review_page_click: {
+        Args: { p_target: string; p_token: string }
+        Returns: string
+      }
+      review_page_feedback: {
+        Args: { p_contact_ok: boolean; p_text: string; p_token: string }
+        Returns: Json
+      }
+      review_page_get: { Args: { p_token: string }; Returns: Json }
+      review_page_rate: {
+        Args: { p_rating: number; p_token: string }
+        Returns: Json
+      }
+      review_page_stop: { Args: { p_token: string }; Returns: Json }
+      review_store_send: { Args: { p: Json; p_id: string }; Returns: undefined }
       save_aiv_brand: {
         Args: { p: Json; p_client_id: string }
         Returns: string
@@ -7480,6 +8175,14 @@ export type Database = {
         Args: { p: Json; p_client_id: string }
         Returns: undefined
       }
+      save_review_draft: {
+        Args: { p_review_id: string; p_source: string; p_text: string }
+        Returns: undefined
+      }
+      save_review_settings: {
+        Args: { p: Json; p_client_id: string }
+        Returns: undefined
+      }
       seed_aiv_from_setup: { Args: { p_client_id: string }; Returns: boolean }
       send_aiv_source_to_backlinks: {
         Args: { p: Json; p_client_id: string }
@@ -7509,10 +8212,41 @@ export type Database = {
         }
         Returns: undefined
       }
-      setup_required: { Args: never; Returns: boolean }
+      set_review_intake: {
+        Args: { p_client_id: string; p_on: boolean }
+        Returns: string
+      }
+      set_wp_page_issues: {
+        Args: { p_connection_id: string; p_rows: Json }
+        Returns: number
+      }
+      setup_required: { Args: Record<PropertyKey, never>; Returns: boolean }
       start_git_connect: { Args: { p_client_id: string }; Returns: Json }
+      start_wp_seo_change: {
+        Args: {
+          p_connection_id: string
+          p_fields: Json
+          p_overwrite?: boolean
+          p_wp_id: number
+        }
+        Returns: Json
+      }
+      start_wp_seo_revert: { Args: { p_change_id: string }; Returns: Json }
+      start_wp_site_change: {
+        Args: {
+          p_connection_id: string
+          p_fields: Json
+          p_kind: string
+          p_reverts?: string
+        }
+        Returns: string
+      }
       store_rank_scan_rows: {
         Args: { p_rows: Json; p_scan_id: string }
+        Returns: number
+      }
+      store_wp_pages: {
+        Args: { p_connection_id: string; p_rows: Json }
         Returns: number
       }
       task_counts: {
@@ -7556,33 +8290,13 @@ export type Database = {
         Args: { p_kind: string; p_token: string }
         Returns: boolean
       }
+      verify_reviews_cron_token: { Args: { p_token: string }; Returns: boolean }
       verify_zernio_cron_token: { Args: { p_token: string }; Returns: boolean }
-      zernio_cron_status: { Args: never; Returns: Json }
-      zernio_store_article_result: {
-        Args: { p: Json; p_article_id: string }
-        Returns: Json
-      }
-      zernio_store_post_result: {
-        Args: { p: Json; p_post_id: string }
-        Returns: Json
-      }
-      create_wp_connect_code: {
-        Args: { p_client_id: string; p_site_url: string }
-        Returns: Json
-      }
-      hit_rate_limit: {
-        Args: { p_key: string; p_limit: number; p_window_seconds: number }
-        Returns: boolean
-      }
-      onboarding_create_wp_connect_code: {
-        Args: { p_site_url: string; p_token: string }
-        Returns: Json
-      }
-      onboarding_wp_status: { Args: { p_token: string }; Returns: Json }
-      remove_wp_connection: { Args: { p_id: string }; Returns: undefined }
       wp_connect_preview: { Args: { p_code: string }; Returns: Json }
       wp_connection_secret: { Args: { p_id: string }; Returns: string }
       wp_finish_connect: { Args: { p: Json; p_code: string }; Returns: Json }
+      wp_issue_counts: { Args: { p_connection_id: string }; Returns: Json }
+      wp_merge_detected: { Args: { p: Json; p_id: string }; Returns: undefined }
       wp_set_status: {
         Args: {
           p?: Json
@@ -7592,51 +8306,23 @@ export type Database = {
         }
         Returns: undefined
       }
-      finish_wp_full_sync: {
-        Args: { p_connection_id: string; p_started_at: string }
-        Returns: number
-      }
-      set_wp_page_issues: {
-        Args: { p_connection_id: string; p_rows: Json }
-        Returns: number
-      }
-      store_wp_pages: {
-        Args: { p_connection_id: string; p_rows: Json }
-        Returns: number
-      }
-      wp_merge_detected: { Args: { p: Json; p_id: string }; Returns: undefined }
-      start_wp_seo_change: {
-        Args: {
-          p_connection_id: string
-          p_fields: Json
-          p_overwrite?: boolean
-          p_wp_id: number
-        }
+      wp_store_article_result: {
+        Args: { p: Json; p_article_id: string }
         Returns: Json
       }
-      start_wp_seo_revert: { Args: { p_change_id: string }; Returns: Json }
-      start_wp_site_change: {
-        Args: {
-          p_connection_id: string
-          p_fields: Json
-          p_kind: string
-          p_reverts?: string
-        }
-        Returns: string
+      zernio_cron_status: { Args: Record<PropertyKey, never>; Returns: Json }
+      zernio_store_article_result: {
+        Args: { p: Json; p_article_id: string }
+        Returns: Json
       }
-      finish_wp_change: {
-        Args: {
-          p_after: Json
-          p_before: Json
-          p_error: string
-          p_id: string
-          p_status: string
-        }
-        Returns: undefined
+      zernio_store_post_result: {
+        Args: { p: Json; p_post_id: string }
+        Returns: Json
       }
-      expire_wp_changes: { Args: never; Returns: number }
-      wp_issue_counts: { Args: { p_connection_id: string }; Returns: Json }
-      wp_store_article_result: { Args: { p: Json; p_article_id: string }; Returns: Json }
+      zernio_store_reviews: {
+        Args: { p_client_id: string; p_quiet: boolean; p_rows: Json }
+        Returns: Json
+      }
     }
     Enums: {
       ai_tool: "chatgpt" | "perplexity" | "gemini" | "ai_overviews" | "claude"
@@ -7790,6 +8476,8 @@ export type Database = {
         | "content_published"
         | "rank_scan_finished"
         | "site_connection_problem"
+        | "review_low"
+        | "review_feedback"
       onboarding_link_status: "active" | "revoked" | "expired"
       onboarding_status:
         | "not_started"
@@ -7816,6 +8504,7 @@ export type Database = {
       request_status: "open" | "answered" | "done" | "cancelled"
       research_status: "queued" | "running" | "done" | "failed"
       research_trigger: "manual" | "setup" | "monthly"
+      review_request_status: "queued" | "sent" | "failed" | "cancelled"
       serp_task_status: "posted" | "done" | "failed" | "expired"
       social_account_status: "connected" | "needs_reconnect" | "removed"
       social_platform:
@@ -7885,7 +8574,14 @@ export type Database = {
         | "review_request"
         | "ai_fix"
       wp_connection_status: "connected" | "needs_attention" | "removed"
-      wp_seo_plugin: "yoast" | "rankmath" | "aioseo" | "seopress" | "tsf" | "none" | "other"
+      wp_seo_plugin:
+        | "yoast"
+        | "rankmath"
+        | "aioseo"
+        | "seopress"
+        | "tsf"
+        | "none"
+        | "other"
       wp_transport: "rest" | "rest_route" | "ajax"
     }
     CompositeTypes: {
@@ -8171,6 +8867,8 @@ export const Constants = {
         "content_published",
         "rank_scan_finished",
         "site_connection_problem",
+        "review_low",
+        "review_feedback",
       ],
       onboarding_link_status: ["active", "revoked", "expired"],
       onboarding_status: [
@@ -8200,6 +8898,7 @@ export const Constants = {
       request_status: ["open", "answered", "done", "cancelled"],
       research_status: ["queued", "running", "done", "failed"],
       research_trigger: ["manual", "setup", "monthly"],
+      review_request_status: ["queued", "sent", "failed", "cancelled"],
       serp_task_status: ["posted", "done", "failed", "expired"],
       social_account_status: ["connected", "needs_reconnect", "removed"],
       social_platform: [
@@ -8276,7 +8975,15 @@ export const Constants = {
         "ai_fix",
       ],
       wp_connection_status: ["connected", "needs_attention", "removed"],
-      wp_seo_plugin: ["yoast", "rankmath", "aioseo", "seopress", "tsf", "none", "other"],
+      wp_seo_plugin: [
+        "yoast",
+        "rankmath",
+        "aioseo",
+        "seopress",
+        "tsf",
+        "none",
+        "other",
+      ],
       wp_transport: ["rest", "rest_route", "ajax"],
     },
   },

@@ -17,6 +17,8 @@ const PUBLIC_PATHS = [
   "/setup",
   "/auth",
   "/c",
+  // "/r/<token>" is a customer's review page (review requests), same idea.
+  "/r",
   "/onboard",
   "/integrations/github",
   // The LeadMaker Connector plugin zip, linked from the client's onboarding page.
@@ -27,8 +29,9 @@ const PUBLIC_PATHS = [
 /**
  * Server-to-server endpoints that verify their own signature or token. "/api/wp" is the
  * LeadMaker Connector plugin: a one-time code (connect) or the site's signature (events).
+ * "/api/reviews/intake/<token>" takes customers from a client's booking tool (the token is the key).
  */
-const MACHINE_PATHS = ["/api/webhooks", "/api/cron", "/api/wp"]
+const MACHINE_PATHS = ["/api/webhooks", "/api/cron", "/api/wp", "/api/reviews"]
 /** Routes a signed-in user has no reason to see. */
 const SIGNED_OUT_ONLY = ["/login", "/setup"]
 

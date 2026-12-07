@@ -66,6 +66,12 @@ function describe(n: NotificationItem) {
   if (n.kind === "backlink_follow_up") {
     return `Backlink listings for ${n.client?.name ?? "a client"} need a follow-up today`
   }
+  if (n.kind === "review_low") {
+    return `${n.client?.name ?? "A client"} got a 1 to 3 star review. Reply soon`
+  }
+  if (n.kind === "review_feedback") {
+    return `A customer of ${n.client?.name ?? "a client"} left private feedback`
+  }
   if (n.kind === "request_answered") {
     const r = n.request
     if (!r) return "A client answered a request"
@@ -103,6 +109,8 @@ function hrefFor(n: NotificationItem) {
   if (n.kind === "backlink_follow_up" && n.client) {
     return `${clientHref(n.client.slug, "backlinks")}?mode=manual&stage=open&who=me`
   }
+  if (n.kind === "review_low" && n.client) return `${clientHref(n.client.slug, "reviews")}?show=unreplied`
+  if (n.kind === "review_feedback" && n.client) return `${clientHref(n.client.slug, "reviews")}?tab=feedback`
   if (n.socialAccount?.client) return clientHref(n.socialAccount.client.slug, "connections")
   if (n.request?.client) {
     return `${clientHref(n.request.client.slug, "requests")}?request=${n.request.number}`

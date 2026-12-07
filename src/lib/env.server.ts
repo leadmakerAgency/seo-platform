@@ -150,3 +150,50 @@ export function getGitHubApp(): GitHubAppConfig {
 export function getGitHubWebhookSecret(): string | null {
   return process.env.GITHUB_APP_WEBHOOK_SECRET || null
 }
+
+// ---------------------------------------------------------------------------
+// Reviews: review requests by email (Resend) and text (Twilio), docs/plans/reviews/
+// Both optional: without them the team shares each customer's link by hand.
+// ---------------------------------------------------------------------------
+
+/** "reviews@reviews.leadmaker.agency": an address on a domain verified in Resend. */
+function reviewsEmailFrom(): string | null {
+  const from = process.env.REVIEWS_EMAIL_FROM?.trim().toLowerCase()
+  return from && /^[^@\s<>",;]+@[^@\s<>",;]+\.[a-z]{2,}$/.test(from) ? from : null
+}
+
+export function hasReviewEmail(): boolean {
+  return Boolean(process.env.RESEND_API_KEY?.trim() && reviewsEmailFrom())
+}
+
+export function getReviewEmailConfig(): { apiKey: string; from: string } {
+  const apiKey = process.env.RESEND_API_KEY?.trim()
+  const from = reviewsEmailFrom()
+  if (!apiKey || !from) throw new Error("Missing RESEND_API_KEY or REVIEWS_EMAIL_FROM.")
+  return { apiKey, from }
+}
+
+/** TWILIO_FROM is a number in +1… form, or a Messaging Service SID (MG…). */
+export function hasReviewSms(): boolean {
+  return Boolean(
+    process.env.TWILIO_ACCOUNT_SID?.trim() && process.env.TWILIO_AUTH_TOKEN?.trim() && process.env.TWILIO_FROM?.trim(),
+  )
+}
+
+export function getReviewSmsConfig(): { accountSid: string; authToken: string; from: string } {
+  const accountSid = process.env.TWILIO_ACCOUNT_SID?.trim()
+  const authToken = process.env.TWILIO_AUTH_TOKEN?.trim()
+  const from = process.env.TWILIO_FROM?.trim()
+  if (!accountSid || !authToken || !from) throw new Error("Missing TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN or TWILIO_FROM.")
+  return { accountSid, authToken, from }
+}
+
+/**
+ * Where customers' review pages are served: the client host (connect.leadmaker.agency) when it
+ * is set up, else the app itself. Fixed on each request when it is created.
+ */
+export function reviewLinkBase(appOrigin: string): string {
+  const host = getOnboardingHost()
+  if (host && /^[a-z0-9.-]+$/.test(host)) return `https://${host}`
+  return appOrigin.replace(/\/+$/, "")
+}

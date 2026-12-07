@@ -1,6 +1,8 @@
 import "server-only"
 
 import { processPostEvent } from "@/features/content/server"
+import { autoDraft } from "@/features/reviews/ai"
+import { processReviewEvent } from "@/features/reviews/sync"
 import { syncClient, type Db } from "./sync"
 
 const MAX_ATTEMPTS = 5
@@ -38,6 +40,28 @@ export async function processWebhookEvent(db: Db, eventId: string) {
         })
         .eq("id", event.id)
       console.error("[zernio] post webhook failed", event.id, error)
+    }
+    return
+  }
+
+  // Reviews: a review arrived, changed or went away. We read it back from Zernio, then draft
+  // replies to new ones (docs/plans/reviews/01-overview.md).
+  if (event.event.startsWith("review.")) {
+    try {
+      const { clientId, fresh } = await processReviewEvent(db, event.event, event.payload)
+      await done({ client_id: clientId, last_error: clientId ? null : "Not one of our accounts (ignored)." })
+      if (clientId && fresh.length) {
+        await autoDraft(db, clientId, fresh).catch((error) => console.error("[reviews] auto-draft failed", error))
+      }
+    } catch (error) {
+      await db
+        .from("zernio_webhook_events")
+        .update({
+          attempts: event.attempts + 1,
+          last_error: (error instanceof Error ? error.message : String(error)).slice(0, 1000),
+        })
+        .eq("id", event.id)
+      console.error("[zernio] review webhook failed", event.id, error)
     }
     return
   }

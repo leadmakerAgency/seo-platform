@@ -54,6 +54,8 @@ export type RequestOptions = {
   idempotencyKey?: string
   /** Publishing calls wait for the platforms, so they get longer than the 10 s default. */
   timeoutMs?: number
+  /** API v2 (reviews): the configured base with its trailing /v1 swapped for /v2. */
+  v2?: boolean
 }
 
 /** Shared by posts.ts, blogs.ts and media.ts. */
@@ -61,9 +63,10 @@ export async function request<T>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   schema: z.ZodType<T>,
-  { query, body, idempotencyKey, timeoutMs }: RequestOptions = {},
+  { query, body, idempotencyKey, timeoutMs, v2 }: RequestOptions = {},
 ): Promise<T> {
-  const url = new URL(`${getZernioApiBase()}${path}`)
+  const base = v2 ? getZernioApiBase().replace(/\/v1$/, "/v2") : getZernioApiBase()
+  const url = new URL(`${base}${path}`)
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== null && value !== "")
       url.searchParams.set(key, String(value))
@@ -293,6 +296,11 @@ export const WEBHOOK_EVENTS = [
   "post.platform.published",
   "post.platform.failed",
   "post.platform.deleted",
+  // Reviews: new and changed Google / Facebook reviews (docs/plans/reviews/).
+  "review.new",
+  "review.updated",
+  "review.deleted",
+  "review.restored",
 ] as const
 
 export async function listWebhooks(): Promise<ZernioWebhook[]> {
@@ -303,13 +311,21 @@ export async function listWebhooks(): Promise<ZernioWebhook[]> {
 /** Creates the LeadMaker webhook, or updates the one already pointing at this URL. */
 export async function saveWebhook(url: string, secret: string): Promise<ZernioWebhook | null> {
   const existing = (await listWebhooks()).find((w) => w.url === url)
-  const body = { name: "LeadMaker", url, secret, events: [...WEBHOOK_EVENTS], isActive: true }
-  const result = existing
-    ? await request("PUT", "/webhooks/settings", zWebhookSaved, {
-        body: { webhookId: existing._id, ...body },
-      })
-    : await request("POST", "/webhooks/settings", zWebhookSaved, { body })
-  return result.webhook ?? null
+  const save = (events: readonly string[]) => {
+    const body = { name: "LeadMaker", url, secret, events: [...events], isActive: true }
+    return existing
+      ? request("PUT", "/webhooks/settings", zWebhookSaved, { body: { webhookId: existing._id, ...body } })
+      : request("POST", "/webhooks/settings", zWebhookSaved, { body })
+  }
+  try {
+    return (await save(WEBHOOK_EVENTS)).webhook ?? null
+  } catch (error) {
+    // Review events need Zernio's Inbox (legacy plans without it answer 403): keep the rest.
+    if (error instanceof ZernioError && error.status === 403) {
+      return (await save(WEBHOOK_EVENTS.filter((e) => !e.startsWith("review.")))).webhook ?? null
+    }
+    throw error
+  }
 }
 
 export async function testWebhook(webhookId: string) {

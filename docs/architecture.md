@@ -50,7 +50,12 @@ Browser ──> src/proxy.ts ──> app routes (thin) ──> features/<module>
 | `/api/cron/backlinks`               | Every 15 minutes from pg_cron (Vault token): resume stopped searches, clean up (never starts one)     | Built       |
 | `/clients/[clientSlug]/ai-visibility` | AI visibility: questions asked on ChatGPT, Gemini, Google AI Overview / AI Mode, Claude and Perplexity; brands, answers, sources, gap sites, actions (`?tab=&range=&models=&tags=&sheet=`) | Built |
 | `/api/cron/ai-visibility`           | Every 10 minutes from pg_cron (Vault token): queue due checks, collect queued answers, read them, daily cleanup | Built |
-| `/clients/[clientSlug]/[section]`   | Content, reviews, report                                                                              | Coming soon |
+| `/clients/[clientSlug]/reviews`     | Reviews: Google and Facebook reviews with AI-drafted replies, review requests, private feedback, settings (`?tab=&show=&status=&limit=`) | Built |
+| `/r/[token]`, `/r/[token]/stop`     | A customer's review page and its opt-out: public, no sign-in, the token is the key (also on `connect.<domain>`) | Built |
+| `/r/[token]/go?to=google\|facebook` | Records the click and redirects (303) to the client's saved review link                              | Built       |
+| `/api/cron/reviews`                 | Every 5 minutes from pg_cron (Vault token): send requests, reminders and feedback emails; sync stale clients; auto-drafts | Built |
+| `/api/reviews/intake/[token]`       | A client's booking tool adds a finished job's customer (POST JSON; 32-character token, no session)    | Built       |
+| `/clients/[clientSlug]/[section]`   | Report                                                                                                | Coming soon |
 | `/api/clients/search?q=`            | Client search in the sidebar (Ctrl/Cmd+K focuses it)                                                  | Built       |
 | `/api/notifications`                | Latest notifications for the header bell                                                              | Built       |
 
@@ -463,10 +468,36 @@ Plan: `docs/plans/ranking-scan/` (00 research to 08 checks). Migrations `0061`�
 - **Verdicts:** Keep, Quick win, Brand, Watch, Not useful (`scan-verdicts.ts`). A tracked keyword judged Keep is never weak and never offered as a swap.
 - **Reuse:** keyword research reuses a scan under 14 days old instead of paying for `ranked_keywords` again. The Overview shows "Ranks for N keywords".
 
+## Reviews
+
+Plan: `docs/plans/reviews/` (00 research, 01 overview and as built, 02 data model, 03 screens).
+Migrations `0080`–`0084`.
+
+- **Mirror:** `reviews` holds the client's Google Business Profile and Facebook reviews from
+  Zernio's v2 reviews API (`src/lib/zernio/reviews.ts`). `syncClientReviews` (`features/reviews/sync.ts`)
+  reads 20 pages on a client's first import (quiet: no alerts or history) and 2 after; the
+  `reviews` cron syncs clients not synced for 6 hours; `review.*` webhooks are hints, read back
+  with `getReview`. Everything lands through `zernio_store_reviews`.
+- **Replies:** drafts by Claude Sonnet 5.5 (`features/reviews/ai.ts`, automatic for new reviews
+  when the setting is on, at most 20 per batch) or the team; a person posts after a confirm
+  (`postReviewReply` → `review_claim_reply` → Zernio → `review_finish_reply`).
+- **Requests:** `create_review_requests` (one customer or a CSV of up to 500, consent required),
+  the intake URL, or a link to share. `runReviewQueue` (`features/reviews/send.ts`) claims due
+  requests and sends them with Resend (`RESEND_API_KEY`, `REVIEWS_EMAIL_FROM`) and Twilio
+  (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`), right after creation (`after()`)
+  and from the cron; one reminder after `reminder_days`. Links use `https://ONBOARDING_HOST`
+  when set (`reviewLinkBase`).
+- **Customer page:** `/r/<token>` through the session-less client and `review_page_*`; Google
+  and Facebook buttons for every rating, a private form for 1–3 stars, an opt-out. Private
+  feedback raises `review_feedback:<id>` (action needed), notifies the account manager and, when
+  Settings has an address, is emailed to the business.
+- **Ledger and alerts:** each request counts once in `work_items` (`kind = review_requests`)
+  when first sent; a new 1–3 star review raises `review:<id>` until it has a reply.
+
 ## Next widgets for the Dashboard (when their modules exist)
 
 - Columns in the client list: change in 30 days (Google top 10 is built).
 - "This month" totals: backlinks built, articles published, articles waiting for approval, new
-  reviews.
+  reviews (`reviews.posted_at`; the Reviews page already counts them per client).
 - "Publishing this week" across clients.
 - Alerts written automatically by the Connections, Content and Backlinks modules.

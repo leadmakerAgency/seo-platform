@@ -17,10 +17,15 @@ const role = (v: unknown) => ROLE_LABELS[v as AppRole] ?? str(v)
 
 /** Who did it: client answers come through the portal, so they have no team actor. */
 export function actorLabel(
-  entry: { action: string; actorName: string | null; clientName?: string | null },
+  entry: { action: string; actorName: string | null; clientName?: string | null; meta?: Record<string, unknown> },
   fallback = "System",
 ) {
   if (entry.actorName) return entry.actorName
+  // Reviews and review-page answers come from the client's customers.
+  if (entry.action === "review.received") return str(entry.meta?.reviewer) || "A customer"
+  if (entry.action === "review_request.rated" || entry.action === "review_request.feedback") {
+    return str(entry.meta?.name) || "A customer"
+  }
   return entry.action === "request.answered" ? (entry.clientName ?? "The client") : fallback
 }
 
@@ -127,6 +132,30 @@ export function describeActivity(entry: ActivityLike): string {
       return `disconnected ${platform(m.platform)}${str(m.name) ? ` “${str(m.name)}”` : ""}`
     case "connection.failed":
       return `tried to connect ${platform(m.platform)}, but it didn't finish${str(m.error) ? ` (${str(m.error)})` : ""}`
+    case "review.received":
+      return `left a ${num(m.rating) ? `${num(m.rating)}-star ` : ""}${platform(m.platform)} review`
+    case "review.replied":
+      return `replied to ${str(m.reviewer) ? `${str(m.reviewer)}'s ` : "a "}${num(m.rating) ? `${num(m.rating)}-star ` : ""}${platform(m.platform)} review`
+    case "review.reply_deleted":
+      return `removed the reply to ${str(m.reviewer) ? `${str(m.reviewer)}'s` : "a"} ${platform(m.platform)} review`
+    case "review_requests.created": {
+      const n = Number(m.count) || 1
+      const how = Array.isArray(m.channels) && m.channels.length
+        ? ` by ${listOf((m.channels as unknown[]).map((c) => (c === "sms" ? "text" : str(c))))}`
+        : " (a link to share)"
+      const auto = str(m.source) === "intake" ? " automatically from the booking tool" : ""
+      return n === 1 && str(m.name) ? `asked ${str(m.name)} for a review${how}${auto}` : `asked ${n} customers for a review${how}${auto}`
+    }
+    case "review_request.rated":
+      return `rated their experience ${num(m.rating)} out of 5`
+    case "review_request.feedback":
+      return `left private feedback${num(m.rating) ? ` (${num(m.rating)} stars)` : ""}`
+    case "review_request.feedback_handled":
+      return `handled ${str(m.name) ? `${str(m.name)}'s` : "a customer's"} private feedback`
+    case "reviews.settings_updated":
+      return "changed the review settings"
+    case "reviews.intake_changed":
+      return m.on ? "turned on the automatic review-request link" : "turned off the automatic review-request link"
     case "request.created":
       return `asked ${entry.clientName ?? "the client"} for “${str(m.title)}” (R-${num(m.number)})`
     case "request.answered":

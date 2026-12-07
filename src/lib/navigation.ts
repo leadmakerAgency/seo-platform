@@ -175,7 +175,7 @@ export const CLIENT_SECTIONS: ClientSection[] = [
     title: "Reviews",
     icon: Star,
     roles: ["admin", "manager", "va", "viewer"],
-    comingSoon: true,
+    comingSoon: false,
     summary: "Review requests after each job, private feedback alerts and AI-drafted replies.",
   },
   {
