@@ -5898,21 +5898,15 @@ export type Database = {
       }
       rank_settings: {
         Row: {
-          bing_location_code: number | null
           brand_terms: string[]
           check_weekday: number
           client_id: string
-          country_location_code: number | null
           created_at: string
           depth: number
           device: string
-          engines: Database["public"]["Enums"]["rank_engine"][]
           gsc_account_id: string | null
           gsc_country_only: boolean
-          language_code: string
           last_scan_id: string | null
-          location_code: number | null
-          location_name: string | null
           maps_cid: string | null
           maps_name: string | null
           maps_place_id: string | null
@@ -5927,21 +5921,15 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          bing_location_code?: number | null
           brand_terms?: string[]
           check_weekday?: number
           client_id: string
-          country_location_code?: number | null
           created_at?: string
           depth?: number
           device?: string
-          engines?: Database["public"]["Enums"]["rank_engine"][]
           gsc_account_id?: string | null
           gsc_country_only?: boolean
-          language_code?: string
           last_scan_id?: string | null
-          location_code?: number | null
-          location_name?: string | null
           maps_cid?: string | null
           maps_name?: string | null
           maps_place_id?: string | null
@@ -5955,21 +5943,15 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
-          bing_location_code?: number | null
           brand_terms?: string[]
           check_weekday?: number
           client_id?: string
-          country_location_code?: number | null
           created_at?: string
           depth?: number
           device?: string
-          engines?: Database["public"]["Enums"]["rank_engine"][]
           gsc_account_id?: string | null
           gsc_country_only?: boolean
-          language_code?: string
           last_scan_id?: string | null
-          location_code?: number | null
-          location_name?: string | null
           maps_cid?: string | null
           maps_name?: string | null
           maps_place_id?: string | null
