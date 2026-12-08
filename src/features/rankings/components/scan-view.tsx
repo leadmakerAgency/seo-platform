@@ -73,8 +73,17 @@ export function ScanView({
   keywordsUsed,
   keywordLimit,
   nowIso,
+  marketId = null,
+  marketSlug = null,
+  place = null,
 }: {
   clientId: string
+  /** The search location shown (null: home, or none yet). Scans and tracking are for it. */
+  marketId?: string | null
+  /** Its slug when it isn't home (kept in the filter links). */
+  marketSlug?: string | null
+  /** "Toronto" when the location shown isn't home, for the wording. */
+  place?: string | null
   clientSlug: string
   baseHref: string
   connectionsHref: string
@@ -99,6 +108,7 @@ export function ScanView({
 
   const href = (patch: Partial<Record<"v" | "src" | "q" | "untracked", string | null>>) => {
     const sp = new URLSearchParams({ tab: "now" })
+    if (marketSlug) sp.set("market", marketSlug)
     const cur = { v: showLost ? "lost" : filter.verdict, src: filter.source, q: filter.q, untracked: filter.untracked ? "1" : null }
     for (const [k, v] of Object.entries({ ...cur, ...patch })) if (v) sp.set(k, v)
     return `${baseHref}?${sp}`
@@ -111,7 +121,7 @@ export function ScanView({
         toast.error(`Only ${room} more ${room === 1 ? "keyword fits" : "keywords fit"} (the client tracks ${keywordLimit}). Stop tracking some first, or raise the limit on the Overview.`)
         return
       }
-      const r = await trackScanKeywords(clientId, phrases)
+      const r = await trackScanKeywords(clientId, phrases, marketId)
       if (!r.ok) toast.error(r.error)
       else {
         toast.success(`Tracking ${r.data.added} ${r.data.added === 1 ? "keyword" : "keywords"}${r.data.skipped ? ` (${r.data.skipped} already tracked)` : ""}. Checked on Google, Maps and Bing every week.`)
@@ -146,6 +156,8 @@ export function ScanView({
     <div className="flex flex-col gap-5">
       <ScanHeader
         clientId={clientId}
+        marketId={marketId}
+        place={place}
         overview={overview}
         connectionsHref={connectionsHref}
         canManage={canManage}

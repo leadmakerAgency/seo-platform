@@ -132,7 +132,10 @@ export async function replaceKeyword(keywordId: string, phrase: string): Promise
   return { ok: true }
 }
 
-export async function trackCandidate(clientId: string, keywordNorm: string): Promise<ActionResult> {
+/** Location ids from the page: a uuid, or null for the home location. */
+const marketArg = (v: unknown) => (isUuid(v) ? v : undefined)
+
+export async function trackCandidate(clientId: string, keywordNorm: string, marketId?: string | null): Promise<ActionResult> {
   const denied = await guard()
   if (denied) return { ok: false, error: denied }
   if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
@@ -140,6 +143,7 @@ export async function trackCandidate(clientId: string, keywordNorm: string): Pro
   const { error } = await supabase.rpc("track_candidate", {
     p_client_id: clientId,
     p_keyword_norm: keywordNorm.slice(0, 200),
+    p_market_id: marketArg(marketId),
   })
   if (error) return { ok: false, error: dbError(error, "Couldn't track it. Try again.") }
   startRunsSoon()
@@ -152,6 +156,7 @@ export async function setCandidateDismissed(
   keywordNorm: string,
   dismiss: boolean,
   reason = "",
+  marketId?: string | null,
 ): Promise<ActionResult> {
   const denied = await guard()
   if (denied) return { ok: false, error: denied }
@@ -162,6 +167,7 @@ export async function setCandidateDismissed(
     p_keyword_norm: keywordNorm.slice(0, 200),
     p_dismiss: dismiss,
     p_reason: reason.trim().slice(0, 300) || undefined,
+    p_market_id: marketArg(marketId),
   })
   if (error) return { ok: false, error: dbError(error, "Couldn't update it. Try again.") }
   refresh()
@@ -181,13 +187,16 @@ export async function checkNow(clientId: string): Promise<ActionResult> {
   return { ok: true }
 }
 
-export async function runResearch(clientId: string): Promise<ActionResult> {
+export async function runResearch(clientId: string, marketId?: string | null): Promise<ActionResult> {
   const denied = await guard()
   if (denied) return { ok: false, error: denied }
   if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
   if (!hasDataForSeo()) return { ok: false, error: "DataForSEO isn't connected yet. An admin adds the login on the server." }
   const supabase = await createSupabaseServerClient()
-  const { error } = await supabase.rpc("request_keyword_research", { p_client_id: clientId })
+  const { error } = await supabase.rpc("request_keyword_research", {
+    p_client_id: clientId,
+    p_market_id: marketArg(marketId),
+  })
   if (error) return { ok: false, error: dbError(error, "Couldn't start the research. Try again.") }
   if (hasSupabaseSecretKey()) {
     after(async () => {
@@ -314,22 +323,26 @@ export async function updateBudget(input: {
 // ---------------------------------------------------------------------------
 
 /** Scan what the client already ranks for, now (DataForSEO + Search Console + Business Profile). */
-export async function requestRankScan(clientId: string): Promise<ActionResult> {
+export async function requestRankScan(clientId: string, marketId?: string | null): Promise<ActionResult> {
   const denied = await guard()
   if (denied) return { ok: false, error: denied }
   if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
   const supabase = await createSupabaseServerClient()
-  const { error } = await supabase.rpc("request_rank_scan", { p_client_id: clientId })
+  const { error } = await supabase.rpc("request_rank_scan", { p_client_id: clientId, p_market_id: marketArg(marketId) })
   if (error) return { ok: false, error: dbError(error, "Couldn't start the scan. Try again.") }
   startRankScansSoon()
   refresh()
   return { ok: true }
 }
 
-/** Tracks keywords found by the scan (source "Already ranking for it"); respects the limit. */
+/**
+ * Tracks keywords found by the scan (source "Already ranking for it"); respects the limit. From
+ * another location's scan, new keywords are checked there and at home (track_keywords_here).
+ */
 export async function trackScanKeywords(
   clientId: string,
   phrases: string[],
+  marketId?: string | null,
 ): Promise<ActionResult<{ added: number; skipped: number }>> {
   const denied = await guard()
   if (denied) return { ok: false, error: denied }
@@ -339,7 +352,12 @@ export async function trackScanKeywords(
   if (!list.length) return { ok: false, error: "Pick at least one keyword." }
   if (list.length > 100) return { ok: false, error: "Track 100 keywords or fewer at a time." }
   const supabase = await createSupabaseServerClient()
-  const { data, error } = await supabase.rpc("add_keywords", { p_client_id: clientId, p_phrases: list, p_source: "ranked" })
+  const { data, error } = await supabase.rpc("track_keywords_here", {
+    p_client_id: clientId,
+    p_phrases: list,
+    p_source: "ranked",
+    p_market_id: marketArg(marketId),
+  })
   if (error) {
     const limit = /keyword|limit|more than/i.test(error.message ?? "")
     return {
@@ -392,7 +410,13 @@ export async function exportScanCsv(
 ): Promise<ActionResult<{ csv: string; count: number }>> {
   if (!isUuid(clientId) || !isUuid(scanId)) return { ok: false, error: "Unknown scan." }
   const supabase = await createSupabaseServerClient()
-  const country = await clientCountry(supabase, clientId)
+  const { data: scan } = await supabase
+    .from("rank_scans")
+    .select("market:rank_markets(country_iso)")
+    .eq("id", scanId)
+    .eq("client_id", clientId)
+    .maybeSingle()
+  const country = (scan?.market as { country_iso: string } | null)?.country_iso ?? (await clientCountry(supabase, clientId))
   const verdict = (Object.keys(VERDICT_META) as Verdict[]).find((v) => v === filter?.verdict) ?? null
   const source = (["dataforseo", "search_console", "google_business", "several"] as const).find((v) => v === filter?.source) ?? null
   const q = cleanText(filter?.q).trim() || null
@@ -446,18 +470,24 @@ export async function exportScanCsv(
 /** Find better keywords as CSV: every idea (not only the 400 on screen), or the dismissed list. */
 export async function exportCandidatesCsv(
   clientId: string,
-  opts: { dismissed?: boolean } = {},
+  opts: { dismissed?: boolean; marketId?: string | null } = {},
 ): Promise<ActionResult<{ csv: string; count: number }>> {
   if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
   const dismissed = opts.dismissed === true
   const supabase = await createSupabaseServerClient()
+  const marketQuery = supabase.from("rank_markets").select("id, country_iso").eq("client_id", clientId)
+  const { data: market } = await (isUuid(opts.marketId)
+    ? marketQuery.eq("id", opts.marketId)
+    : marketQuery.eq("is_home", true)
+  ).maybeSingle()
   const [country, tracked] = await Promise.all([
-    clientCountry(supabase, clientId),
+    market?.country_iso ?? clientCountry(supabase, clientId),
     supabase.from("keywords").select("phrase").eq("client_id", clientId).eq("tracked", true).is("archived_at", null),
   ])
   const rows: Candidate[] = []
   for (let from = 0; from < MAX_EXPORT; from += 1000) {
     let query = supabase.from("keyword_candidates").select("*").eq("client_id", clientId)
+    if (market) query = query.eq("market_id", market.id)
     query = dismissed ? query.eq("status", "dismissed") : query.neq("status", "dismissed")
     const { data, error } = await query
       .order(dismissed ? "decided_at" : "score", { ascending: false, nullsFirst: false })

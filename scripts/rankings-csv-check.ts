@@ -136,6 +136,7 @@ ok("ranking now + lost", () => {
 
 const cand = (p: Partial<Candidate>): Candidate => ({
   client_id: "c",
+  market_id: "m",
   competition: null,
   competitor_domains: [],
   core_keyword: null,

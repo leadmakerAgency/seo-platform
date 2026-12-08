@@ -106,24 +106,26 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   const filter: KeywordFilter = rawFilter && FILTERS.includes(rawFilter) ? rawFilter : "all"
   const showDismissed = tab === "research" && one(search.dismissed) === "1"
 
-  // Search locations: the Keywords tab shows one (?market=slug, home by default). The other
-  // tabs read the home location until research and the scan work per location (phase 5).
+  // Search locations: Keywords, Ranking now and Find better keywords show one (?market=slug,
+  // home by default); Settings lists them all.
   const md = await getMarkets(client.id)
   const home = md.markets.find((m) => m.isHome) ?? null
-  const rawMarket = tab === "keywords" ? one(search.market) : undefined
+  const perMarket = tab !== "settings"
+  const rawMarket = perMarket ? one(search.market) : undefined
   const market = (rawMarket && md.markets.find((m) => m.slug === rawMarket)) || home
   const several = md.markets.length > 1
+  const away = market && !market.isHome ? market : null
   const here =
-    tab === "keywords" && several && market
+    perMarket && several && market
       ? new Set([...md.keywordMarkets].filter(([, ids]) => ids.includes(market.id)).map(([id]) => id))
       : null
-  const marketQuery = market && !market.isHome && tab === "keywords" ? `&market=${market.slug}` : ""
+  const marketQuery = away && perMarket ? `&market=${away.slug}` : ""
 
   const [data, research, budget, dismissed] = await Promise.all([
-    getRankingsData(client.id, market && !market.isHome ? placeShort(market.locationName) : client.city, market, here),
-    getResearchData(client.id),
+    getRankingsData(client.id, away ? placeShort(away.locationName) : client.city, market, here),
+    getResearchData(client.id, market?.id ?? null),
     tab === "settings" && isAdmin ? getBudgetStatus() : Promise.resolve(null),
-    showDismissed ? getDismissed(client.id) : Promise.resolve(null),
+    showDismissed ? getDismissed(client.id, market?.id ?? null) : Promise.resolve(null),
   ])
 
   const base = clientHref(client.slug, "rankings")
@@ -131,7 +133,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
 
   // Keep protection: what the latest ranking scan says about each tracked keyword. A keyword
   // judged Keep is never weak (and so never offered as a swap).
-  const scanFacts = await getTrackedScanFacts(client.id, data.keywords.map((k) => k.phrase))
+  const scanFacts = await getTrackedScanFacts(client.id, data.keywords.map((k) => k.phrase), away?.id ?? null)
   for (const k of data.keywords) {
     k.scan = scanFacts.get(k.phrase) ?? null
     if (k.scan?.verdict === "keep") k.weak = []
@@ -142,7 +144,10 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     tab === "now" || tab === "settings"
       ? await (await createSupabaseServerClient()).from("clients").select("website").eq("id", client.id).maybeSingle()
       : { data: null }
-  const scanOverview = tab === "now" || tab === "settings" ? await getScanOverview(client.id, site?.website ?? null) : null
+  const scanOverview =
+    tab === "now" || tab === "settings"
+      ? await getScanOverview(client.id, site?.website ?? null, market ? { id: market.id, isHome: market.isHome } : null)
+      : null
   const rawV = one(search.v)
   const rawSrc = one(search.src) as ScanSource | "several" | undefined
   const showLost = rawV === "lost"
@@ -201,7 +206,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   const describe = [
     settings?.paused
       ? "Weekly checks are paused"
-      : `Checked weekly on mobile${where ? ` from ${where}` : ""}${several && tab !== "keywords" ? ` and ${md.markets.length - 1} more` : ""}`,
+      : `Checked weekly on mobile${where ? ` from ${where}` : ""}${several && !perMarket ? ` and ${md.markets.length - 1} more` : ""}`,
     data.lastCheckAt ? `last check ${formatCheckDay(data.lastCheckAt)}` : null,
     !settings?.paused && settings?.next_run_at && data.keywords.length ? `next ${formatCheckDay(settings.next_run_at)}` : null,
   ]
@@ -314,8 +319,8 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
         </Notice>
       )}
 
-      <RankingsSectionTabs base={base} active={tab} tabs={tabs} />
-      {tab === "keywords" && locations && <MarketSwitcher ctx={locations} baseHref={base} />}
+      <RankingsSectionTabs base={base} active={tab} tabs={tabs} keep={marketQuery} />
+      {tab !== "settings" && locations && <MarketSwitcher ctx={locations} baseHref={base} tab={tab} />}
 
       {tab === "keywords" &&
         (data.keywords.length === 0 && data.notHere.length === 0 ? (
@@ -375,6 +380,9 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           keywordsUsed={data.keywords.length}
           keywordLimit={data.limit}
           nowIso={now.toISOString()}
+          marketId={market?.id ?? null}
+          marketSlug={away?.slug ?? null}
+          place={several && away ? placeShort(away.locationName) : null}
         />
       )}
 
@@ -382,8 +390,11 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
         <ResearchView
           clientId={client.id}
           clientSlug={client.slug}
-          city={client.city}
-          country={client.country_code}
+          city={away ? placeShort(away.locationName) : client.city}
+          country={market?.countryIso ?? client.country_code}
+          marketId={market?.id ?? null}
+          marketQuery={marketQuery}
+          place={several && away ? placeShort(away.locationName) : null}
           research={research}
           tracked={tracked}
           limit={data.limit}

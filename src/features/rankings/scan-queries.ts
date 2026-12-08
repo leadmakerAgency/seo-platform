@@ -29,6 +29,8 @@ export type ScanPageRow = ScanRow & {
 export type ScanOverview = {
   latest: ScanSummary | null
   open: ScanSummary | null
+  /** The running scan is for another location (its name). */
+  openPlace: string | null
   history: { id: string; created_at: string; status: string }[]
   manualUsed: number
   manualLimit: number
@@ -46,13 +48,29 @@ export type ScanOverview = {
 
 const SUMMARY = "id, status, trigger, step, created_at, finished_at, error, cost_usd, sources, counts, params"
 
-export async function getScanOverview(clientId: string, website: string | null): Promise<ScanOverview> {
+/**
+ * The Ranking now tab for one search location (`market`; null before the client has one). Only
+ * one scan runs per client at a time, so `open` may be another location's (`openPlace` says).
+ */
+export async function getScanOverview(
+  clientId: string,
+  website: string | null,
+  market: { id: string; isHome: boolean } | null = null,
+): Promise<ScanOverview> {
   const db = await createSupabaseServerClient()
   const monthStart = new Date()
   monthStart.setUTCDate(1)
   monthStart.setUTCHours(7, 0, 0, 0) // midnight in Phoenix
-  const [scans, settings, accounts, quota, used] = await Promise.all([
-    db.from("rank_scans").select(SUMMARY).eq("client_id", clientId).order("created_at", { ascending: false }).limit(8),
+  let scanQuery = db.from("rank_scans").select(SUMMARY).eq("client_id", clientId)
+  if (market) scanQuery = scanQuery.eq("market_id", market.id)
+  const [scans, openScans, settings, accounts, quota, used] = await Promise.all([
+    scanQuery.order("created_at", { ascending: false }).limit(8),
+    db
+      .from("rank_scans")
+      .select(`${SUMMARY}, market_id, market:rank_markets(location_name)`)
+      .eq("client_id", clientId)
+      .in("status", ["queued", "running"])
+      .limit(1),
     db
       .from("rank_settings")
       .select("scan_auto, scan_next_at, gsc_account_id, gsc_country_only, brand_terms, last_scan_id")
@@ -74,14 +92,22 @@ export async function getScanOverview(clientId: string, website: string | null):
       .gte("created_at", monthStart.toISOString()),
   ])
   const list = (scans.data ?? []) as unknown as ScanSummary[]
-  const open = list.find((s) => s.status === "queued" || s.status === "running") ?? null
+  const openRow = (openScans.data ?? [])[0] as unknown as
+    | (ScanSummary & { market_id: string | null; market: { location_name: string } | null })
+    | undefined
+  const open = openRow ?? null
+  const openElsewhere = Boolean(openRow && market && openRow.market_id && openRow.market_id !== market.id)
   const finished = list.filter((s) => s.status === "done" || s.status === "partial")
   const latest =
-    finished.find((s) => s.id === settings.data?.last_scan_id) ?? finished[0] ?? list.find((s) => s.status === "failed") ?? null
+    (market && !market.isHome ? undefined : finished.find((s) => s.id === settings.data?.last_scan_id)) ??
+    finished[0] ??
+    list.find((s) => s.status === "failed") ??
+    null
   const acc = accounts.data ?? []
   return {
     latest,
     open,
+    openPlace: openElsewhere ? (openRow?.market?.location_name ?? null) : null,
     history: list.map((s) => ({ id: s.id, created_at: s.created_at, status: s.status })),
     manualUsed: used.count ?? 0,
     manualLimit: quota.data?.rank_scans_per_client_month ?? 4,
@@ -173,16 +199,36 @@ export async function getScanHistory(clientId: string, norm: string) {
 /** The latest scan's verdict for tracked keywords (keep protection in the Keywords tab). */
 export type TrackedScanFact = { verdict: Verdict; reasons: string[]; position: number | null; clicks: number | null }
 
-export async function getTrackedScanFacts(clientId: string, phrases: string[]): Promise<Map<string, TrackedScanFact>> {
+export async function getTrackedScanFacts(
+  clientId: string,
+  phrases: string[],
+  /** Another location than home: its own latest scan. */
+  marketId: string | null = null,
+): Promise<Map<string, TrackedScanFact>> {
   const out = new Map<string, TrackedScanFact>()
   if (!phrases.length) return out
   const db = await createSupabaseServerClient()
-  const { data: s } = await db.from("rank_settings").select("last_scan_id").eq("client_id", clientId).maybeSingle()
-  if (!s?.last_scan_id) return out
+  let scanId: string | null = null
+  if (marketId) {
+    const { data: scan } = await db
+      .from("rank_scans")
+      .select("id")
+      .eq("client_id", clientId)
+      .eq("market_id", marketId)
+      .in("status", ["done", "partial"])
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    scanId = scan?.id ?? null
+  } else {
+    const { data: s } = await db.from("rank_settings").select("last_scan_id").eq("client_id", clientId).maybeSingle()
+    scanId = s?.last_scan_id ?? null
+  }
+  if (!scanId) return out
   const { data } = await db
     .from("rank_scan_keywords")
     .select("keyword_norm, verdict, reasons, position, gsc_clicks")
-    .eq("scan_id", s.last_scan_id)
+    .eq("scan_id", scanId)
     .in("keyword_norm", phrases.slice(0, 300))
   for (const r of data ?? []) {
     if (!r.verdict) continue

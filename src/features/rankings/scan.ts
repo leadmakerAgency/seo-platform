@@ -24,6 +24,7 @@ import {
   type ScanSource,
 } from "./scan-sources"
 import { judge, type Verdict } from "./scan-verdicts"
+import { loadRunMarket } from "./run-market"
 import { ensureRankSettings, syncAndResolve } from "./setup"
 
 /**
@@ -31,7 +32,22 @@ import { ensureRankSettings, syncAndResolve } from "./setup"
  * already ranks for, from DataForSEO, Search Console and Google Business Profile. One scan per
  * client at a time, claimed by dfs_claim_rank_scan(); each source is stored as soon as it's read
  * and marked done, so a resumed scan never pays DataForSEO twice.
+ *
+ * A scan is for one search location (docs/plans/rankings-countries/06-research.md): DataForSEO
+ * in its country, Search Console filtered to its country, Ads volume for its place. Business
+ * Profile keywords are only read for the home location.
  */
+
+/** Where a scan looks: its location, or (no location yet) the client's settings. */
+type ScanPlace = {
+  marketId: string | null
+  isHome: boolean
+  countryIso: string
+  countryLocationCode: number | null
+  locationCode: number | null
+  language: string
+  city: string | null
+}
 
 type Scan = Tables<"rank_scans">
 type State = "done" | "no_data" | "not_connected" | "skipped" | "failed"
@@ -104,7 +120,9 @@ async function queueFollowUp(db: Db, scan: Scan, sources: ScanSources): Promise<
   const has = new Set((accounts ?? []).map((a) => a.platform))
   const found = missing.some((s) => has.has(s === "search_console" ? "googlesearchconsole" : "googlebusiness"))
   if (!found) return false
-  const { error } = await db.from("rank_scans").insert({ client_id: scan.client_id, trigger: "connected" })
+  const { error } = await db
+    .from("rank_scans")
+    .insert({ client_id: scan.client_id, trigger: "connected", market_id: scan.market_id })
   // 23505: another scan is already queued for this client, which reads the new source anyway.
   if (error && error.code !== "23505") console.error("[rankings] follow-up scan not queued", scan.id, error)
   return !error
@@ -161,6 +179,26 @@ export async function runScan(db: Db, scan: Scan): Promise<boolean> {
       ctx = await ensureRankSettings(db, scan.client_id)
     }
     const s = ctx.settings
+    const market = await loadRunMarket(db, scan.client_id, scan.market_id, { table: "rank_scans", id: scan.id })
+    const place: ScanPlace = market
+      ? {
+          marketId: market.id,
+          isHome: market.isHome,
+          countryIso: market.countryIso,
+          countryLocationCode: market.countryLocationCode,
+          locationCode: market.locationCode,
+          language: market.language,
+          city: market.isHome ? ctx.city : market.city,
+        }
+      : {
+          marketId: null,
+          isHome: true,
+          countryIso: ctx.countryIso,
+          countryLocationCode: s.country_location_code,
+          locationCode: s.location_code,
+          language: s.language_code,
+          city: ctx.city,
+        }
     const { data: accounts } = await db
       .from("social_accounts")
       .select("id, zernio_account_id, platform, username, display_name, connected_at")
@@ -183,9 +221,11 @@ export async function runScan(db: Db, scan: Scan): Promise<boolean> {
       .update({
         params: {
           domain: ctx.domain,
-          country: ctx.countryIso,
-          country_location_code: s.country_location_code,
-          language: s.language_code,
+          market_id: place.marketId,
+          country: place.countryIso,
+          country_location_code: place.countryLocationCode,
+          city_location_code: place.locationCode,
+          language: place.language,
           gsc_site: gsc ? (gsc.username ?? gsc.display_name) : null,
           gsc_from: window.fromDate,
           gsc_to: window.toDate,
@@ -199,11 +239,11 @@ export async function runScan(db: Db, scan: Scan): Promise<boolean> {
     if (!finalDone("dataforseo")) {
       if (!ctx.domain) sources.dataforseo = { state: "skipped", error: "The client has no website yet." }
       else if (!hasDataForSeo()) sources.dataforseo = { state: "skipped", error: "DataForSEO isn't connected." }
-      else if (s.country_location_code === null) sources.dataforseo = { state: "skipped", error: "The client's country isn't in DataForSEO." }
+      else if (place.countryLocationCode === null) sources.dataforseo = { state: "skipped", error: "This country isn't in DataForSEO Labs." }
       else if (await overBudget(db)) sources.dataforseo = { state: "skipped", error: "This month's DataForSEO budget is used up." }
       else {
         try {
-          sources.dataforseo = await readDataForSeo(db, scan.id, ctx.domain, s.country_location_code, s.language_code, call)
+          sources.dataforseo = await readDataForSeo(db, scan.id, ctx.domain, place.countryLocationCode, place.language, call)
         } catch (e) {
           console.error("[rankings] scan: DataForSEO failed", scan.id, e)
           sources.dataforseo = { state: "failed", error: dfsReason(e) }
@@ -218,7 +258,8 @@ export async function runScan(db: Db, scan: Scan): Promise<boolean> {
       else if (!hasZernioApiKey()) sources.search_console = { state: "skipped", error: "Zernio isn't set up." }
       else {
         try {
-          const country = s.gsc_country_only ? iso3(ctx.countryIso) : null
+          // Home follows the "this country only" setting; another location always filters to its country.
+          const country = !place.isHome || s.gsc_country_only ? iso3(place.countryIso) : null
           const res = await gscSearchAnalytics({
             accountId: gsc.zernio_account_id,
             fromDate: window.fromDate,
@@ -246,7 +287,9 @@ export async function runScan(db: Db, scan: Scan): Promise<boolean> {
 
     // 3. Google Business Profile search keywords (through Zernio)
     if (!finalDone("google_business")) {
-      if (!gbpAccounts.length) sources.google_business = { state: "not_connected" }
+      if (!place.isHome)
+        sources.google_business = { state: "skipped", error: "Business Profile keywords are read for the home location only." }
+      else if (!gbpAccounts.length) sources.google_business = { state: "not_connected" }
       else if (!hasZernioApiKey()) sources.google_business = { state: "skipped", error: "Zernio isn't set up." }
       else {
         try {
@@ -267,13 +310,13 @@ export async function runScan(db: Db, scan: Scan): Promise<boolean> {
 
     // 4. Fill the gaps, judge, count
     const rows = await loadRows(db, scan.id)
-    await fillMetrics(db, rows, s, call)
+    await fillMetrics(db, rows, place, call)
     const judgeCtx = {
       topics: s.topic_terms,
       negatives: s.negative_terms,
       brandTerms: brandTermsFor(ctx.name, ctx.domain, s.brand_terms),
-      city: ctx.city,
-      country: countryName(ctx.countryIso),
+      city: place.city,
+      country: countryName(place.countryIso),
     }
     const tally: Record<Verdict, number> = { keep: 0, quick_win: 0, brand: 0, watch: 0, skip: 0 }
     const judged: ScanRow[] = rows.map((r) => {
@@ -431,11 +474,11 @@ async function loadRows(db: Db, scanId: string): Promise<ScanRow[]> {
 async function fillMetrics(
   db: Db,
   rows: ScanRow[],
-  s: Tables<"rank_settings">,
+  s: Pick<ScanPlace, "locationCode" | "countryLocationCode" | "language">,
   call: { clientId: string; ref: string },
 ) {
   if (!rows.length) return
-  const lang = s.language_code
+  const lang = s.language
   const since = new Date(Date.now() - CACHE_DAYS * 86_400_000).toISOString()
   const byNorm = new Map(rows.map((r) => [r.keyword_norm, r]))
   const norms = rows.map((r) => r.keyword_norm)
@@ -451,11 +494,11 @@ async function fillMetrics(
     for (const m of data ?? []) {
       const r = byNorm.get(m.keyword_norm)
       if (!r) continue
-      if (m.source === "google_ads" && m.location_code === s.location_code && m.fetched_at >= since) {
+      if (m.source === "google_ads" && m.location_code === s.locationCode && m.fetched_at >= since) {
         r.city_volume ??= m.search_volume
         r.cpc ??= m.cpc === null ? null : Number(m.cpc)
       }
-      if (m.source === "labs" && m.location_code === s.country_location_code) {
+      if (m.source === "labs" && m.location_code === s.countryLocationCode) {
         r.national_volume ??= m.search_volume
         r.difficulty ??= m.keyword_difficulty
         r.intent ??= intentOf(m.main_intent)
@@ -466,11 +509,11 @@ async function fillMetrics(
   if (!hasDataForSeo() || (await overBudget(db))) return
 
   // City volumes (Google Ads), most searched first.
-  if (s.location_code !== null) {
+  if (s.locationCode !== null) {
     const missing = rows.filter((r) => r.city_volume === null || r.city_volume === undefined).sort((a, b) => demand(b) - demand(a)).slice(0, PAID_LOOKUPS)
     if (missing.length) {
       try {
-        const found = await adsSearchVolume(db, missing.map((r) => r.keyword_norm), s.location_code, lang, call)
+        const found = await adsSearchVolume(db, missing.map((r) => r.keyword_norm), s.locationCode, lang, call)
         const now = new Date().toISOString()
         const metrics: TablesInsert<"keyword_metrics">[] = []
         const seen = new Set<string>()
@@ -482,7 +525,7 @@ async function fillMetrics(
           r.cpc ??= f.cpc
           seen.add(k)
           metrics.push({
-            keyword_norm: k, location_code: s.location_code, language_code: lang, source: "google_ads",
+            keyword_norm: k, location_code: s.locationCode, language_code: lang, source: "google_ads",
             search_volume: f.search_volume, monthly_searches: (f.monthly_searches ?? null) as Json, cpc: f.cpc,
             competition: f.competition_index !== null ? Math.min(1, Math.max(0, f.competition_index / 100)) : null,
             competition_level: f.competition && ["LOW", "MEDIUM", "HIGH"].includes(f.competition) ? f.competition : null,
@@ -492,7 +535,7 @@ async function fillMetrics(
         for (const r of missing) {
           if (seen.has(r.keyword_norm)) continue
           r.city_volume = 0
-          metrics.push({ keyword_norm: r.keyword_norm, location_code: s.location_code, language_code: lang, source: "google_ads", search_volume: 0, fetched_at: now })
+          metrics.push({ keyword_norm: r.keyword_norm, location_code: s.locationCode, language_code: lang, source: "google_ads", search_volume: 0, fetched_at: now })
         }
         for (let i = 0; i < metrics.length; i += 500) await db.from("keyword_metrics").upsert(metrics.slice(i, i + 500))
       } catch (e) {
@@ -502,7 +545,7 @@ async function fillMetrics(
   }
 
   // Intent (Labs), for keywords that still have none.
-  if (s.country_location_code !== null && !(await overBudget(db))) {
+  if (s.countryLocationCode !== null && !(await overBudget(db))) {
     const missing = rows.filter((r) => !r.intent).sort((a, b) => demand(b) - demand(a)).slice(0, PAID_LOOKUPS)
     if (missing.length) {
       try {
@@ -523,7 +566,7 @@ async function fillMetrics(
           const intent = intentOf(it.keyword_intent?.label)
           if (!r || !intent) continue
           r.intent = intent
-          metrics.push({ keyword_norm: k, location_code: s.country_location_code, language_code: lang, source: "labs", main_intent: intent, fetched_at: now })
+          metrics.push({ keyword_norm: k, location_code: s.countryLocationCode, language_code: lang, source: "labs", main_intent: intent, fetched_at: now })
         }
         for (let i = 0; i < metrics.length; i += 500) await db.from("keyword_metrics").upsert(metrics.slice(i, i + 500))
       } catch (e) {

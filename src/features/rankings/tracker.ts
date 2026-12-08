@@ -12,6 +12,7 @@ import { matchesDomain, normalizeHost } from "@/lib/dataforseo/domains"
 import type { Json, Tables } from "@/lib/supabase/database.types"
 import { ENGINES, LOOKUP_COST_USD } from "./constants"
 import { ensureRankSettings } from "./setup"
+import { refreshVolumes } from "./volumes"
 
 /**
  * Weekly rank tracking (docs/plans/rankings/02-rank-tracking.md).
@@ -234,6 +235,23 @@ export async function startRun(db: Db, run: Run): Promise<void> {
           await db.from("rank_checks").update({ tasks_failed: notCreated }).eq("id", check.id)
         }
       }
+    }
+
+    // Monthly searches in each location, for keywords with none there yet (or a stale one).
+    // A failure here never fails the run.
+    try {
+      await refreshVolumes(
+        db,
+        run.client_id,
+        plan.map((p) => ({
+          locationCode: p.market.location_code,
+          language: p.market.language_code,
+          keywords: p.keywords.map((k) => k.phrase),
+        })),
+        run.id,
+      )
+    } catch (e) {
+      console.error("[rankings] could not refresh search volumes", run.id, e)
     }
   } catch (e) {
     console.error("[rankings] run failed to start", run.id, e)

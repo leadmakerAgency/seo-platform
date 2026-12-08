@@ -2,8 +2,8 @@
 
 Status: **being built.** Written 2026-12-08 from the code as it was then (migrations up to `0090`).
 Phase 0 done (`01-research.md`), phase 1 done (`02-data-model.md`), phase 2 done
-(`03-weekly-check.md`). Phases 3 and 4 built (`04-settings.md`, `05-rankings-tab.md`); they ship
-together (browser check skipped).
+(`03-weekly-check.md`). Phases 3 and 4 done and pushed (`04-settings.md`, `05-rankings-tab.md`;
+browser check skipped). Phase 5 built (`06-research.md`, migration `0094`).
 
 ## What we're building
 
@@ -65,7 +65,7 @@ After this change a client has a list of **search locations** ("markets"):
 | Monthly report | Rankings section from the home location | `reports/gather/rankings.ts` |
 | Cron | Due runs need `location_code` | `api/cron/rankings`, `dfs_queue_due_runs` |
 
-## Data model (migrations `0091`–`0094`)
+## Data model (migrations `0091`–`0095`)
 
 ### `0091_rank_markets.sql`
 
@@ -110,7 +110,7 @@ After this change a client has a list of **search locations** ("markets"):
 
 **Compatibility for one release:** the location columns on `rank_settings` stay and are kept
 equal to the home location by a trigger. Code we haven't moved yet (and a deploy that
-overlaps the migration) keeps working. `0094` drops them once nothing reads them.
+overlaps the migration) keeps working. `0095` drops them once nothing reads them.
 
 ### `0092_rank_markets_functions.sql`
 
@@ -146,7 +146,11 @@ overlaps the migration) keeps working. `0094` drops them once nothing reads them
 - **`keyword_first_ranks`**: returns `market_id` too, so "start" is per location.
 - **`private.rank_place`**: takes `p_market_id` (home when null), for the Overview.
 
-### `0094` (phase 7)
+### `0094_rank_markets_research.sql` (phase 5)
+
+Research runs, scans and keyword ideas get `market_id`. See `06-research.md`.
+
+### `0095` (phase 7)
 
 Drops the old location columns from `rank_settings` and the mirror trigger, once no code reads
 them. A separate deploy.
@@ -305,7 +309,7 @@ Each phase gets its own doc in this folder when it's built and is pushed only wh
 | 4 | **Rankings tab:** the switcher, per-location queries, keyword locations (add dialog, detail sheet, bulk), CSV | Usable in the browser, light and dark |
 | 5 | **Volumes, research, scan** per location | Research run for an extra location |
 | 6 | **Overview, Dashboard, monthly report** blocks | Report with two locations checked in the PDF |
-| 7 | **Clean-up:** `0094` drops the old columns; docs (`architecture.md`, `CLAUDE.md`); final checks | Build on a clean copy |
+| 7 | **Clean-up:** `0095` drops the old columns; docs (`architecture.md`, `CLAUDE.md`); final checks | Build on a clean copy |
 
 ## Checks
 
@@ -327,7 +331,7 @@ Each phase gets its own doc in this folder when it's built and is pushed only wh
 ## Risks
 
 - **Old readers during the deploy.** The mirror columns keep the old code correct until it's all
-  moved; `0094` only comes after.
+  moved; `0095` only comes after.
 - **`dfs_finalize_runs` picks "the" Google check.** With several locations it must loop per
   location. Phase 2 rewrites it with tests, or a run would compare Canada with the US.
 - **Cost surprises.** The estimate on Add, the weekly total and the existing budget stop.

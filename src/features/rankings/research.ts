@@ -6,10 +6,12 @@ import { normalizeHost } from "@/lib/dataforseo/domains"
 import type { Json, Tables, TablesInsert } from "@/lib/supabase/database.types"
 import { intentOf, type Intent } from "./constants"
 import { hasNegative, scoreKeyword, topicOf } from "./scoring"
+import { loadRunMarket } from "./run-market"
 import { ensureRankSettings, syncAndResolve } from "./setup"
 
 /**
- * "Find better keywords" (docs/plans/rankings/03-keyword-research.md).
+ * "Find better keywords" (docs/plans/rankings/03-keyword-research.md), for one search location
+ * (docs/plans/rankings-countries/06-research.md): Labs in its country, Ads volume for its place.
  * One run per client at a time, claimed by public.dfs_claim_research_run(); each step
  * bumps the heartbeat so cron can resume a run whose worker died (3 attempts max).
  */
@@ -130,12 +132,17 @@ class Pool {
  * as Labs-shaped items for the pool. Sources: "ranked" (DataForSEO), "search_console",
  * "google_business".
  */
-async function keywordsFromRecentScan(db: Db, clientId: string): Promise<{ item: Rec; source: string }[] | null> {
+async function keywordsFromRecentScan(
+  db: Db,
+  clientId: string,
+  marketId: string,
+): Promise<{ item: Rec; source: string }[] | null> {
   const since = new Date(Date.now() - 14 * 86_400_000).toISOString()
   const { data: scan } = await db
     .from("rank_scans")
     .select("id, sources")
     .eq("client_id", clientId)
+    .eq("market_id", marketId)
     .in("status", ["done", "partial"])
     .gte("finished_at", since)
     .order("finished_at", { ascending: false })
@@ -210,29 +217,37 @@ export async function runResearch(db: Db, run: ResearchRun): Promise<void> {
     }
     const s = ctx.settings
     if (!ctx.domain) throw new Error("Add the client's website first (Edit details on the Overview).")
-    if (s.country_location_code === null) throw new Error("The client's country isn't available in DataForSEO.")
+    const market = await loadRunMarket(db, run.client_id, run.market_id, { table: "keyword_research_runs", id: run.id })
+    if (!market) throw new Error("The client's location isn't set. Pick it in Rankings settings.")
+    if (market.countryLocationCode === null) throw new Error("This country isn't available in DataForSEO Labs.")
 
-    const country = s.country_location_code
-    const lang = s.language_code
+    const country = market.countryLocationCode
+    const lang = market.language
     const call = { clientId: run.client_id, ref: run.id }
     const topics = s.topic_terms
-    const cityName = (ctx.city ?? "").trim().toLowerCase()
+    const cityName = ((market.isHome ? ctx.city : market.city) ?? "").trim().toLowerCase()
     const pool = new Pool()
 
-    const { data: tracked } = await db
+    // Tracked keywords checked in this location.
+    const { data: here } = await db.from("keyword_markets").select("keyword_id").eq("market_id", market.id)
+    const hereIds = new Set((here ?? []).map((r) => r.keyword_id))
+    const { data: allTracked } = await db
       .from("keywords")
       .select("id, phrase")
       .eq("client_id", run.client_id)
       .is("archived_at", null)
       .eq("tracked", true)
+    const tracked = (allTracked ?? []).filter((k) => hereIds.has(k.id))
 
     await db
       .from("keyword_research_runs")
       .update({
         params: {
           domain: ctx.domain,
+          market_id: market.id,
+          place: market.locationName,
           country_location_code: country,
-          city_location_code: s.location_code,
+          city_location_code: market.locationCode,
           language: lang,
           topics,
           negatives: s.negative_terms,
@@ -243,7 +258,7 @@ export async function runResearch(db: Db, run: ResearchRun): Promise<void> {
     // 1. What the site already ranks for. A ranking scan from the last 14 days is reused (no
     // second payment); it also brings Search Console and Business Profile keywords.
     if (await overBudget(db)) throw new Error("This month's DataForSEO budget is used up.")
-    const reused = await keywordsFromRecentScan(db, run.client_id)
+    const reused = await keywordsFromRecentScan(db, run.client_id, market.id)
     if (reused) {
       for (const r of reused) pool.add(r.item, r.source)
       counts.ranked = reused.length
@@ -400,7 +415,8 @@ export async function runResearch(db: Db, run: ResearchRun): Promise<void> {
 
     // 6. Searches a month in the client's city (Google Ads), cached for 35 days.
     const local = new Map<string, number | null>()
-    if (s.location_code !== null) {
+    const localCode = market.locationCode
+    {
       const wanted = [
         ...kept.filter((c) => trackedNorms.has(c.norm)),
         ...kept.filter((c) => !trackedNorms.has(c.norm)).sort((a, b) => (b.nationalVolume ?? 0) - (a.nationalVolume ?? 0)),
@@ -413,7 +429,7 @@ export async function runResearch(db: Db, run: ResearchRun): Promise<void> {
           .from("keyword_metrics")
           .select("keyword_norm, search_volume")
           .eq("source", "google_ads")
-          .eq("location_code", s.location_code)
+          .eq("location_code", localCode)
           .eq("language_code", lang)
           .gte("fetched_at", since)
           .in("keyword_norm", wanted.slice(i, i + 500))
@@ -421,13 +437,13 @@ export async function runResearch(db: Db, run: ResearchRun): Promise<void> {
       }
       const missing = wanted.filter((k) => !local.has(k))
       if (missing.length && !(await overBudget(db))) {
-        const rows = await adsSearchVolume(db, missing.slice(0, 1000), s.location_code, lang, call)
+        const rows = await adsSearchVolume(db, missing.slice(0, 1000), localCode, lang, call)
         const now = new Date().toISOString()
         const metrics: TablesInsert<"keyword_metrics">[] = rows.map((r) => {
           local.set(norm(r.keyword), r.search_volume)
           return {
             keyword_norm: norm(r.keyword),
-            location_code: s.location_code!,
+            location_code: localCode,
             language_code: lang,
             source: "google_ads",
             search_volume: r.search_volume,
@@ -442,7 +458,7 @@ export async function runResearch(db: Db, run: ResearchRun): Promise<void> {
         for (const k of missing.slice(0, 1000)) {
           if (!local.has(k)) {
             local.set(k, 0)
-            metrics.push({ keyword_norm: k, location_code: s.location_code!, language_code: lang, source: "google_ads", search_volume: 0, fetched_at: now })
+            metrics.push({ keyword_norm: k, location_code: localCode, language_code: lang, source: "google_ads", search_volume: 0, fetched_at: now })
           }
         }
         for (let i = 0; i < metrics.length; i += 500) {
@@ -497,10 +513,12 @@ export async function runResearch(db: Db, run: ResearchRun): Promise<void> {
       .from("keyword_candidates")
       .select("keyword_norm")
       .eq("client_id", run.client_id)
+      .eq("market_id", market.id)
     const existing = new Set((existingRows ?? []).map((r) => r.keyword_norm))
     const now = new Date().toISOString()
     const toRow = (x: (typeof best)[number]) => ({
       client_id: run.client_id,
+      market_id: market.id,
       keyword_norm: x.c.norm,
       phrase: x.c.phrase,
       topic: topicOf(x.c.norm, topics),
@@ -536,7 +554,7 @@ export async function runResearch(db: Db, run: ResearchRun): Promise<void> {
     for (let i = 0; i < seen.length; i += 200) {
       // Existing rows keep their status (tracked / dismissed) and first run.
       const { error } = await db.from("keyword_candidates").upsert(seen.slice(i, i + 200).map(toRow), {
-        onConflict: "client_id,keyword_norm",
+        onConflict: "client_id,market_id,keyword_norm",
       })
       if (error) throw new Error(`Could not update suggestions: ${error.message}`)
     }
@@ -562,7 +580,12 @@ export async function runResearch(db: Db, run: ResearchRun): Promise<void> {
       actor_id: run.created_by,
       client_id: run.client_id,
       action: "keyword.research_finished",
-      meta: { saved: best.length, new: fresh.length, cost: Math.round(cost * 100) / 100 } as Json,
+      meta: {
+        saved: best.length,
+        new: fresh.length,
+        cost: Math.round(cost * 100) / 100,
+        ...(market.isHome ? {} : { place: market.locationName }),
+      } as Json,
     })
     if (run.created_by) {
       await db.from("notifications").insert({

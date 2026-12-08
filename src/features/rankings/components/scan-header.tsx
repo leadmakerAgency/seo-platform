@@ -55,6 +55,8 @@ const STAGES = [
 /** The top of Rankings → Ranking now: what the scan is, its sources, and the scan in progress. */
 export function ScanHeader({
   clientId,
+  marketId = null,
+  place = null,
   overview,
   connectionsHref,
   canManage,
@@ -62,6 +64,9 @@ export function ScanHeader({
   download,
 }: {
   clientId: string
+  marketId?: string | null
+  /** "Toronto" when the location shown isn't home. */
+  place?: string | null
   overview: ScanOverview
   connectionsHref: string
   canManage: boolean
@@ -71,7 +76,9 @@ export function ScanHeader({
 }) {
   const titleId = useId()
   const [pending, start] = useTransition()
-  const { latest, open } = overview
+  const { latest } = overview
+  // One scan runs per client at a time; one for another location only blocks the button.
+  const open = overview.openPlace ? null : overview.open
   const now = new Date(nowIso)
 
   // Remember the scan that was running, so its end gets a clear "finished" line.
@@ -83,7 +90,9 @@ export function ScanHeader({
     setPrevOpenId(openId)
   }
 
-  const scanBlocked = open
+  const scanBlocked = overview.openPlace
+    ? `A scan for ${overview.openPlace.split(",")[0]} is running now. Scan here when it's done.`
+    : open
     ? "A scan is running now."
     : !overview.hasWebsite && !overview.gscAccounts.some((a) => a.status === "connected") && !overview.hasGbp
       ? "Add the website, or connect Search Console or Business Profile first."
@@ -119,13 +128,14 @@ export function ScanHeader({
             <div className="flex min-w-0 flex-col gap-1.5">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <h2 id={titleId} className="font-heading text-lg leading-7 font-semibold">
-                  What this client already ranks for
+                  What this client already ranks for{place ? ` in ${place}` : ""}
                 </h2>
                 <StatusTag tone={state.tone}>{state.label}</StatusTag>
               </div>
               <p className="max-w-[72ch] text-sm text-muted-foreground">
                 Every search the website and the Maps listing show up for, from DataForSEO, Google Search Console and the
-                Business Profile. Good ones are marked Keep, so they&apos;re never swapped out as weak.
+                Business Profile{place ? " (read for the home location only)" : ""}. Good ones are marked Keep, so
+                they&apos;re never swapped out as weak.
               </p>
             </div>
           </div>
@@ -137,7 +147,7 @@ export function ScanHeader({
                 title={scanBlocked ?? undefined}
                 onClick={() =>
                   start(async () => {
-                    const r = await requestRankScan(clientId)
+                    const r = await requestRankScan(clientId, marketId)
                     if (r.ok) toast.success("Scan started. It usually takes a minute or two.")
                     else toast.error(r.error)
                   })

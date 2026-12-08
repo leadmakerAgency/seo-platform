@@ -24,8 +24,16 @@ export type LocationsContext = {
   canManage: boolean
 }
 
-/** Chips above the keyword table; shown only with two or more locations. */
-export function MarketSwitcher({ ctx, baseHref }: { ctx: LocationsContext; baseHref: string }) {
+/** Chips under the section tabs; shown only with two or more locations. */
+export function MarketSwitcher({
+  ctx,
+  baseHref,
+  tab = "keywords",
+}: {
+  ctx: LocationsContext
+  baseHref: string
+  tab?: "keywords" | "now" | "research"
+}) {
   return (
     <nav aria-label="Search location" className="flex flex-wrap items-center gap-1.5">
       <MapPin className="mr-1 size-4 text-muted-foreground" aria-hidden />
@@ -34,7 +42,7 @@ export function MarketSwitcher({ ctx, baseHref }: { ctx: LocationsContext; baseH
         return (
           <Link
             key={m.id}
-            href={m.isHome ? `${baseHref}?tab=keywords` : `${baseHref}?tab=keywords&market=${m.slug}`}
+            href={m.isHome ? `${baseHref}?tab=${tab}` : `${baseHref}?tab=${tab}&market=${m.slug}`}
             scroll={false}
             aria-current={active ? "page" : undefined}
             title={m.label}

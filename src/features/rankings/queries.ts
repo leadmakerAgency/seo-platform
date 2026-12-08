@@ -326,27 +326,24 @@ export type ResearchData = {
   overBudget: boolean
 }
 
-export async function getResearchData(clientId: string): Promise<ResearchData> {
+/** "Find better keywords" for one search location (null: the home one, or none yet). */
+export async function getResearchData(clientId: string, marketId: string | null = null): Promise<ResearchData> {
   const supabase = await createSupabaseServerClient()
+  const inMarket = <Q extends { eq: (c: "market_id", v: string) => Q }>(q: Q) => (marketId ? q.eq("market_id", marketId) : q)
   const [runs, candidates, dismissed, quota] = await Promise.all([
-    supabase
-      .from("keyword_research_runs")
-      .select("*")
-      .eq("client_id", clientId)
+    inMarket(supabase.from("keyword_research_runs").select("*").eq("client_id", clientId))
       .order("created_at", { ascending: false })
       .limit(1),
-    supabase
-      .from("keyword_candidates")
-      .select("*", { count: "exact" })
-      .eq("client_id", clientId)
+    inMarket(supabase.from("keyword_candidates").select("*", { count: "exact" }).eq("client_id", clientId))
       .neq("status", "dismissed")
       .order("score", { ascending: false })
       .limit(400),
-    supabase
-      .from("keyword_candidates")
-      .select("keyword_norm", { count: "exact", head: true })
-      .eq("client_id", clientId)
-      .eq("status", "dismissed"),
+    inMarket(
+      supabase
+        .from("keyword_candidates")
+        .select("keyword_norm", { count: "exact", head: true })
+        .eq("client_id", clientId),
+    ).eq("status", "dismissed"),
     supabase.rpc("research_quota", { p_client_id: clientId }),
   ])
   const q = (quota.data ?? {}) as { used?: number; limit?: number; over_budget?: boolean }
@@ -361,12 +358,11 @@ export async function getResearchData(clientId: string): Promise<ResearchData> {
   }
 }
 
-export async function getDismissed(clientId: string): Promise<Candidate[]> {
+export async function getDismissed(clientId: string, marketId: string | null = null): Promise<Candidate[]> {
   const supabase = await createSupabaseServerClient()
-  const { data } = await supabase
-    .from("keyword_candidates")
-    .select("*")
-    .eq("client_id", clientId)
+  let query = supabase.from("keyword_candidates").select("*").eq("client_id", clientId)
+  if (marketId) query = query.eq("market_id", marketId)
+  const { data } = await query
     .eq("status", "dismissed")
     .order("decided_at", { ascending: false })
     .limit(200)

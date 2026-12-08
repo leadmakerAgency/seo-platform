@@ -25,10 +25,13 @@ export function RankingsSectionTabs({
   base,
   active,
   tabs,
+  keep = "",
 }: {
   base: string
   active: RankingsTab
   tabs: { id: RankingsTab; count?: number }[]
+  /** Query kept on the tabs that follow the location switcher (e.g. "&market=ca"). */
+  keep?: string
 }) {
   return (
     <nav aria-label="Rankings sections" className="@container">
@@ -45,7 +48,7 @@ export function RankingsSectionTabs({
           return (
             <li key={id} className="min-w-0">
               <Link
-                href={`${base}?tab=${id}`}
+                href={`${base}?tab=${id}${id === "settings" ? "" : keep}`}
                 scroll={false}
                 aria-current={on ? "page" : undefined}
                 className={cn(

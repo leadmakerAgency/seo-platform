@@ -57,9 +57,18 @@ export function ResearchView({
   baseHref,
   nowIso,
   dismissedList,
+  marketId = null,
+  marketQuery = "",
+  place = null,
 }: {
   clientId: string
   clientSlug: string
+  /** The search location shown (null: home, or none yet). Research runs for it. */
+  marketId?: string | null
+  /** "&market=ca" for links, when not home. */
+  marketQuery?: string
+  /** "Toronto" when the location shown isn't home, for the wording. */
+  place?: string | null
   city: string | null
   /** The client's country (ISO alpha-2), for the national searches column. */
   country: string | null
@@ -97,7 +106,7 @@ export function ResearchView({
       <section className="flex flex-col gap-3 rounded-lg border bg-card p-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="text-[15px] font-semibold">Keyword research</h2>
+            <h2 className="text-[15px] font-semibold">Keyword research{place ? ` for ${place}` : ""}</h2>
             <p className="max-w-[70ch] text-sm text-muted-foreground">
               Looks at what the website already ranks for, ideas from the client&apos;s services and
               what local competitors rank for. Every keyword gets searches a month
@@ -112,7 +121,7 @@ export function ResearchView({
                   disabled={pending || Boolean(disabledReason)}
                   onClick={() =>
                     startTransition(async () => {
-                      const r = await runResearch(clientId)
+                      const r = await runResearch(clientId, marketId)
                       if (!r.ok) toast.error(r.error)
                       else toast.success("Research started. It takes a few minutes.")
                     })
@@ -171,10 +180,12 @@ export function ResearchView({
       {swaps.length > 0 && <Swaps swaps={swaps} canManage={canManage} />}
 
       {dismissedList ? (
-        <Dismissed clientId={clientId} clientSlug={clientSlug} list={dismissedList} total={research.dismissed} baseHref={baseHref} canManage={canManage} />
+        <Dismissed clientId={clientId} marketId={marketId} marketQuery={marketQuery} clientSlug={clientSlug} list={dismissedList} total={research.dismissed} baseHref={baseHref} canManage={canManage} />
       ) : (
         <Candidates
           clientId={clientId}
+          marketId={marketId}
+          marketQuery={marketQuery}
           candidates={research.candidates}
           tracked={tracked}
           limit={limit}
@@ -270,6 +281,8 @@ type Filters = CandidateFilters
 
 function Candidates({
   clientId,
+  marketId,
+  marketQuery,
   candidates,
   tracked,
   limit,
@@ -282,6 +295,8 @@ function Candidates({
   total,
 }: {
   clientId: string
+  marketId: string | null
+  marketQuery: string
   candidates: Candidate[]
   tracked: TrackedLite[]
   limit: number
@@ -310,7 +325,7 @@ function Candidates({
 
   function track(c: Candidate) {
     startTransition(async () => {
-      const r = await trackCandidate(clientId, c.keyword_norm)
+      const r = await trackCandidate(clientId, c.keyword_norm, marketId)
       if (!r.ok) toast.error(r.error)
       else toast.success(`Now tracking “${c.phrase}”. Its first check starts now.`)
     })
@@ -318,12 +333,12 @@ function Candidates({
 
   function dismiss(c: Candidate) {
     startTransition(async () => {
-      const r = await setCandidateDismissed(clientId, c.keyword_norm, true)
+      const r = await setCandidateDismissed(clientId, c.keyword_norm, true, "", marketId)
       if (!r.ok) return void toast.error(r.error)
       toast(`Dismissed “${c.phrase}”`, {
         action: {
           label: "Undo",
-          onClick: () => void setCandidateDismissed(clientId, c.keyword_norm, false),
+          onClick: () => void setCandidateDismissed(clientId, c.keyword_norm, false, "", marketId),
         },
       })
     })
@@ -339,7 +354,7 @@ function Candidates({
             : "Run keyword research to find keywords worth tracking."}
         </p>
         {dismissedCount > 0 && (
-          <Link href={`${baseHref}?tab=research&dismissed=1`} className="text-[13px] text-brand hover:underline">
+          <Link href={`${baseHref}?tab=research${marketQuery}&dismissed=1`} className="text-[13px] text-brand hover:underline">
             Show {formatNumber(dismissedCount)} dismissed
           </Link>
         )}
@@ -363,7 +378,7 @@ function Candidates({
           </p>
         </div>
         {dismissedCount > 0 && (
-          <Link href={`${baseHref}?tab=research&dismissed=1`} className="text-[13px] text-brand hover:underline">
+          <Link href={`${baseHref}?tab=research${marketQuery}&dismissed=1`} className="text-[13px] text-brand hover:underline">
             Show {formatNumber(dismissedCount)} dismissed
           </Link>
         )}
@@ -408,7 +423,7 @@ function Candidates({
             all={{
               count: total,
               fileName: csvFileName(clientSlug, "keyword-ideas"),
-              get: () => exportCandidatesCsv(clientId),
+              get: () => exportCandidatesCsv(clientId, { marketId }),
             }}
           />
         </div>
@@ -589,6 +604,8 @@ function ReplaceTrackedDialog({ candidate, tracked }: { candidate: Candidate; tr
 
 function Dismissed({
   clientId,
+  marketId,
+  marketQuery,
   clientSlug,
   list,
   total,
@@ -596,6 +613,8 @@ function Dismissed({
   canManage,
 }: {
   clientId: string
+  marketId: string | null
+  marketQuery: string
   clientSlug: string
   list: Candidate[]
   total: number
@@ -608,7 +627,7 @@ function Dismissed({
       <div className="flex flex-wrap items-end justify-between gap-2">
         <h2 className="text-[15px] font-semibold">Dismissed keywords</h2>
         <div className="flex items-center gap-3">
-          <Link href={`${baseHref}?tab=research`} className="text-[13px] text-brand hover:underline">
+          <Link href={`${baseHref}?tab=research${marketQuery}`} className="text-[13px] text-brand hover:underline">
             Back to all ideas
           </Link>
           <DownloadCsv
@@ -616,7 +635,7 @@ function Dismissed({
             all={{
               count: total,
               fileName: csvFileName(clientSlug, "dismissed-keywords"),
-              get: () => exportCandidatesCsv(clientId, { dismissed: true }),
+              get: () => exportCandidatesCsv(clientId, { dismissed: true, marketId }),
             }}
           />
         </div>
@@ -641,7 +660,7 @@ function Dismissed({
                   disabled={pending}
                   onClick={() =>
                     startTransition(async () => {
-                      const r = await setCandidateDismissed(clientId, c.keyword_norm, false)
+                      const r = await setCandidateDismissed(clientId, c.keyword_norm, false, "", marketId)
                       if (!r.ok) toast.error(r.error)
                       else toast.success(`“${c.phrase}” is back in the ideas`)
                     })

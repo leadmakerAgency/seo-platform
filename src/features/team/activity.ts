@@ -231,7 +231,7 @@ export function describeActivity(entry: ActivityLike): string {
     case "keyword.replaced":
       return `replaced the keyword “${str(m.from)}” with “${str(m.to)}”`
     case "keyword.research_finished":
-      return `ran keyword research: ${num(m.saved) || 0} keywords scored${Number(m.new) ? `, ${num(m.new)} new` : ""}`
+      return `ran keyword research${str(m.place) ? ` for ${place(m.place)}` : ""}: ${num(m.saved) || 0} keywords scored${Number(m.new) ? `, ${num(m.new)} new` : ""}`
     case "rank.check_requested":
       return "started a ranking check"
     case "rankings.settings_changed":
@@ -378,7 +378,7 @@ export function describeActivity(entry: ActivityLike): string {
     case "rank.scan_requested":
       return "started a ranking scan"
     case "rank.scan_finished":
-      return `finished a ranking scan: ${num(m.total)} keywords, ${num(m.keep)} to keep, ${num(m.quick_win)} quick wins`
+      return `finished a ranking scan${str(m.place) ? ` in ${place(m.place)}` : ""}: ${num(m.total)} keywords, ${num(m.keep)} to keep, ${num(m.quick_win)} quick wins`
     case "rank.scan_failed":
       return `ran a ranking scan that didn't finish${str(m.error) ? `: ${str(m.error)}` : ""}`
     case "rank.scan_settings_saved":

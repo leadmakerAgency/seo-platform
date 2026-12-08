@@ -4611,6 +4611,7 @@ export type Database = {
           keyword_norm: string
           last_seen_run: string | null
           local_volume: number | null
+          market_id: string
           national_volume: number | null
           phrase: string
           ranked_position: number | null
@@ -4639,6 +4640,7 @@ export type Database = {
           keyword_norm: string
           last_seen_run?: string | null
           local_volume?: number | null
+          market_id: string
           national_volume?: number | null
           phrase: string
           ranked_position?: number | null
@@ -4666,6 +4668,7 @@ export type Database = {
           keyword_norm?: string
           last_seen_run?: string | null
           local_volume?: number | null
+          market_id?: string
           national_volume?: number | null
           phrase?: string
           ranked_position?: number | null
@@ -4705,6 +4708,13 @@ export type Database = {
             columns: ["last_seen_run"]
             isOneToOne: false
             referencedRelation: "keyword_research_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_candidates_market_id_fkey"
+            columns: ["market_id"]
+            isOneToOne: false
+            referencedRelation: "rank_markets"
             referencedColumns: ["id"]
           },
         ]
@@ -4887,6 +4897,7 @@ export type Database = {
           finished_at: string | null
           heartbeat_at: string | null
           id: string
+          market_id: string | null
           params: Json
           started_at: string | null
           status: Database["public"]["Enums"]["research_status"]
@@ -4905,6 +4916,7 @@ export type Database = {
           finished_at?: string | null
           heartbeat_at?: string | null
           id?: string
+          market_id?: string | null
           params?: Json
           started_at?: string | null
           status?: Database["public"]["Enums"]["research_status"]
@@ -4922,6 +4934,7 @@ export type Database = {
           finished_at?: string | null
           heartbeat_at?: string | null
           id?: string
+          market_id?: string | null
           params?: Json
           started_at?: string | null
           status?: Database["public"]["Enums"]["research_status"]
@@ -4941,6 +4954,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_research_runs_market_id_fkey"
+            columns: ["market_id"]
+            isOneToOne: false
+            referencedRelation: "rank_markets"
             referencedColumns: ["id"]
           },
         ]
@@ -5805,6 +5825,7 @@ export type Database = {
           finished_at: string | null
           heartbeat_at: string | null
           id: string
+          market_id: string | null
           params: Json
           sources: Json
           started_at: string | null
@@ -5824,6 +5845,7 @@ export type Database = {
           finished_at?: string | null
           heartbeat_at?: string | null
           id?: string
+          market_id?: string | null
           params?: Json
           sources?: Json
           started_at?: string | null
@@ -5842,6 +5864,7 @@ export type Database = {
           finished_at?: string | null
           heartbeat_at?: string | null
           id?: string
+          market_id?: string | null
           params?: Json
           sources?: Json
           started_at?: string | null
@@ -5862,6 +5885,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rank_scans_market_id_fkey"
+            columns: ["market_id"]
+            isOneToOne: false
+            referencedRelation: "rank_markets"
             referencedColumns: ["id"]
           },
         ]
@@ -7975,6 +8005,7 @@ export type Database = {
           finished_at: string | null
           heartbeat_at: string | null
           id: string
+          market_id: string | null
           params: Json
           sources: Json
           started_at: string | null
@@ -8002,6 +8033,7 @@ export type Database = {
           finished_at: string | null
           heartbeat_at: string | null
           id: string
+          market_id: string | null
           params: Json
           started_at: string | null
           status: Database["public"]["Enums"]["research_status"]
@@ -8385,12 +8417,16 @@ export type Database = {
       request_keyword_research: {
         Args: {
           p_client_id: string
+          p_market_id?: string
           p_trigger?: Database["public"]["Enums"]["research_trigger"]
         }
         Returns: string
       }
       request_rank_check: { Args: { p_client_id: string }; Returns: string }
-      request_rank_scan: { Args: { p_client_id: string }; Returns: string }
+      request_rank_scan: {
+        Args: { p_client_id: string; p_market_id?: string }
+        Returns: string
+      }
       request_report: {
         Args: { p_client_id: string; p_month: string }
         Returns: string
@@ -8555,6 +8591,7 @@ export type Database = {
           p_client_id: string
           p_dismiss: boolean
           p_keyword_norm: string
+          p_market_id?: string
           p_reason?: string
         }
         Returns: undefined
@@ -8634,7 +8671,21 @@ export type Database = {
         }[]
       }
       track_candidate: {
-        Args: { p_client_id: string; p_keyword_norm: string }
+        Args: {
+          p_client_id: string
+          p_keyword_norm: string
+          p_market_id?: string
+        }
+        Returns: Json
+      }
+      track_keywords_here: {
+        Args: {
+          p_client_id: string
+          p_market_id?: string
+          p_phrases: string[]
+          p_source: Database["public"]["Enums"]["keyword_source"]
+          p_topic?: string
+        }
         Returns: Json
       }
       unblock_directory: { Args: { p_id: string }; Returns: number }
