@@ -1,8 +1,9 @@
 "use client"
 
-import { Check, LoaderCircle, MapPin } from "@/components/icons"
+import { LoaderCircle, MapPin } from "@/components/icons"
 import { useEffect, useId, useRef, useState } from "react"
 
+import { ProgressSweep, StageMark, useElapsed } from "@/components/common/run-progress-parts"
 import { Progress } from "@/components/ui/progress"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { formatNumber } from "@/lib/format"
@@ -204,39 +205,8 @@ function Bar({ value, label }: { value: number | null; label: string }) {
         aria-label={label}
         className="h-1.5 *:duration-700 *:ease-out motion-reduce:*:transition-none"
       />
-      {value === null && (
-        <span
-          className="pointer-events-none absolute inset-0 overflow-hidden rounded-full"
-          aria-hidden
-        >
-          <span className="absolute inset-y-0 left-0 hidden w-1/3 rounded-full bg-primary/70 motion-safe:block motion-safe:animate-progress-sweep" />
-          <span className="absolute inset-0 hidden bg-primary/25 motion-reduce:block" />
-        </span>
-      )}
+      {value === null && <ProgressSweep />}
     </div>
-  )
-}
-
-function StageMark({ state }: { state: "done" | "current" | "next" }) {
-  if (state === "done")
-    return (
-      <span
-        className="flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground"
-        aria-hidden
-      >
-        <Check className="size-2.5" strokeWidth={3} />
-      </span>
-    )
-  return (
-    <span
-      className={cn(
-        "flex size-4 items-center justify-center rounded-full border transition-colors",
-        state === "current" ? "border-primary bg-brand-soft" : "border-input bg-card",
-      )}
-      aria-hidden
-    >
-      {state === "current" && <span className="size-1.5 rounded-full bg-primary" />}
-    </span>
   )
 }
 
@@ -296,21 +266,4 @@ function useGlide(target: number) {
     return () => cancelAnimationFrame(frame)
   }, [target])
   return value
-}
-
-/** "Running 3 min", refreshed every 15 s; only on the client so the server render stays static. */
-function useElapsed(startedAt: string | null) {
-  const [now, setNow] = useState<number | null>(null)
-  useEffect(() => {
-    if (!startedAt) return
-    const update = () => setNow(Date.now())
-    update()
-    const timer = window.setInterval(update, 15_000)
-    return () => window.clearInterval(timer)
-  }, [startedAt])
-  if (!startedAt || now === null) return null
-  const mins = Math.floor((now - new Date(startedAt).getTime()) / 60_000)
-  if (mins < 1) return "Started just now"
-  if (mins < 60) return `Running ${mins} min`
-  return `Running ${Math.floor(mins / 60)} h ${mins % 60} min`
 }

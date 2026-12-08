@@ -1,56 +1,30 @@
 "use client"
 
-import {
-  ArrowDown,
-  ArrowUp,
-  CircleAlert,
-  Database,
-  ExternalLink,
-  Loader2,
-  Plus,
-  Radar,
-  Search,
-  Sparkles,
-  X,
-} from "@/components/icons"
+import { ArrowDown, ArrowUp, ExternalLink, Plus, Search, Sparkles, X } from "@/components/icons"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useMemo, useState, useTransition } from "react"
 import { toast } from "sonner"
 
-import { PlatformLogo } from "@/components/brand/platform-icons"
 import { StatStrip, type StatItem } from "@/components/common/stat-strip"
 import { StatusTag } from "@/components/common/status"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import { Progress } from "@/components/ui/progress"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { csvFileName } from "@/lib/csv"
-import { displayUrl, formatNumber, formatRelative } from "@/lib/format"
+import { displayUrl, formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { exportScanCsv, requestRankScan, scanKeywordHistory, trackScanKeywords } from "../actions"
+import { exportScanCsv, scanKeywordHistory, trackScanKeywords } from "../actions"
 import { lostCsv } from "../csv"
 import type { LostRow, ScanFilter, ScanOverview, ScanPageRow, ScanSummary } from "../scan-queries"
 import type { ScanSource } from "../scan-sources"
 import { VERDICT_META, type Verdict } from "../scan-verdicts"
 import { DownloadCsv } from "./download-csv"
+import { ScanHeader, SourceIcon, SOURCE_META, SOURCES } from "./scan-header"
 
 const VERDICTS: Verdict[] = ["keep", "quick_win", "brand", "watch", "skip"]
-const SOURCES: ScanSource[] = ["dataforseo", "search_console", "google_business"]
-const SOURCE_META: Record<ScanSource, { label: string; short: string }> = {
-  dataforseo: { label: "DataForSEO", short: "DataForSEO" },
-  search_console: { label: "Search Console", short: "Search Console" },
-  google_business: { label: "Business Profile", short: "Business Profile" },
-}
-const STEPS = ["Starting", "Reading DataForSEO", "Reading Search Console", "Reading Business Profile", "Judging keywords", "Finishing"]
-export const SCAN_ESTIMATE_USD = 0.15
-
-function SourceIcon({ source, className }: { source: ScanSource; className?: string }) {
-  if (source === "search_console") return <PlatformLogo platform="googlesearchconsole" className={cn("size-3.5", className)} />
-  if (source === "google_business") return <PlatformLogo platform="googlebusiness" className={cn("size-3.5", className)} />
-  return <Database className={cn("size-3.5 text-muted-foreground", className)} aria-hidden />
-}
+export { SCAN_ESTIMATE_USD } from "./scan-header"
 
 export function SourceBadges({ sources }: { sources: ScanSource[] }) {
   return (
@@ -120,7 +94,6 @@ export function ScanView({
   const [open, setOpen] = useState<ScanPageRow | null>(null)
   const latest = overview.latest
   const counts = latest?.counts ?? {}
-  const now = new Date(nowIso)
   const rows = useMemo(() => page?.rows ?? [], [page])
   const room = Math.max(0, keywordLimit - keywordsUsed)
 
@@ -130,14 +103,6 @@ export function ScanView({
     for (const [k, v] of Object.entries({ ...cur, ...patch })) if (v) sp.set(k, v)
     return `${baseHref}?${sp}`
   }
-
-  const scanBlocked = overview.open
-    ? "A scan is running now."
-    : !overview.hasWebsite && !overview.gscAccounts.some((a) => a.status === "connected") && !overview.hasGbp
-      ? "Add the website, or connect Search Console or Business Profile first."
-      : overview.manualUsed >= overview.manualLimit
-        ? `This client has used its ${overview.manualLimit} scans this month. The monthly scan still runs.`
-        : null
 
   const track = (phrases: string[]) =>
     start(async () => {
@@ -179,85 +144,30 @@ export function ScanView({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Header */}
-      <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-              <Radar className="size-4 text-brand" aria-hidden />
-              What this client already ranks for
-            </h2>
-            <p className="max-w-[78ch] text-sm text-muted-foreground">
-              Every search the website and the Maps listing show up for, from DataForSEO, Google Search Console and the
-              Business Profile. Good ones are marked Keep, so they&apos;re never swapped out as weak.
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {latest?.finished_at ? `Last scan ${formatRelative(latest.finished_at, now)}` : "Not scanned yet"}
-              {overview.settings?.scanAuto && overview.settings.scanNextAt
-                ? ` · next automatic scan ${formatRelative(overview.settings.scanNextAt, now)}`
-                : overview.settings && !overview.settings.scanAuto
-                  ? " · monthly scans are off"
-                  : ""}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {latest && (
-              <DownloadCsv
-                filtered={filtered}
-                shown={{
-                  count: showLost ? lost.length : (page?.total ?? 0),
-                  fileName: csvFileName(clientSlug, shownList, latest.created_at),
-                  get: () => (showLost ? lostCsv(lost) : exportScanCsv(clientId, latest.id, filter)),
-                }}
-                all={{
-                  count: counts.total ?? 0,
-                  fileName: csvFileName(clientSlug, "ranking-now", latest.created_at),
-                  get: () => exportScanCsv(clientId, latest.id),
-                }}
-              />
-            )}
-            {canManage && (
-              <Button
-                size="sm"
-                disabled={pending || Boolean(scanBlocked)}
-                title={scanBlocked ?? undefined}
-                onClick={() =>
-                  start(async () => {
-                    const r = await requestRankScan(clientId)
-                    if (r.ok) toast.success("Scan started. It usually takes a minute or two.")
-                    else toast.error(r.error)
-                  })
-                }
-              >
-                {overview.open ? <Loader2 className="animate-spin" /> : <Radar />}
-                {overview.open ? "Scanning…" : "Scan now"}
-              </Button>
-            )}
-          </div>
-        </div>
-        {canManage && !overview.open && (
-          <p className="text-xs text-muted-foreground">
-            About ${SCAN_ESTIMATE_USD.toFixed(2)} in DataForSEO · {Math.max(0, overview.manualLimit - overview.manualUsed)} of{" "}
-            {overview.manualLimit} manual scans left this month. Search Console and Business Profile are free.
-          </p>
-        )}
-        <SourceChips overview={overview} connectionsHref={connectionsHref} />
-        {overview.open && (
-          <div className="flex flex-col gap-1.5">
-            <p className="text-sm">
-              <span className="font-medium">{STEPS[overview.open.step] ?? "Scanning"}</span>
-              <span className="text-muted-foreground"> · this page updates by itself.</span>
-            </p>
-            <Progress value={((overview.open.step + 1) / STEPS.length) * 100} aria-label="Scan progress" className="max-w-md" />
-          </div>
-        )}
-        {latest?.status === "failed" && !overview.open && (
-          <p className="flex items-start gap-2 text-sm text-danger">
-            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            The last scan didn&apos;t finish{latest.error ? `: ${latest.error}` : "."}
-          </p>
-        )}
-      </div>
+      <ScanHeader
+        clientId={clientId}
+        overview={overview}
+        connectionsHref={connectionsHref}
+        canManage={canManage}
+        nowIso={nowIso}
+        download={
+          latest && (
+            <DownloadCsv
+              filtered={filtered}
+              shown={{
+                count: showLost ? lost.length : (page?.total ?? 0),
+                fileName: csvFileName(clientSlug, shownList, latest.created_at),
+                get: () => (showLost ? lostCsv(lost) : exportScanCsv(clientId, latest.id, filter)),
+              }}
+              all={{
+                count: counts.total ?? 0,
+                fileName: csvFileName(clientSlug, "ranking-now", latest.created_at),
+                get: () => exportScanCsv(clientId, latest.id),
+              }}
+            />
+          )
+        }
+      />
 
       {!latest || latest.status === "failed" ? (
         !overview.open && (
@@ -327,55 +237,6 @@ export function ScanView({
       />
     </div>
   )
-}
-
-function SourceChips({ overview, connectionsHref }: { overview: ScanOverview; connectionsHref: string }) {
-  const src = overview.latest?.sources ?? {}
-  const gscConnected = overview.gscAccounts.some((a) => a.status === "connected")
-  const chip = (s: ScanSource) => {
-    const st = src[s]
-    const connectedNow = s === "search_console" ? gscConnected : s === "google_business" ? overview.hasGbp : overview.hasWebsite
-    let text: string
-    let tone: "ok" | "muted" | "warn" = "muted"
-    let link: string | null = null
-    if (!st) {
-      if (!connectedNow && s !== "dataforseo") {
-        text = "Not connected"
-        link = connectionsHref
-      } else text = connectedNow ? "Ready for the next scan" : "No website on the client"
-    } else if (st.state === "done") {
-      tone = "ok"
-      text =
-        s === "dataforseo"
-          ? `${formatNumber(st.count ?? 0)} keywords${st.data_date ? ` · data from ${new Date(st.data_date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}`
-          : s === "search_console"
-            ? `${formatNumber(st.count ?? 0)} searches · 3 months`
-            : `${formatNumber(st.count ?? 0)} searches · 3 months`
-    } else if (st.state === "no_data") {
-      text = s === "dataforseo" ? "No data for this site yet" : "Nothing found"
-    } else if (st.state === "not_connected") {
-      text = "Not connected"
-      link = connectionsHref
-    } else {
-      tone = st.state === "failed" ? "warn" : "muted"
-      text = st.error ?? (st.state === "failed" ? "Didn't work this time" : "Skipped")
-    }
-    return (
-      <li key={s} className={cn("flex min-w-0 items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs", tone === "warn" && "border-warning/40 bg-warning-soft")}>
-        <SourceIcon source={s} />
-        <span className="font-medium">{SOURCE_META[s].label}</span>
-        <span className={cn("min-w-0 truncate", tone === "ok" ? "text-foreground" : "text-muted-foreground")} title={text}>
-          {text}
-        </span>
-        {link && (
-          <Link href={link} className="shrink-0 font-medium text-brand hover:underline">
-            Connect
-          </Link>
-        )}
-      </li>
-    )
-  }
-  return <ul className="flex flex-wrap gap-2">{SOURCES.map(chip)}</ul>
 }
 
 function Filters({ filter, href }: { filter: ScanFilter; href: (p: Partial<Record<"v" | "src" | "q" | "untracked", string | null>>) => string }) {
