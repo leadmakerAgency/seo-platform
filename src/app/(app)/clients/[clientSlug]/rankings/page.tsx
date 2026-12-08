@@ -15,6 +15,7 @@ import { getClientBySlug } from "@/features/clients/queries"
 import { OverviewRefresher } from "@/features/overview/components/overview-refresher"
 import { formatCheckDay } from "@/features/rankings/components/bits"
 import { AddKeywordsDialog, CheckNowButton } from "@/features/rankings/components/keyword-dialogs"
+import { MarketSwitcher, type LocationsContext } from "@/features/rankings/components/keyword-locations"
 import { KeywordsView, type KeywordFilter } from "@/features/rankings/components/keywords-view"
 import { ResearchView, type Swap, type TrackedLite } from "@/features/rankings/components/research-view"
 import { ScanSettings } from "@/features/rankings/components/scan-settings"
@@ -22,6 +23,8 @@ import { ScanView } from "@/features/rankings/components/scan-view"
 import { RankingsSectionTabs, type RankingsTab } from "@/features/rankings/components/section-tabs"
 import { SettingsView } from "@/features/rankings/components/settings-view"
 import { ENGINES } from "@/features/rankings/constants"
+import { getMarkets } from "@/features/rankings/markets"
+import { placeLabel, placeShort } from "@/features/rankings/place-names"
 import {
   getBudgetStatus,
   getDismissed,
@@ -103,8 +106,21 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   const filter: KeywordFilter = rawFilter && FILTERS.includes(rawFilter) ? rawFilter : "all"
   const showDismissed = tab === "research" && one(search.dismissed) === "1"
 
+  // Search locations: the Keywords tab shows one (?market=slug, home by default). The other
+  // tabs read the home location until research and the scan work per location (phase 5).
+  const md = await getMarkets(client.id)
+  const home = md.markets.find((m) => m.isHome) ?? null
+  const rawMarket = tab === "keywords" ? one(search.market) : undefined
+  const market = (rawMarket && md.markets.find((m) => m.slug === rawMarket)) || home
+  const several = md.markets.length > 1
+  const here =
+    tab === "keywords" && several && market
+      ? new Set([...md.keywordMarkets].filter(([, ids]) => ids.includes(market.id)).map(([id]) => id))
+      : null
+  const marketQuery = market && !market.isHome && tab === "keywords" ? `&market=${market.slug}` : ""
+
   const [data, research, budget, dismissed] = await Promise.all([
-    getRankingsData(client.id, client.city),
+    getRankingsData(client.id, market && !market.isHome ? placeShort(market.locationName) : client.city, market, here),
     getResearchData(client.id),
     tab === "settings" && isAdmin ? getBudgetStatus() : Promise.resolve(null),
     showDismissed ? getDismissed(client.id) : Promise.resolve(null),
@@ -146,7 +162,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
       : [null, []]
 
   const settings = data.settings
-  const engines = settings ? ENGINES.filter((e) => settings.engines.includes(e)) : ENGINES
+  const engines = market ? market.engines : settings ? ENGINES.filter((e) => settings.engines.includes(e)) : ENGINES
   const weak = data.keywords.filter((k) => k.weak.length > 0)
   const now = new Date()
   const researchRunning = research.lastRun?.status === "queued" || research.lastRun?.status === "running"
@@ -181,11 +197,11 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     .map(toOption)
   const suggested = Object.fromEntries([...swapMap].map(([id, c]) => [id, toOption(c)]))
 
-  const where = settings?.location_name?.split(",")[0] ?? null
+  const where = market ? market.locationName.split(",").slice(0, 2).join(", ") : null
   const describe = [
     settings?.paused
       ? "Weekly checks are paused"
-      : `Checked weekly on mobile${where ? ` from ${settings!.location_name!.split(",").slice(0, 2).join(", ")}` : ""}`,
+      : `Checked weekly on mobile${where ? ` from ${where}` : ""}${several && tab !== "keywords" ? ` and ${md.markets.length - 1} more` : ""}`,
     data.lastCheckAt ? `last check ${formatCheckDay(data.lastCheckAt)}` : null,
     !settings?.paused && settings?.next_run_at && data.keywords.length ? `next ${formatCheckDay(settings.next_run_at)}` : null,
   ]
@@ -194,7 +210,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
 
   const checkBlocked = !configured
     ? "DataForSEO isn't connected yet."
-    : !settings?.location_code
+    : !home
       ? "Pick the client's location in Settings first."
       : data.keywords.length === 0
         ? "Add keywords first."
@@ -202,8 +218,27 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           ? "A check is running now."
           : null
 
+  const marketChoices = md.markets.map((m) => ({ id: m.id, label: placeLabel(m.locationName), isHome: m.isHome }))
+  const keywordMarkets = Object.fromEntries(md.keywordMarkets)
+  const locations: LocationsContext | null =
+    several && market
+      ? {
+          clientId: client.id,
+          markets: md.markets.map((m) => ({
+            id: m.id,
+            slug: m.slug,
+            label: placeLabel(m.locationName),
+            short: placeShort(m.locationName),
+            isHome: m.isHome,
+          })),
+          activeId: market.id,
+          keywordMarkets,
+          canManage,
+        }
+      : null
+
   const tabs: { id: Tab; count?: number }[] = [
-    { id: "keywords", count: data.keywords.length },
+    { id: "keywords", count: data.keywords.length + data.notHere.length },
     { id: "now" },
     { id: "research", count: swaps.length || undefined },
     ...(canManage ? [{ id: "settings" as const }] : []),
@@ -220,14 +255,19 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
             <>
               {weak.length > 0 && (
                 <Button asChild variant="ghost">
-                  <Link href={`${base}?tab=keywords&show=weak`} scroll={false}>
+                  <Link href={`${base}?tab=keywords${marketQuery}&show=weak`} scroll={false}>
                     <CircleAlert className="text-warning" />
                     {weak.length} weak
                   </Link>
                 </Button>
               )}
               <CheckNowButton clientId={client.id} disabledReason={checkBlocked} />
-              <AddKeywordsDialog clientId={client.id} used={data.keywords.length} limit={data.limit} />
+              <AddKeywordsDialog
+                clientId={client.id}
+                used={data.keywords.length + data.notHere.length}
+                limit={data.limit}
+                markets={marketChoices}
+              />
             </>
           ) : undefined
         }
@@ -275,9 +315,10 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
       )}
 
       <RankingsSectionTabs base={base} active={tab} tabs={tabs} />
+      {tab === "keywords" && locations && <MarketSwitcher ctx={locations} baseHref={base} />}
 
       {tab === "keywords" &&
-        (data.keywords.length === 0 ? (
+        (data.keywords.length === 0 && data.notHere.length === 0 ? (
           <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed p-5 text-sm">
             <Search className="size-4 text-muted-foreground" aria-hidden />
             <div className="flex flex-col gap-1">
@@ -297,6 +338,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
                   clientId={client.id}
                   used={0}
                   limit={data.limit}
+                  markets={marketChoices}
                   trigger={<Button variant="outline">Add keywords</Button>}
                 />
               </div>
@@ -311,8 +353,10 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
             canManage={canManage}
             replaceOptions={replaceOptions}
             suggested={suggested}
-            country={client.country_code}
+            country={market?.countryIso ?? client.country_code}
             clientSlug={client.slug}
+            locations={locations}
+            notHere={data.notHere}
           />
         ))}
 
@@ -358,7 +402,9 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
             <SettingsView
               clientId={client.id}
               settings={settings}
-              countryIso={client.country_code}
+              markets={md.markets}
+              keywords={data.keywords.map((k) => ({ id: k.id, phrase: k.phrase }))}
+              keywordMarkets={keywordMarkets}
               budget={budget}
               nowIso={now.toISOString()}
             />

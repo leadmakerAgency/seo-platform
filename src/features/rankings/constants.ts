@@ -9,6 +9,17 @@ export type Intent = "informational" | "navigational" | "commercial" | "transact
 
 export const ENGINES: Engine[] = ["google", "google_maps", "bing"]
 
+/**
+ * DataForSEO price per keyword lookup, a little above what we actually pay (averages in
+ * docs/plans/rankings-countries/01-research.md). Used for the budget check before a run and
+ * for cost estimates.
+ */
+export const LOOKUP_COST_USD: Record<Engine, number> = {
+  google: 0.006,
+  google_maps: 0.0006,
+  bing: 0.0045,
+}
+
 export const ENGINE_META: Record<Engine, { label: string; short: string; depthLabel: string }> = {
   google: { label: "Google", short: "Google", depthLabel: "top 100" },
   google_maps: { label: "Google Maps", short: "Maps", depthLabel: "top 20" },

@@ -40,6 +40,21 @@ const num = (v: unknown) => (typeof v === "number" || typeof v === "string" ? St
 const listOf = (items: string[]) =>
   items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`
 
+/** "Toronto,Ontario,Canada" → "Toronto, Canada"; a country stays as it is. */
+const place = (v: unknown) => {
+  const parts = str(v)
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)
+  return parts.length > 1 ? `${parts[0]}, ${parts.at(-1)}` : parts[0] || "a location"
+}
+
+const MARKET_FIELD_WORDS: Record<string, string> = {
+  place: "the place",
+  engines: "the search engines",
+  language: "the language",
+}
+
 const TARGET_LABELS: Record<string, string> = {
   keywords: "keywords",
   ...Object.fromEntries(DELIVERABLES.map((k) => [k, DELIVERABLE_META[k].many])),
@@ -221,11 +236,52 @@ export function describeActivity(entry: ActivityLike): string {
       return "started a ranking check"
     case "rankings.settings_changed":
       return "changed the ranking settings"
+    case "rankings.market_added": {
+      const n = Number(m.keywords) || 0
+      return `started checking rankings from ${place(m.place)}${n ? ` for ${n} keyword${n === 1 ? "" : "s"}` : ""}`
+    }
+    case "rankings.market_changed": {
+      const fields = Array.isArray(m.fields)
+        ? (m.fields as unknown[]).map((f) => MARKET_FIELD_WORDS[String(f)]).filter(Boolean)
+        : []
+      return `changed ${fields.length ? listOf(fields) : "the settings"} for rankings from ${place(m.place)}`
+    }
+    case "rankings.market_removed":
+      return `stopped checking rankings from ${place(m.place)}`
+    case "rankings.home_changed":
+      return `made ${place(m.place)} the main ranking location`
+    case "rankings.keyword_markets_changed": {
+      const n = Number(m.keywords) || 0
+      const places = Array.isArray(m.places) ? (m.places as unknown[]).map(place) : []
+      const kw = `${n} keyword${n === 1 ? "" : "s"}`
+      const where = places.length ? listOf(places) : "other locations"
+      return m.mode === "remove"
+        ? `stopped checking ${kw} in ${where}`
+        : m.mode === "set"
+          ? `set where ${kw} ${n === 1 ? "is" : "are"} checked: ${where}`
+          : `started checking ${kw} in ${where}`
+    }
     case "rank.check_finished": {
       const into = Number(m.moved_into_top10) || 0
       const out = Number(m.moved_out_of_top10) || 0
       const what =
         m.scope === "partial" ? "checked the new keywords" : "finished the weekly ranking check"
+      // More than one location: the moves per place ("Canada: 2 into the top 10, 1 out").
+      if (Array.isArray(m.markets) && m.markets.length > 1) {
+        const places = (m.markets as Record<string, unknown>[])
+          .map((x) => {
+            const i = Number(x.moved_into_top10) || 0
+            const o = Number(x.moved_out_of_top10) || 0
+            const moves = [i ? `${i} into the Google top 10` : "", o ? `${o} out` : ""].filter(
+              Boolean,
+            )
+            return moves.length ? `${place(x.name)}: ${moves.join(", ")}` : ""
+          })
+          .filter(Boolean)
+        return places.length
+          ? `${what} in ${m.markets.length} locations. ${places.join("; ")}`
+          : `${what} in ${m.markets.length} locations`
+      }
       const parts = [
         into ? `${into} keyword${into === 1 ? "" : "s"} moved into the Google top 10` : "",
         out ? `${out} dropped out` : "",

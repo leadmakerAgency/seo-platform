@@ -68,9 +68,14 @@ function parseKeywords(text: string): string[] {
   ]
 }
 
+/**
+ * Adds keywords. New keywords are checked in every location; `marketIds` (when the client has
+ * more than one location) narrows that down right away, before their first check starts.
+ */
 export async function addKeywords(
   clientId: string,
   text: string,
+  marketIds?: string[],
 ): Promise<ActionResult<{ added: number; skipped: string[] }>> {
   const denied = await guard()
   if (denied) return { ok: false, error: denied }
@@ -85,6 +90,15 @@ export async function addKeywords(
   const { data, error } = await supabase.rpc("add_keywords", { p_client_id: clientId, p_phrases: phrases })
   if (error) return { ok: false, error: dbError(error, "Couldn't add the keywords. Try again.") }
   const r = data as { added?: string[]; skipped?: string[] }
+  if (marketIds?.length && (r.added ?? []).length && marketIds.every(isUuid)) {
+    const { error: placeError } = await supabase.rpc("set_keyword_markets", {
+      p_client_id: clientId,
+      p_keyword_ids: r.added!,
+      p_market_ids: marketIds,
+      p_mode: "set",
+    })
+    if (placeError) console.error("[rankings] could not set keyword locations", placeError.message)
+  }
   if ((r.added ?? []).length) startRunsSoon()
   refresh()
   return { ok: true, data: { added: r.added?.length ?? 0, skipped: r.skipped ?? [] } }

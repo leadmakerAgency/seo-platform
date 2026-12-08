@@ -4709,6 +4709,50 @@ export type Database = {
           },
         ]
       }
+      keyword_markets: {
+        Row: {
+          client_id: string
+          created_at: string
+          keyword_id: string
+          market_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          created_at?: string
+          keyword_id: string
+          market_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          keyword_id?: string
+          market_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "keyword_markets_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_markets_keyword_id_client_id_fkey"
+            columns: ["keyword_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "keywords"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "keyword_markets_market_id_client_id_fkey"
+            columns: ["market_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "rank_markets"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
       keyword_metrics: {
         Row: {
           competition: number | null
@@ -5399,6 +5443,7 @@ export type Database = {
           error: string | null
           id: string
           location: string | null
+          market_id: string
           run_id: string | null
           scope: Database["public"]["Enums"]["check_scope"]
           source: string
@@ -5419,6 +5464,7 @@ export type Database = {
           error?: string | null
           id?: string
           location?: string | null
+          market_id: string
           run_id?: string | null
           scope?: Database["public"]["Enums"]["check_scope"]
           source?: string
@@ -5438,6 +5484,7 @@ export type Database = {
           error?: string | null
           id?: string
           location?: string | null
+          market_id?: string
           run_id?: string | null
           scope?: Database["public"]["Enums"]["check_scope"]
           source?: string
@@ -5457,10 +5504,100 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "rank_checks_market_id_fkey"
+            columns: ["market_id"]
+            isOneToOne: false
+            referencedRelation: "rank_markets"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "rank_checks_run_id_fkey"
             columns: ["run_id"]
             isOneToOne: false
             referencedRelation: "rank_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rank_markets: {
+        Row: {
+          archived_at: string | null
+          archived_by: string | null
+          bing_location_code: number | null
+          client_id: string
+          country_iso: string
+          country_location_code: number | null
+          created_at: string
+          created_by: string | null
+          engines: Database["public"]["Enums"]["rank_engine"][]
+          id: string
+          is_home: boolean
+          language_code: string
+          location_code: number
+          location_name: string
+          position: number
+          slug: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          archived_by?: string | null
+          bing_location_code?: number | null
+          client_id: string
+          country_iso: string
+          country_location_code?: number | null
+          created_at?: string
+          created_by?: string | null
+          engines?: Database["public"]["Enums"]["rank_engine"][]
+          id?: string
+          is_home?: boolean
+          language_code?: string
+          location_code: number
+          location_name: string
+          position?: number
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          archived_by?: string | null
+          bing_location_code?: number | null
+          client_id?: string
+          country_iso?: string
+          country_location_code?: number | null
+          created_at?: string
+          created_by?: string | null
+          engines?: Database["public"]["Enums"]["rank_engine"][]
+          id?: string
+          is_home?: boolean
+          language_code?: string
+          location_code?: number
+          location_name?: string
+          position?: number
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rank_markets_archived_by_fkey"
+            columns: ["archived_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rank_markets_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rank_markets_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
             referencedColumns: ["id"]
           },
         ]
@@ -5476,6 +5613,7 @@ export type Database = {
           id: string
           keyword_ids: string[] | null
           keywords_count: number
+          market_ids: string[] | null
           scope: Database["public"]["Enums"]["check_scope"]
           started_at: string | null
           status: Database["public"]["Enums"]["rank_run_status"]
@@ -5492,6 +5630,7 @@ export type Database = {
           id?: string
           keyword_ids?: string[] | null
           keywords_count?: number
+          market_ids?: string[] | null
           scope: Database["public"]["Enums"]["check_scope"]
           started_at?: string | null
           status?: Database["public"]["Enums"]["rank_run_status"]
@@ -5507,6 +5646,7 @@ export type Database = {
           id?: string
           keyword_ids?: string[] | null
           keywords_count?: number
+          market_ids?: string[] | null
           scope?: Database["public"]["Enums"]["check_scope"]
           started_at?: string | null
           status?: Database["public"]["Enums"]["rank_run_status"]
@@ -7490,6 +7630,16 @@ export type Database = {
         Returns: Json
       }
       add_manual_site: { Args: { p: Json; p_client_id: string }; Returns: Json }
+      add_rank_market: {
+        Args: {
+          p_check_all?: boolean
+          p_client_id: string
+          p_engines: string[]
+          p_language: string
+          p_location_code: number
+        }
+        Returns: string
+      }
       ai_search_quota: { Args: { p_client_id: string }; Returns: Json }
       aiv_brand_insight: {
         Args: {
@@ -7596,6 +7746,7 @@ export type Database = {
         Args: { p_keyword_id: string; p_reason?: string }
         Returns: undefined
       }
+      archive_rank_market: { Args: { p_id: string }; Returns: undefined }
       backlink_quota: { Args: { p_client_id: string }; Returns: Json }
       backlink_run_history: {
         Args: { p_client_id: string; p_limit?: number }
@@ -7798,6 +7949,7 @@ export type Database = {
           id: string
           keyword_ids: string[] | null
           keywords_count: number
+          market_ids: string[] | null
           scope: Database["public"]["Enums"]["check_scope"]
           started_at: string | null
           status: Database["public"]["Enums"]["rank_run_status"]
@@ -7985,12 +8137,13 @@ export type Database = {
         Returns: boolean
       }
       keyword_first_ranks: {
-        Args: { p_client_id: string }
+        Args: { p_client_id: string; p_market_id?: string }
         Returns: {
           checked_at: string
           engine: Database["public"]["Enums"]["rank_engine"]
           first_position: number
           keyword_id: string
+          market_id: string
         }[]
       }
       month_progress_summary: {
@@ -8420,6 +8573,16 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_home_market: { Args: { p_id: string }; Returns: undefined }
+      set_keyword_markets: {
+        Args: {
+          p_client_id: string
+          p_keyword_ids: string[]
+          p_market_ids: string[]
+          p_mode: string
+        }
+        Returns: number
+      }
       set_review_intake: {
         Args: { p_client_id: string; p_on: boolean }
         Returns: string
@@ -8483,6 +8646,10 @@ export type Database = {
       update_aiv_settings: { Args: { p: Json }; Returns: undefined }
       update_backlink_target: {
         Args: { p_active: boolean; p_id: string; p_search_name: string }
+        Returns: undefined
+      }
+      update_rank_market: {
+        Args: { p: Json; p_id: string }
         Returns: undefined
       }
       update_rank_settings: {

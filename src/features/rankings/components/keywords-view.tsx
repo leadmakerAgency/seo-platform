@@ -13,6 +13,7 @@ import { countryShort, displayUrl, formatDate, formatNumber } from "@/lib/format
 import { cn } from "@/lib/utils"
 import { trackedKeywordsCsv } from "../csv"
 import { DownloadCsv } from "./download-csv"
+import { KeywordLocations, NotCheckedHere, type LocationsContext } from "./keyword-locations"
 import { ENGINE_META, type Engine } from "../constants"
 import type { TrackedKeyword } from "../queries"
 import { Difficulty, formatUsd, formatVolume, IntentTag, Position } from "./bits"
@@ -67,6 +68,8 @@ export function KeywordsView({
   suggested,
   country,
   clientSlug,
+  locations = null,
+  notHere = [],
 }: {
   keywords: TrackedKeyword[]
   engines: Engine[]
@@ -80,7 +83,15 @@ export function KeywordsView({
   /** The client's country (ISO alpha-2), for national estimates. */
   country: string | null
   clientSlug: string
+  /** Two or more search locations: the one shown, and where each keyword is checked. */
+  locations?: LocationsContext | null
+  /** Tracked keywords not checked in the location shown. */
+  notHere?: TrackedKeyword[]
 }) {
+  const active = locations?.markets.find((m) => m.id === locations.activeId) ?? null
+  // Keeps the picked location in every link of this tab.
+  const marketQuery = active && !active.isHome ? `&market=${active.slug}` : ""
+  const csvPlace = active && locations && locations.markets.length > 1 ? `-${active.slug}` : ""
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "google", dir: 1 })
   const [query, setQuery] = useState("")
   const [openId, setOpenId] = useState<string | null>(null)
@@ -106,7 +117,9 @@ export function KeywordsView({
   }
   const checked = keywords.filter((k) => g(k))
   const href = (f: KeywordFilter) =>
-    f === "all" || f === filter ? `${baseHref}?tab=keywords` : `${baseHref}?tab=keywords&show=${f}`
+    f === "all" || f === filter
+      ? `${baseHref}?tab=keywords${marketQuery}`
+      : `${baseHref}?tab=keywords${marketQuery}&show=${f}`
 
   const stats: StatItem[] = [
     { key: "top3", label: "Google top 3", count: count((k) => g(k)?.position, 3), href: href("top3"), selected: filter === "top3", note: note("google", 3) },
@@ -229,7 +242,7 @@ export function KeywordsView({
             {filter !== "all" && (
               <>
                 Showing {formatNumber(rows.length)} of {formatNumber(keywords.length)} ·{" "}
-                <Link href={`${baseHref}?tab=keywords`} scroll={false} className="text-brand hover:underline">
+                <Link href={`${baseHref}?tab=keywords${marketQuery}`} scroll={false} className="text-brand hover:underline">
                   Show all
                 </Link>
               </>
@@ -239,12 +252,12 @@ export function KeywordsView({
             filtered={filter !== "all" || query.trim() !== ""}
             shown={{
               count: rows.length,
-              fileName: csvFileName(clientSlug, `tracked-keywords-${filter === "all" ? "filtered" : filter}`),
+              fileName: csvFileName(clientSlug, `tracked-keywords${csvPlace}-${filter === "all" ? "filtered" : filter}`),
               get: () => trackedKeywordsCsv(rows, engines, country),
             }}
             all={{
               count: keywords.length,
-              fileName: csvFileName(clientSlug, "tracked-keywords"),
+              fileName: csvFileName(clientSlug, `tracked-keywords${csvPlace}`),
               get: () => trackedKeywordsCsv(keywords, engines, country),
             }}
           />
@@ -334,13 +347,15 @@ export function KeywordsView({
             {rows.length === 0 && (
               <tr>
                 <td colSpan={engines.length + 4} className="px-3 py-6 text-sm text-muted-foreground">
-                  No keywords match. <Link href={`${baseHref}?tab=keywords`} scroll={false} className="text-brand hover:underline">Show all</Link>
+                  No keywords match. <Link href={`${baseHref}?tab=keywords${marketQuery}`} scroll={false} className="text-brand hover:underline">Show all</Link>
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
+
+      {locations && <NotCheckedHere ctx={locations} keywords={notHere} />}
 
       <Sheet open={Boolean(open)} onOpenChange={(o) => !o && setOpenId(null)}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-[560px]">
@@ -353,6 +368,7 @@ export function KeywordsView({
               options={replaceOptions.filter((o) => !open.topic || !o.topic || o.topic === open.topic)}
               suggested={suggested[open.id] ?? null}
               onClose={() => setOpenId(null)}
+              locations={locations}
             />
           )}
         </SheetContent>
@@ -369,6 +385,7 @@ function KeywordDetails({
   options,
   suggested,
   onClose,
+  locations,
 }: {
   k: TrackedKeyword
   engines: Engine[]
@@ -377,6 +394,7 @@ function KeywordDetails({
   options: ReplaceOption[]
   suggested: ReplaceOption | null
   onClose: () => void
+  locations: LocationsContext | null
 }) {
   const google = k.engines.google
   const features = google?.features.filter((f) => f !== "organic") ?? []
@@ -398,6 +416,9 @@ function KeywordDetails({
       </SheetHeader>
 
       <div className="flex flex-col gap-6 px-4 pb-6">
+        {locations && locations.markets.length > 1 && (
+          <KeywordLocations key={k.id} ctx={locations} keywordId={k.id} />
+        )}
         {(k.scan?.verdict === "keep" || k.scan?.verdict === "quick_win") && (
           <div className="flex gap-3 rounded-lg border border-success/30 bg-success-soft p-3 text-sm">
             <div className="flex flex-col gap-1">

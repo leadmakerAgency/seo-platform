@@ -3,6 +3,7 @@ import "server-only"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import type { Tables } from "@/lib/supabase/database.types"
 import { ENGINES, intentOf, type Engine, type Intent } from "./constants"
+import type { Market } from "./markets"
 import { scoreKeyword, weakReasons, type TrackedFacts } from "./scoring"
 
 /** Reads for the Rankings page. Everything goes through RLS (VAs see only their clients). */
@@ -60,7 +61,10 @@ export type CheckSummary = {
 
 export type RankingsData = {
   settings: Tables<"rank_settings"> | null
+  /** Keywords checked in the picked location (all tracked keywords when there's one). */
   keywords: TrackedKeyword[]
+  /** Tracked keywords not checked in the picked location. */
+  notHere: TrackedKeyword[]
   limit: number
   summary: { now: CheckSummary | null; before: CheckSummary | null; mapsTop3: number | null; mapsBefore: number | null }
   lastCheckAt: string | null
@@ -70,7 +74,16 @@ export type RankingsData = {
 
 const HISTORY_DAYS = 100
 
-export async function getRankingsData(clientId: string, city: string | null): Promise<RankingsData> {
+/**
+ * The Rankings tab for one search location (`market`; null before the client has one). Checks,
+ * "start" positions and volumes are that location's; `here` lists the keywords checked there.
+ */
+export async function getRankingsData(
+  clientId: string,
+  city: string | null,
+  market: Market | null = null,
+  here: Set<string> | null = null,
+): Promise<RankingsData> {
   const supabase = await createSupabaseServerClient()
   const since = new Date(Date.now() - HISTORY_DAYS * 86_400_000).toISOString()
 
@@ -84,9 +97,10 @@ export async function getRankingsData(clientId: string, city: string | null): Pr
       .is("archived_at", null)
       .eq("tracked", true)
       .order("phrase"),
-    supabase
-      .from("rank_checks")
-      .select("id, engine, scope, status, checked_at, summary")
+    (market
+      ? supabase.from("rank_checks").select("id, engine, scope, status, checked_at, summary").eq("market_id", market.id)
+      : supabase.from("rank_checks").select("id, engine, scope, status, checked_at, summary")
+    )
       .eq("client_id", clientId)
       .eq("status", "done")
       .order("checked_at", { ascending: false })
@@ -139,13 +153,15 @@ export async function getRankingsData(clientId: string, city: string | null): Pr
 
   // First-ever position per keyword and engine ("start").
   const { data: firstRanks } = kw.length
-    ? await supabase.rpc("keyword_first_ranks", { p_client_id: clientId })
+    ? await supabase.rpc("keyword_first_ranks", { p_client_id: clientId, p_market_id: market?.id })
     : { data: [] }
   const start = new Map<string, number | null>()
   for (const r of firstRanks ?? []) start.set(`${r.keyword_id}:${r.engine}`, r.first_position)
 
   // Search volume, difficulty and intent from the shared cache.
   const s = settings.data
+  const localCode = market ? market.locationCode : s?.location_code
+  const nationalCode = market ? market.countryLocationCode : s?.country_location_code
   const phrases = kw.map((k) => k.phrase)
   const metrics = phrases.length
     ? (
@@ -158,11 +174,11 @@ export async function getRankingsData(clientId: string, city: string | null): Pr
   const local = new Map<string, (typeof metrics)[number]>()
   const national = new Map<string, (typeof metrics)[number]>()
   for (const m of metrics) {
-    if (m.source === "google_ads" && m.location_code === s?.location_code) local.set(m.keyword_norm, m)
-    if (m.source === "labs" && m.location_code === s?.country_location_code) national.set(m.keyword_norm, m)
+    if (m.source === "google_ads" && m.location_code === localCode) local.set(m.keyword_norm, m)
+    if (m.source === "labs" && m.location_code === nationalCode) national.set(m.keyword_norm, m)
   }
 
-  const out: TrackedKeyword[] = kw.map((k) => {
+  const all: TrackedKeyword[] = kw.map((k) => {
     const engines = Object.fromEntries(
       ENGINES.map((engine) => {
         const rows = ranks
@@ -230,7 +246,10 @@ export async function getRankingsData(clientId: string, city: string | null): Pr
     }
   })
 
-  // Weak flags need every tracked keyword (duplicates are found across the list).
+  const out = here ? all.filter((k) => here.has(k.id)) : all
+  const notHere = here ? all.filter((k) => !here.has(k.id)) : []
+
+  // Weak flags need every keyword checked here (duplicates are found across the list).
   const facts: TrackedFacts[] = out.map((k) => ({
     phrase: k.phrase,
     localVolume: k.localVolume,
@@ -269,6 +288,7 @@ export async function getRankingsData(clientId: string, city: string | null): Pr
   return {
     settings: s,
     keywords: out,
+    notHere,
     limit: client.data?.keywords_target ?? 20,
     summary: {
       now: summaryOf(fullGoogle[0]),

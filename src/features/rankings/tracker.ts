@@ -10,7 +10,7 @@ import {
 import { DfsError, type Db } from "@/lib/dataforseo/client"
 import { matchesDomain, normalizeHost } from "@/lib/dataforseo/domains"
 import type { Json, Tables } from "@/lib/supabase/database.types"
-import { ENGINES } from "./constants"
+import { ENGINES, LOOKUP_COST_USD } from "./constants"
 import { ensureRankSettings } from "./setup"
 
 /**
@@ -59,13 +59,78 @@ async function postbackUrl(db: Db): Promise<string | null> {
   return `${cfg.base_url.replace(/\/+$/, "")}/api/webhooks/dataforseo?t=${encodeURIComponent(cfg.token)}&id=$id`
 }
 
-/** Posts one run's tasks (one check per engine, one task per keyword). */
+type Market = Pick<
+  Tables<"rank_markets">,
+  "id" | "location_name" | "location_code" | "bing_location_code" | "language_code" | "engines"
+>
+
+/** keyword_markets rows for a client, in pages (up to 10 locations × the keyword limit). */
+async function keywordMarkets(db: Db, clientId: string) {
+  const rows: { keyword_id: string; market_id: string }[] = []
+  for (let from = 0; from < 50_000; from += 1000) {
+    const { data, error } = await db
+      .from("keyword_markets")
+      .select("keyword_id, market_id")
+      .eq("client_id", clientId)
+      .order("keyword_id")
+      .order("market_id")
+      .range(from, from + 999)
+    if (error) throw new Error(`Could not load keyword locations: ${error.message}`)
+    rows.push(...(data ?? []))
+    if (!data || data.length < 1000) break
+  }
+  return new Set(rows.map((r) => `${r.keyword_id}:${r.market_id}`))
+}
+
+/** The engines a location is checked on (Bing only where DataForSEO has a Bing location). */
+function marketEngines(m: Market): Engine[] {
+  return ENGINES.filter(
+    (e) => m.engines.includes(e) && (e !== "bing" || m.bing_location_code !== null),
+  )
+}
+
+/** Stops a run the month's DataForSEO budget can't cover. Returns the reason, or null. */
+async function budgetProblem(db: Db, cost: number): Promise<string | null> {
+  const { data, error } = await db.rpc("dfs_budget_status")
+  if (error || !data) {
+    console.error("[rankings] could not read the DataForSEO budget", error?.message)
+    return null
+  }
+  const b = data as { spent?: number | string; budget?: number | string }
+  const spent = Number(b.spent ?? 0)
+  const budget = Number(b.budget ?? 0)
+  if (!(budget > 0) || spent + cost <= budget) return null
+  return `This check needs about $${cost.toFixed(2)} and only $${Math.max(0, budget - spent).toFixed(2)} of this month's DataForSEO budget is left. An admin can raise it in Rankings settings.`
+}
+
+/**
+ * Posts one run's tasks: for each search location, one check per engine and one task per
+ * keyword checked there. Partial runs check only their keywords (and locations, when set).
+ */
 export async function startRun(db: Db, run: Run): Promise<void> {
   try {
     const ctx = await ensureRankSettings(db, run.client_id)
     const s = ctx.settings
-    if (s.location_code === null) {
-      await failRun(db, run.id, "The client's location isn't set. Pick it in Rankings settings.")
+
+    let marketQuery = db
+      .from("rank_markets")
+      .select("id, location_name, location_code, bing_location_code, language_code, engines")
+      .eq("client_id", run.client_id)
+      .is("archived_at", null)
+      .order("is_home", { ascending: false })
+      .order("position")
+    if (run.scope === "partial" && run.market_ids?.length)
+      marketQuery = marketQuery.in("id", run.market_ids)
+    const { data: markets, error: marketsError } = await marketQuery
+    if (marketsError) throw new Error(`Could not load the locations: ${marketsError.message}`)
+    if (!markets?.length) {
+      await failRun(
+        db,
+        run.id,
+        run.scope === "partial"
+          ? "That location isn't checked any more."
+          : "The client's location isn't set. Pick it in Rankings settings.",
+      )
       return
     }
 
@@ -77,75 +142,97 @@ export async function startRun(db: Db, run: Run): Promise<void> {
       .eq("tracked", true)
     if (run.scope === "partial") query = query.in("id", run.keyword_ids ?? [])
     const { data: keywords } = await query
-    if (!keywords?.length) {
+    const links = keywords?.length ? await keywordMarkets(db, run.client_id) : new Set<string>()
+
+    const plan = markets
+      .map((market) => ({
+        market,
+        engines: marketEngines(market),
+        keywords: (keywords ?? []).filter((k) => links.has(`${k.id}:${market.id}`)),
+      }))
+      .filter((p) => p.keywords.length && p.engines.length)
+    if (!plan.length) {
       await failRun(db, run.id, "No keywords to check.")
       return
     }
-    await db.from("rank_runs").update({ keywords_count: keywords.length }).eq("id", run.id)
+    const keywordCount = new Set(plan.flatMap((p) => p.keywords.map((k) => k.id))).size
+    await db.from("rank_runs").update({ keywords_count: keywordCount }).eq("id", run.id)
+
+    const cost = plan.reduce(
+      (sum, p) =>
+        sum + p.keywords.length * p.engines.reduce((e, engine) => e + LOOKUP_COST_USD[engine], 0),
+      0,
+    )
+    const overBudget = await budgetProblem(db, cost)
+    if (overBudget) {
+      await failRun(db, run.id, overBudget)
+      return
+    }
 
     const postback = await postbackUrl(db)
-    const engines = ENGINES.filter(
-      (e) => s.engines.includes(e) && (e !== "bing" || s.bing_location_code !== null),
-    )
 
-    for (const engine of engines) {
-      const { data: check, error } = await db
-        .from("rank_checks")
-        .insert({
-          client_id: run.client_id,
-          engine,
-          status: "running",
-          source: "dataforseo",
-          location: engine === "bing" ? null : s.location_name,
-          device: s.device,
-          run_id: run.id,
-          scope: run.scope,
-          tasks_total: keywords.length,
-        })
-        .select("id")
-        .single()
-      if (error || !check) throw new Error(`Could not create the ${engine} check: ${error?.message}`)
+    posting: for (const { market, engines, keywords: kws } of plan) {
+      for (const engine of engines) {
+        const { data: check, error } = await db
+          .from("rank_checks")
+          .insert({
+            client_id: run.client_id,
+            market_id: market.id,
+            engine,
+            status: "running",
+            source: "dataforseo",
+            location: engine === "bing" ? null : market.location_name,
+            device: s.device,
+            run_id: run.id,
+            scope: run.scope,
+            tasks_total: kws.length,
+          })
+          .select("id")
+          .single()
+        if (error || !check)
+          throw new Error(`Could not create the ${engine} check: ${error?.message}`)
 
-      const specs: SerpTaskSpec[] = keywords.map((k) => ({
-        keyword: k.phrase,
-        tag: `${check.id}:${k.id}`,
-        locationCode: engine === "bing" ? s.bing_location_code! : s.location_code!,
-        languageCode: s.language_code,
-        device: s.device as "mobile" | "desktop",
-        depth: engine === "google_maps" ? 20 : s.depth,
-        postbackUrl: postback,
-      }))
-
-      let posted: Awaited<ReturnType<typeof postSerpTasks>> = []
-      try {
-        posted = await postSerpTasks(db, engine, specs, { clientId: run.client_id, ref: run.id })
-      } catch (e) {
-        // Nothing was created for this engine: count every keyword as failed.
-        await db.from("rank_checks").update({ tasks_failed: keywords.length }).eq("id", check.id)
-        await db
-          .from("rank_runs")
-          .update({ error: (e instanceof Error ? e.message : String(e)).slice(0, 500) })
-          .eq("id", run.id)
-        if (e instanceof DfsError && (e.kind === "funds" || e.kind === "auth")) break
-        continue
-      }
-
-      const created = posted
-        .filter((p) => p.id)
-        .map((p) => ({
-          id: p.id!,
-          check_id: check.id,
-          keyword_id: p.tag.split(":")[1],
-          client_id: run.client_id,
-          engine,
+        const specs: SerpTaskSpec[] = kws.map((k) => ({
+          keyword: k.phrase,
+          tag: `${check.id}:${k.id}`,
+          locationCode: engine === "bing" ? market.bing_location_code! : market.location_code,
+          languageCode: market.language_code,
+          device: s.device as "mobile" | "desktop",
+          depth: engine === "google_maps" ? 20 : s.depth,
+          postbackUrl: postback,
         }))
-      if (created.length) {
-        const { error: tasksError } = await db.from("serp_tasks").insert(created)
-        if (tasksError) console.error("[rankings] could not record tasks", tasksError.message)
-      }
-      const notCreated = posted.length - created.length
-      if (notCreated > 0) {
-        await db.from("rank_checks").update({ tasks_failed: notCreated }).eq("id", check.id)
+
+        let posted: Awaited<ReturnType<typeof postSerpTasks>> = []
+        try {
+          posted = await postSerpTasks(db, engine, specs, { clientId: run.client_id, ref: run.id })
+        } catch (e) {
+          // Nothing was created for this engine: count every keyword as failed.
+          await db.from("rank_checks").update({ tasks_failed: kws.length }).eq("id", check.id)
+          await db
+            .from("rank_runs")
+            .update({ error: (e instanceof Error ? e.message : String(e)).slice(0, 500) })
+            .eq("id", run.id)
+          if (e instanceof DfsError && (e.kind === "funds" || e.kind === "auth")) break posting
+          continue
+        }
+
+        const created = posted
+          .filter((p) => p.id)
+          .map((p) => ({
+            id: p.id!,
+            check_id: check.id,
+            keyword_id: p.tag.split(":")[1],
+            client_id: run.client_id,
+            engine,
+          }))
+        if (created.length) {
+          const { error: tasksError } = await db.from("serp_tasks").insert(created)
+          if (tasksError) console.error("[rankings] could not record tasks", tasksError.message)
+        }
+        const notCreated = posted.length - created.length
+        if (notCreated > 0) {
+          await db.from("rank_checks").update({ tasks_failed: notCreated }).eq("id", check.id)
+        }
       }
     }
   } catch (e) {

@@ -1,41 +1,48 @@
 "use client"
 
-import { MapPin, X } from "@/components/icons"
-import { useEffect, useRef, useState, useTransition } from "react"
+import { X } from "@/components/icons"
+import { useState, useTransition } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { Tables } from "@/lib/supabase/database.types"
 import { formatRelative } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { searchLocations, updateBudget, updateRankSettings, type LocationOption } from "../actions"
-import { ENGINE_META, ENGINES, WEEKDAYS, type Engine } from "../constants"
+import { updateBudget, updateRankSettings } from "../actions"
+import { WEEKDAYS } from "../constants"
+import type { Market } from "../markets"
 import type { BudgetStatus } from "../queries"
 import { formatUsd } from "./bits"
+import { LocationsCard } from "./locations-card"
 
 /** The Settings tab (admins and account managers). */
 export function SettingsView({
   clientId,
   settings,
-  countryIso,
+  markets,
+  keywords,
+  keywordMarkets,
   budget,
   nowIso,
 }: {
   clientId: string
   settings: Tables<"rank_settings">
-  countryIso: string
+  markets: Market[]
+  /** Tracked keywords, for choosing where each is checked. */
+  keywords: { id: string; phrase: string }[]
+  keywordMarkets: Record<string, string[]>
   /** Admins only. */
   budget: BudgetStatus | null
   nowIso: string
 }) {
   return (
     <div className="flex flex-col gap-8">
-      <LocationCard clientId={clientId} settings={settings} countryIso={countryIso} />
+      <LocationsCard clientId={clientId} markets={markets} keywords={keywords} keywordMarkets={keywordMarkets} />
       <ScheduleCard clientId={clientId} settings={settings} />
       <TermsCard clientId={clientId} settings={settings} />
       <MapsCard clientId={clientId} settings={settings} />
@@ -56,124 +63,17 @@ function Card({ title, description, children }: { title: string; description: st
   )
 }
 
-function LocationCard({
-  clientId,
-  settings,
-  countryIso,
-}: {
-  clientId: string
-  settings: Tables<"rank_settings">
-  countryIso: string
-}) {
-  const [query, setQuery] = useState("")
-  const [results, setResults] = useState<LocationOption[]>([])
-  const [searching, startSearch] = useTransition()
-  const [saving, startSave] = useTransition()
-  const timer = useRef<number | undefined>(undefined)
-
-  useEffect(() => {
-    window.clearTimeout(timer.current)
-    if (query.trim().length < 2) return
-    timer.current = window.setTimeout(() => {
-      startSearch(async () => setResults(await searchLocations(query, countryIso)))
-    }, 250)
-    return () => window.clearTimeout(timer.current)
-  }, [query, countryIso])
-
-  const pick = (o: LocationOption) =>
-    startSave(async () => {
-      const r = await updateRankSettings(clientId, { location_code: o.code })
-      if (!r.ok) return void toast.error(r.error)
-      toast.success(`Checking from ${o.name.split(",")[0]}`)
-      setQuery("")
-      setResults([])
-    })
-
-  return (
-    <Card
-      title="Where we search from"
-      description="Google and Maps results depend on where the searcher is, so every check runs as a phone in this place. Use the client's own city."
-    >
-      <div className="flex items-center gap-2 text-sm">
-        <MapPin className="size-4 text-muted-foreground" aria-hidden />
-        {settings.location_name ? (
-          <span>
-            <span className="font-medium">{settings.location_name.split(",").join(", ")}</span>
-            <span className="text-muted-foreground"> · mobile · English</span>
-          </span>
-        ) : (
-          <span className="text-warning">Not set. Checks wait until a location is picked.</span>
-        )}
-      </div>
-      <Field className="max-w-md">
-        <FieldLabel htmlFor="loc-search">Change location</FieldLabel>
-        <Input
-          id="loc-search"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            if (e.target.value.trim().length < 2) setResults([])
-          }}
-          placeholder="Start typing a city, e.g. Phoenix"
-          autoComplete="off"
-        />
-        <FieldDescription>
-          {searching
-            ? "Searching…"
-            : query.trim().length >= 2 && results.length === 0
-              ? "No places found. The list may still be downloading; try again in a minute."
-              : "Cities, counties and regions in the client's country."}
-        </FieldDescription>
-      </Field>
-      {results.length > 0 && (
-        <ul className="flex max-w-md flex-col divide-y rounded-lg border">
-          {results.map((o) => (
-            <li key={o.code}>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => pick(o)}
-                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted/60 disabled:opacity-50"
-              >
-                <span>{o.name.split(",").join(", ")}</span>
-                <span className="text-xs text-muted-foreground">{o.type}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  )
-}
-
 function ScheduleCard({ clientId, settings }: { clientId: string; settings: Tables<"rank_settings"> }) {
-  const [engines, setEngines] = useState<Engine[]>(settings.engines)
   const [weekday, setWeekday] = useState(String(settings.check_weekday))
   const [paused, setPaused] = useState(settings.paused)
   const [pending, startTransition] = useTransition()
-  const dirty =
-    engines.slice().sort().join() !== settings.engines.slice().sort().join() ||
-    Number(weekday) !== settings.check_weekday ||
-    paused !== settings.paused
+  const dirty = Number(weekday) !== settings.check_weekday || paused !== settings.paused
 
   return (
     <Card
-      title="What we check, and when"
-      description="Each engine costs about $0.006 per keyword per week for Google and Bing, and less for Maps. Checks run early in the morning, Phoenix time."
+      title="When we check"
+      description="Every location is checked on the same day, early in the morning, Phoenix time. The search engines are set for each location above."
     >
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-medium">Search engines</legend>
-        {ENGINES.map((e) => (
-          <Label key={e} className="flex items-center gap-2 font-normal">
-            <Checkbox
-              checked={engines.includes(e)}
-              onCheckedChange={(v) => setEngines((list) => (v ? [...new Set([...list, e])] : list.filter((x) => x !== e)))}
-            />
-            {ENGINE_META[e].label}
-            <span className="text-muted-foreground">({ENGINE_META[e].depthLabel})</span>
-          </Label>
-        ))}
-      </fieldset>
       <div className="flex flex-wrap items-end gap-6">
         <Field className="w-48">
           <FieldLabel htmlFor="rs-day">Weekly check on</FieldLabel>
@@ -197,10 +97,10 @@ function ScheduleCard({ clientId, settings }: { clientId: string; settings: Tabl
       </div>
       <div>
         <Button
-          disabled={!dirty || pending || engines.length === 0}
+          disabled={!dirty || pending}
           onClick={() =>
             startTransition(async () => {
-              const r = await updateRankSettings(clientId, { engines, check_weekday: Number(weekday), paused })
+              const r = await updateRankSettings(clientId, { check_weekday: Number(weekday), paused })
               if (!r.ok) toast.error(r.error)
               else toast.success("Saved")
             })
@@ -208,7 +108,6 @@ function ScheduleCard({ clientId, settings }: { clientId: string; settings: Tabl
         >
           Save
         </Button>
-        {engines.length === 0 && <span className="ml-3 text-[13px] text-danger">Check at least one search engine.</span>}
       </div>
     </Card>
   )

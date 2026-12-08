@@ -16,6 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -27,6 +28,7 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { formatNumber } from "@/lib/format"
@@ -47,14 +49,18 @@ export function AddKeywordsDialog({
   used,
   limit,
   trigger,
+  markets = [],
 }: {
   clientId: string
   used: number
   limit: number
   trigger?: ReactNode
+  /** The client's search locations; with two or more, the dialog asks where to check. */
+  markets?: { id: string; label: string; isHome: boolean }[]
 }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState("")
+  const [where, setWhere] = useState<string[]>(markets.map((m) => m.id))
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
   const left = Math.max(0, limit - used)
@@ -70,6 +76,7 @@ export function AddKeywordsDialog({
     if (!next) {
       setText("")
       setError(null)
+      setWhere(markets.map((m) => m.id))
     }
   }
 
@@ -77,7 +84,8 @@ export function AddKeywordsDialog({
     e.preventDefault()
     setError(null)
     startTransition(async () => {
-      const r = await addKeywords(clientId, text)
+      const narrowed = markets.length > 1 && where.length < markets.length
+      const r = await addKeywords(clientId, text, narrowed ? where : undefined)
       if (!r.ok) return setError(r.error)
       onOpenChange(false)
       const { added, skipped } = r.data!
@@ -125,12 +133,29 @@ export function AddKeywordsDialog({
             </FieldDescription>
             {error && <FieldError>{error}</FieldError>}
           </Field>
+          {markets.length > 1 && (
+            <fieldset className="flex flex-col gap-1.5">
+              <legend className="mb-1 text-sm font-medium">Check them in</legend>
+              {markets.map((m) => (
+                <Label key={m.id} className="flex items-center gap-2 font-normal">
+                  <Checkbox
+                    checked={where.includes(m.id)}
+                    onCheckedChange={(v) =>
+                      setWhere((list) => (v ? [...new Set([...list, m.id])] : list.filter((x) => x !== m.id)))
+                    }
+                  />
+                  {m.label}
+                  {m.isHome && <span className="text-xs text-muted-foreground">home</span>}
+                </Label>
+              ))}
+            </fieldset>
+          )}
         </form>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" form="add-keywords" disabled={pending || typed === 0}>
+          <Button type="submit" form="add-keywords" disabled={pending || typed === 0 || (markets.length > 1 && where.length === 0)}>
             {pending ? "Adding…" : typed > 1 ? `Add ${typed} keywords` : "Add keyword"}
           </Button>
         </DialogFooter>
