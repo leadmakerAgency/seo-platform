@@ -51,6 +51,8 @@ export type ClientRankContext = {
   countryIso: string
   serviceAreas: string[]
   settings: RankSettings
+  /** The client has a home search location (rank_markets). */
+  hasHome: boolean
   /** The country's locations aren't cached yet: run syncAndResolve (in the background). */
   needsLocationSync: boolean
 }
@@ -61,7 +63,7 @@ export type ClientRankContext = {
  * page render; `needsLocationSync` says when `syncAndResolve` should run in the background.
  */
 export async function ensureRankSettings(db: Db, clientId: string): Promise<ClientRankContext> {
-  const [{ data: client, error }, { data: profile }, { data: existing }] = await Promise.all([
+  const [{ data: client, error }, { data: profile }, { data: existing }, { data: home }] = await Promise.all([
     db
       .from("clients")
       .select("id, name, website, city, region, country_code, industry")
@@ -73,6 +75,7 @@ export async function ensureRankSettings(db: Db, clientId: string): Promise<Clie
       .eq("client_id", clientId)
       .maybeSingle(),
     db.from("rank_settings").select("*").eq("client_id", clientId).maybeSingle(),
+    db.from("rank_markets").select("id").eq("client_id", clientId).eq("is_home", true).maybeSingle(),
   ])
   if (error || !client) throw new Error(`Client not found: ${error?.message ?? clientId}`)
 
@@ -96,10 +99,12 @@ export async function ensureRankSettings(db: Db, clientId: string): Promise<Clie
       created ?? (await db.from("rank_settings").select("*").eq("client_id", clientId).single()).data!
   }
 
+  // No home location yet: match the client's city (cached locations only) and make it home.
+  let hasHome = Boolean(home)
   let needsLocationSync = false
-  if (settings.location_code === null || settings.country_location_code === null) {
-    const filled = await fillLocations(db, settings, client)
-    settings = filled.settings
+  if (!hasHome) {
+    const filled = await makeHome(db, clientId, client)
+    hasHome = filled.made
     needsLocationSync = filled.missingCache
   }
 
@@ -112,43 +117,31 @@ export async function ensureRankSettings(db: Db, clientId: string): Promise<Clie
     countryIso: client.country_code,
     serviceAreas: profile?.service_areas ?? [],
     settings,
+    hasHome,
     needsLocationSync,
   }
 }
 
-async function fillLocations(
+/**
+ * A new client's home location: its city when DataForSEO has it (docs/plans/rankings-countries/
+ * 08-clean-up.md). When the city can't be matched the team adds the first location in Settings,
+ * which becomes home.
+ */
+async function makeHome(
   db: Db,
-  settings: RankSettings,
+  clientId: string,
   client: { city: string | null; region: string | null; country_code: string },
-): Promise<{ settings: RankSettings; missingCache: boolean }> {
+): Promise<{ made: boolean; missingCache: boolean }> {
   const country = await countryLocation(db, "google", client.country_code)
-  if (!country) return { settings, missingCache: true }
-
-  const patch: Partial<RankSettings> = {}
-  if (settings.country_location_code === null) patch.country_location_code = country.code
-  if (settings.location_code === null) {
-    const city = await resolveCity(db, "google", client.city, client.region, client.country_code)
-    if (city) {
-      patch.location_code = city.code
-      patch.location_name = city.name
-      if (!settings.paused && !settings.next_run_at) patch.next_run_at = nextRunAt(settings.check_weekday)
-    }
+  if (!country) return { made: false, missingCache: true }
+  const city = await resolveCity(db, "google", client.city, client.region, client.country_code)
+  if (!city) return { made: false, missingCache: false }
+  const { error } = await db.rpc("ensure_home_market", { p_client_id: clientId, p_location_code: city.code })
+  if (error) {
+    console.error("[rankings] home location", error.message)
+    return { made: false, missingCache: false }
   }
-  if (settings.bing_location_code === null) {
-    const bing =
-      (await resolveCity(db, "bing", client.city, client.region, client.country_code)) ??
-      (await countryLocation(db, "bing", client.country_code))
-    if (bing) patch.bing_location_code = bing.code
-  }
-  if (Object.keys(patch).length === 0) return { settings, missingCache: false }
-
-  const { data } = await db
-    .from("rank_settings")
-    .update({ ...patch, updated_at: new Date().toISOString() })
-    .eq("client_id", settings.client_id)
-    .select("*")
-    .single()
-  return { settings: data ?? settings, missingCache: false }
+  return { made: true, missingCache: false }
 }
 
 /** Background: download the country's locations (free), then fill the client's settings. */

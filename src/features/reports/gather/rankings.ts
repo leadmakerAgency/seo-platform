@@ -106,12 +106,9 @@ export async function gatherRankings(
     .not("checked_at", "is", null)
     .lt("checked_at", r.endTs)
   if (market) checksQuery = checksQuery.eq("market_id", market.id)
-  const [checksRes, keywordsRes, settingsRes, hereRes] = await Promise.all([
+  const [checksRes, keywordsRes, hereRes] = await Promise.all([
     checksQuery.order("checked_at", { ascending: false }).limit(300),
     db.from("keywords").select("id, phrase, tracked, archived_at").eq("client_id", clientId),
-    market
-      ? Promise.resolve({ data: { location_code: market.locationCode, country_location_code: market.countryLocationCode } })
-      : db.from("rank_settings").select("location_code, country_location_code").eq("client_id", clientId).maybeSingle(),
     market
       ? db.from("keyword_markets").select("keyword_id").eq("client_id", clientId).eq("market_id", market.id)
       : Promise.resolve({ data: null, error: null }),
@@ -187,7 +184,7 @@ export async function gatherRankings(
     ENGINES.flatMap((e) => (picked[e]?.end ? (byCheck.get(picked[e]!.end!.id) ?? []).map((x) => x.keyword_id) : [])),
   )
   const phrases = [...inEnd].map((id) => phraseOf.get(id)).filter((p): p is string => Boolean(p))
-  const s = settingsRes.data
+  const s = market ? { location_code: market.locationCode, country_location_code: market.countryLocationCode } : null
   const volume = new Map<string, number | null>()
   if (phrases.length && s) {
     const { data: metrics } = await db

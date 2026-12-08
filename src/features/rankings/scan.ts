@@ -24,6 +24,7 @@ import {
   type ScanSource,
 } from "./scan-sources"
 import { judge, type Verdict } from "./scan-verdicts"
+import { countryLocation } from "./locations"
 import { loadRunMarket } from "./run-market"
 import { ensureRankSettings, syncAndResolve } from "./setup"
 
@@ -194,9 +195,9 @@ export async function runScan(db: Db, scan: Scan): Promise<boolean> {
           marketId: null,
           isHome: true,
           countryIso: ctx.countryIso,
-          countryLocationCode: s.country_location_code,
-          locationCode: s.location_code,
-          language: s.language_code,
+          countryLocationCode: (await countryLocation(db, "google", ctx.countryIso))?.code ?? null,
+          locationCode: null,
+          language: "en",
           city: ctx.city,
         }
     const { data: accounts } = await db

@@ -231,13 +231,32 @@ Plan: `docs/plans/overview.md`. Migrations `0018`–`0022`.
 ## Rankings (DataForSEO)
 
 Plan: `docs/plans/rankings/` (00-overview to 04-page-and-polish). Migrations `0024`–`0030`.
+Several search locations per client: `docs/plans/rankings-countries/` (below).
 
 - **Settings per client** (`rank_settings`): created on the first visit to the page
-  (`ensureRankSettings`, service role) from the client's city, services and categories. The
-  search location is a DataForSEO location code from the cached `dfs_locations` list (downloaded
-  once a month per country, free). Checks are blocked until a location is set. Device mobile,
-  engines Google (top 100), Google Maps (top 20) and Bing (top 100), one weekday per client
-  (spread by client id), 09:00 UTC.
+  (`ensureRankSettings`, service role) from the client's services and categories. It holds the
+  check day, pause, topic and excluded terms, the Maps business, the scan and Search Console
+  options. Device mobile, one weekday per client (spread by client id), 09:00 UTC.
+- **Search locations** (`rank_markets`, plan `docs/plans/rankings-countries/`, migrations
+  `0091`–`0097`):
+  - Each client has one home location and up to 9 more. A location is a country or a city in it:
+    a DataForSEO location code from the cached `dfs_locations` list (downloaded once a month per
+    country, free). Each location has its own engines (Google top 100, Google Maps top 20, Bing
+    top 100) and language.
+  - The home location is made from the client's city by `ensure_home_market` (setup code, service
+    role). If the city can't be matched, the first location added in Settings becomes home.
+    Checks are blocked until there is one.
+  - `keyword_markets` says which locations check each keyword. New keywords get every location.
+  - Every `rank_checks`, `keyword_research_runs`, `rank_scans` and `keyword_candidates` row has
+    a `market_id`. A run checks only its keywords' locations, and finalize compares each location
+    with itself.
+  - Managed with `add_rank_market`, `update_rank_market`, `set_home_market` and
+    `archive_rank_market` (rankings managers).
+  - Rankings pages show one location (`?market=slug`, home by default).
+  - The Overview, Dashboard and monthly report show home first, then the other locations:
+    - `client_visibility.markets`;
+    - "+N locations" on the Dashboard;
+    - one report block per location in `rankings.markets`.
 - **Tracked keywords** (`keywords`): added only through `add_keywords`, `replace_keyword`,
   `track_candidate`, `archive_keyword` (security definer, admins and managers). Phrases are
   normalized by trigger; at most `clients.keywords_target` active ones. Archiving keeps history.

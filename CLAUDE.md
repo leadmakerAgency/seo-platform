@@ -87,6 +87,14 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   `dfs_finalize_runs`, service role). Never show a not-found position as 0, never mix partial
   checks into trends, and never spend without the budget check in the database. Plan:
   `docs/plans/rankings/`.
+- **Search locations (`rank_markets`):** a client is checked from one home location and up to 9
+  more (a country or a city in it). The location lives only in `rank_markets` (never on
+  `rank_settings`), and every check, research run, scan and keyword idea carries its `market_id`.
+  Which keywords a location checks is in `keyword_markets`. Change locations only through
+  `add_rank_market` / `update_rank_market` / `set_home_market` / `archive_rank_market`, or
+  `ensure_home_market` from the setup code. Pages show one location at a time (`?market=slug`,
+  home by default). The Overview, Dashboard and monthly report lead with home. Plan:
+  `docs/plans/rankings-countries/`.
 - **Backlinks (DataForSEO):** places are written only by `dfs_store_backlink_candidates` (search
   job) and `review_backlink_opportunities` / `block_directory` / `unblock_directory` (people);
   strength only by `dfs_store_strength`. Footprints never contain search operators (5x price).

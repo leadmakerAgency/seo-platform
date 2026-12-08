@@ -167,7 +167,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
       : [null, []]
 
   const settings = data.settings
-  const engines = market ? market.engines : settings ? ENGINES.filter((e) => settings.engines.includes(e)) : ENGINES
+  const engines = market ? market.engines : ENGINES
   const weak = data.keywords.filter((k) => k.weak.length > 0)
   const now = new Date()
   const researchRunning = research.lastRun?.status === "queued" || research.lastRun?.status === "running"
@@ -279,7 +279,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
       />
 
       {!configured && <SetupNotice isAdmin={isAdmin} />}
-      {configured && settings && !settings.location_code && (
+      {configured && settings && !home && (
         <Notice tone="warning">
           We couldn&apos;t match {client.location || "the client's city"} to a search location, so
           checks are waiting.{" "}

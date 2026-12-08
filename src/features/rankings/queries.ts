@@ -159,9 +159,8 @@ export async function getRankingsData(
   for (const r of firstRanks ?? []) start.set(`${r.keyword_id}:${r.engine}`, r.first_position)
 
   // Search volume, difficulty and intent from the shared cache.
-  const s = settings.data
-  const localCode = market ? market.locationCode : s?.location_code
-  const nationalCode = market ? market.countryLocationCode : s?.country_location_code
+  const localCode = market?.locationCode ?? null
+  const nationalCode = market?.countryLocationCode ?? null
   const phrases = kw.map((k) => k.phrase)
   const metrics = phrases.length
     ? (
@@ -286,7 +285,7 @@ export async function getRankingsData(
   const lastFinished = (runs.data ?? []).find((r) => r.finished_at)
 
   return {
-    settings: s,
+    settings: settings.data,
     keywords: out,
     notHere,
     limit: client.data?.keywords_target ?? 20,

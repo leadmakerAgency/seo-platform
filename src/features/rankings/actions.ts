@@ -10,7 +10,6 @@ import { hasDataForSeo } from "@/lib/env.server"
 import type { Json } from "@/lib/supabase/database.types"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
-import { ENGINES } from "./constants"
 import { processResearchRuns } from "./research"
 import { startRankScansSoon } from "./scan"
 import { candidatesCsv, scanCsv } from "./csv"
@@ -212,8 +211,6 @@ export async function runResearch(clientId: string, marketId?: string | null): P
 }
 
 export type SettingsInput = {
-  location_code?: number
-  engines?: string[]
   check_weekday?: number
   paused?: boolean
   topic_terms?: string[]
@@ -227,15 +224,6 @@ export async function updateRankSettings(clientId: string, input: SettingsInput)
   if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
 
   const patch: Record<string, unknown> = {}
-  if (input.location_code !== undefined) {
-    if (!Number.isInteger(input.location_code)) return { ok: false, error: "Pick a location from the list." }
-    patch.location_code = input.location_code
-  }
-  if (input.engines !== undefined) {
-    const engines = input.engines.filter((e) => (ENGINES as string[]).includes(e))
-    if (engines.length === 0) return { ok: false, error: "Check at least one search engine." }
-    patch.engines = engines
-  }
   if (input.check_weekday !== undefined) {
     if (!Number.isInteger(input.check_weekday) || input.check_weekday < 0 || input.check_weekday > 6)
       return { ok: false, error: "Pick a day." }

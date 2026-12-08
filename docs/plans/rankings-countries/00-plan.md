@@ -4,7 +4,8 @@ Status: **being built.** Written 2026-12-08 from the code as it was then (migrat
 Phase 0 done (`01-research.md`), phase 1 done (`02-data-model.md`), phase 2 done
 (`03-weekly-check.md`). Phases 3 and 4 done and pushed (`04-settings.md`, `05-rankings-tab.md`;
 browser check skipped). Phase 5 done and pushed (`06-research.md`, migration `0094`). Phase 6
-built (`07-overview-report.md`, migration `0095`). The clean-up migration is now `0096`.
+done and pushed (`07-overview-report.md`, migration `0095`). Phase 7 built (`08-clean-up.md`):
+`0096` applied, `0097` (drops the old columns) applied after the deploy.
 
 ## What we're building
 
@@ -66,7 +67,7 @@ After this change a client has a list of **search locations** ("markets"):
 | Monthly report | Rankings section from the home location | `reports/gather/rankings.ts` |
 | Cron | Due runs need `location_code` | `api/cron/rankings`, `dfs_queue_due_runs` |
 
-## Data model (migrations `0091`–`0096`)
+## Data model (migrations `0091`–`0097`)
 
 ### `0091_rank_markets.sql`
 
@@ -111,7 +112,7 @@ After this change a client has a list of **search locations** ("markets"):
 
 **Compatibility for one release:** the location columns on `rank_settings` stay and are kept
 equal to the home location by a trigger. Code we haven't moved yet (and a deploy that
-overlaps the migration) keeps working. `0096` drops them once nothing reads them.
+overlaps the migration) keeps working. `0097` drops them once nothing reads them.
 
 ### `0092_rank_markets_functions.sql`
 
@@ -156,10 +157,11 @@ Research runs, scans and keyword ideas get `market_id`. See `06-research.md`.
 `client_visibility` gains `markets`: per live location, home first, the Google, Bing and map pack
 counts. See `07-overview-report.md`.
 
-### `0096` (phase 7)
+### `0096`, `0097` (phase 7)
 
-Drops the old location columns from `rank_settings` and the mirror trigger, once no code reads
-them. A separate deploy.
+`0096` adds `ensure_home_market` (setup makes the home location itself) and lets the first
+location added become home. `0097` drops the old location columns from `rank_settings` and the
+mirror trigger, after the code that stops using them is deployed. See `08-clean-up.md`.
 
 After each migration: `get_advisors`, regenerate types, rolled-back SQL tests (below).
 
@@ -315,7 +317,7 @@ Each phase gets its own doc in this folder when it's built and is pushed only wh
 | 4 | **Rankings tab:** the switcher, per-location queries, keyword locations (add dialog, detail sheet, bulk), CSV | Usable in the browser, light and dark |
 | 5 | **Volumes, research, scan** per location | Research run for an extra location |
 | 6 | **Overview, Dashboard, monthly report** blocks | Report with two locations checked in the PDF |
-| 7 | **Clean-up:** `0096` drops the old columns; docs (`architecture.md`, `CLAUDE.md`); final checks | Build on a clean copy |
+| 7 | **Clean-up:** `0096`, then `0097` drops the old columns; docs (`architecture.md`, `CLAUDE.md`); final checks | Build on a clean copy |
 
 ## Checks
 
@@ -337,7 +339,7 @@ Each phase gets its own doc in this folder when it's built and is pushed only wh
 ## Risks
 
 - **Old readers during the deploy.** The mirror columns keep the old code correct until it's all
-  moved; `0096` only comes after.
+  moved; `0097` only comes after.
 - **`dfs_finalize_runs` picks "the" Google check.** With several locations it must loop per
   location. Phase 2 rewrites it with tests, or a run would compare Canada with the US.
 - **Cost surprises.** The estimate on Add, the weekly total and the existing budget stop.

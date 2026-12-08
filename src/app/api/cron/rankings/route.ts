@@ -89,13 +89,14 @@ async function dailyChecks(db: Db) {
     }
   }
 
-  // Clients whose location couldn't be looked up yet (a few per day).
-  const { data: pending } = await db
-    .from("rank_settings")
-    .select("client_id, client:clients!inner(country_code)")
-    .is("location_code", null)
-    .limit(3)
-  for (const p of pending ?? []) {
+  // Clients without a home location yet: their city may match once the country is cached (a few a day).
+  const [{ data: configured }, { data: homes }] = await Promise.all([
+    db.from("rank_settings").select("client_id, client:clients!inner(country_code)").limit(1000),
+    db.from("rank_markets").select("client_id").eq("is_home", true).limit(1000),
+  ])
+  const withHome = new Set((homes ?? []).map((h) => h.client_id))
+  const pending = (configured ?? []).filter((c) => !withHome.has(c.client_id)).slice(0, 3)
+  for (const p of pending) {
     const iso = (p.client as { country_code: string } | null)?.country_code
     if (iso) await syncAndResolve(db, p.client_id, iso).catch((e) => console.error("[rankings] location", e))
   }

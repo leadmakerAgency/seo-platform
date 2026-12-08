@@ -96,7 +96,7 @@ export function LocationsCard({
             the client sells in.
           </p>
         </div>
-        <Button variant="outline" onClick={() => setAdding(true)} disabled={!home || full}>
+        <Button variant="outline" onClick={() => setAdding(true)} disabled={full}>
           <Plus />
           Add location
         </Button>
@@ -105,7 +105,7 @@ export function LocationsCard({
       {markets.length === 0 ? (
         <p className="flex items-center gap-2 text-sm text-warning">
           <MapPin className="size-4" aria-hidden />
-          Not set. Checks wait until the home location is picked.
+          Not set. Checks wait until a location is added; the first one becomes home.
         </p>
       ) : (
         <ul className="flex flex-col divide-y rounded-lg border">
