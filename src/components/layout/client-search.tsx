@@ -4,7 +4,14 @@ import { Command as CommandPrimitive } from "cmdk"
 import { Check, Loader2, Search, X } from "@/components/icons"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
 import {
   SidebarMenu,
@@ -89,6 +96,7 @@ export function ClientSearch() {
   const shortcut = useShortcutLabel()
 
   const [query, setQuery] = useState("")
+  // The results list shows only while there's something typed (focus alone opens nothing).
   const [open, setOpen] = useState(false)
   // The latest answer, plus every answer this page has seen (so a repeat search is instant).
   const [state, setState] = useState<SearchState | null>(null)
@@ -141,6 +149,11 @@ export function ClientSearch() {
     input.select()
     setSearchFocusRequested(false)
   }, [searchFocusRequested, setSearchFocusRequested])
+
+  // cmdk always renders aria-expanded="true" on its input; say whether the list is really there.
+  useLayoutEffect(() => {
+    inputRef.current?.setAttribute("aria-expanded", String(open))
+  }, [open])
 
   // Seen this search before: show it now (and refresh quietly). Otherwise keep the
   // previous results on screen, dimmed, until the new ones arrive.
@@ -202,11 +215,16 @@ export function ClientSearch() {
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.preventDefault()
-            if (query) setQuery("")
+            // First Escape closes the list; the next one clears the box and leaves it.
+            if (open) setOpen(false)
             else {
               close()
               inputRef.current?.blur()
             }
+          } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !open && key) {
+            // Closed with Escape but text still there: the arrows bring the list back.
+            e.preventDefault()
+            setOpen(true)
           }
         }}
       >
@@ -226,10 +244,8 @@ export function ClientSearch() {
             value={query}
             onValueChange={(v) => {
               setQuery(v)
-              setOpen(true)
+              setOpen(v.trim() !== "")
             }}
-            onFocus={() => setOpen(true)}
-            onMouseDown={() => setOpen(true)}
             placeholder="Search clients…"
             aria-label="Search clients by name, city or website"
             className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
@@ -241,6 +257,7 @@ export function ClientSearch() {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 setQuery("")
+                setOpen(false)
                 inputRef.current?.focus()
               }}
               className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -260,7 +277,9 @@ export function ClientSearch() {
           <CommandPrimitive.List
             // Keep focus in the box while clicking a result.
             onMouseDown={(e) => e.preventDefault()}
-            className="max-h-72 overflow-y-auto overscroll-contain rounded-md border border-sidebar-border bg-background p-1 shadow-sm"
+            // Exactly five rows tall (5 × h-11 rows + p-1 top and bottom + the 1px
+            // border on each side); more matches scroll inside, never the page.
+            className="max-h-[calc(5*2.75rem+0.5rem+2px)] overflow-y-auto overscroll-contain rounded-md border border-sidebar-border bg-background p-1 shadow-sm"
           >
             {failed ? (
               <p className="px-2 py-3 text-center text-xs text-muted-foreground">
@@ -268,13 +287,13 @@ export function ClientSearch() {
               </p>
             ) : !loading && results.length === 0 ? (
               <p className="px-2 py-3 text-center text-xs text-muted-foreground">
-                {key ? `No clients match “${key}”.` : "No clients yet. Add one from the Dashboard."}
+                No clients match “{key}”.
               </p>
             ) : (
               <CommandPrimitive.Group
-                heading={key ? "Matches" : "Clients"}
+                aria-label="Matching clients"
                 aria-busy={loading}
-                className="transition-opacity aria-busy:opacity-50 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
+                className="transition-opacity aria-busy:opacity-50"
               >
                 {results.length === 0 && loading && (
                   <p className="px-2 py-2 text-xs text-muted-foreground">Searching…</p>
@@ -286,7 +305,8 @@ export function ClientSearch() {
                       key={client.id}
                       value={client.id}
                       onSelect={() => select(client)}
-                      className="flex cursor-pointer items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-[selected=true]:bg-sidebar-accent data-[selected=true]:text-sidebar-accent-foreground"
+                      // Fixed height (with or without a location line) so five rows fill the list exactly.
+                      className="flex h-11 shrink-0 cursor-pointer items-center gap-2.5 rounded-sm px-2 text-sm outline-none select-none data-[selected=true]:bg-sidebar-accent data-[selected=true]:text-sidebar-accent-foreground"
                     >
                       <ClientInitials name={client.name} />
                       <span className="flex min-w-0 flex-1 flex-col leading-tight">
