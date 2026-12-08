@@ -19,6 +19,7 @@ import { KeywordsView, type KeywordFilter } from "@/features/rankings/components
 import { ResearchView, type Swap, type TrackedLite } from "@/features/rankings/components/research-view"
 import { ScanSettings } from "@/features/rankings/components/scan-settings"
 import { ScanView } from "@/features/rankings/components/scan-view"
+import { RankingsSectionTabs, type RankingsTab } from "@/features/rankings/components/section-tabs"
 import { SettingsView } from "@/features/rankings/components/settings-view"
 import { ENGINES } from "@/features/rankings/constants"
 import {
@@ -45,7 +46,7 @@ import { cn } from "@/lib/utils"
 export const metadata: Metadata = { title: "Rankings" }
 
 type Props = PageProps<"/clients/[clientSlug]/rankings">
-type Tab = "keywords" | "now" | "research" | "settings"
+type Tab = RankingsTab
 const VERDICT_PARAMS: Verdict[] = ["keep", "quick_win", "brand", "watch", "skip"]
 const SOURCE_PARAMS: (ScanSource | "several")[] = ["dataforseo", "search_console", "google_business", "several"]
 
@@ -201,11 +202,11 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           ? "A check is running now."
           : null
 
-  const tabs: { id: Tab; label: string; count?: number }[] = [
-    { id: "keywords", label: "Keywords", count: data.keywords.length },
-    { id: "now", label: "Ranking now" },
-    { id: "research", label: "Find better keywords", count: swaps.length || undefined },
-    ...(canManage ? [{ id: "settings" as const, label: "Settings" }] : []),
+  const tabs: { id: Tab; count?: number }[] = [
+    { id: "keywords", count: data.keywords.length },
+    { id: "now" },
+    { id: "research", count: swaps.length || undefined },
+    ...(canManage ? [{ id: "settings" as const }] : []),
   ]
 
   return (
@@ -273,32 +274,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
         </Notice>
       )}
 
-      <nav aria-label="Rankings sections" className="flex w-fit max-w-full overflow-x-auto rounded-lg border bg-card p-0.5">
-        {tabs.map((t) => {
-          const active = t.id === tab
-          return (
-            <Link
-              key={t.id}
-              href={`${base}?tab=${t.id}`}
-              scroll={false}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex h-8 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap transition-colors",
-                active
-                  ? "bg-foreground text-background dark:bg-muted dark:text-foreground dark:ring-1 dark:ring-input"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {t.label}
-              {t.count !== undefined && (
-                <span className={cn("rounded-sm px-1.5 text-xs tabular-nums", active ? "bg-background/20 dark:bg-background" : "bg-muted")}>
-                  {formatNumber(t.count)}
-                </span>
-              )}
-            </Link>
-          )
-        })}
-      </nav>
+      <RankingsSectionTabs base={base} active={tab} tabs={tabs} />
 
       {tab === "keywords" &&
         (data.keywords.length === 0 ? (
