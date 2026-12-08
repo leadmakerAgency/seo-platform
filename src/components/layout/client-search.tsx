@@ -230,14 +230,17 @@ export function ClientSearch() {
       >
         <div
           className={cn(
-            "flex h-9 items-center gap-2 rounded-md border border-sidebar-border bg-background px-2.5 shadow-xs transition-[color,box-shadow]",
+            "group/search flex h-9 items-center gap-2 rounded-md border border-sidebar-border bg-background px-2.5 shadow-xs transition-[color,box-shadow]",
             "focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
           )}
         >
           {loading ? (
-            <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+            <Loader2 className="size-4 shrink-0 animate-spin text-primary" aria-hidden />
           ) : (
-            <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <Search
+              className="size-4 shrink-0 text-muted-foreground group-focus-within/search:text-primary"
+              aria-hidden
+            />
           )}
           <CommandPrimitive.Input
             ref={inputRef}
@@ -279,7 +282,7 @@ export function ClientSearch() {
             onMouseDown={(e) => e.preventDefault()}
             // Exactly five rows tall (5 × h-11 rows + p-1 top and bottom + the 1px
             // border on each side); more matches scroll inside, never the page.
-            className="max-h-[calc(5*2.75rem+0.5rem+2px)] overflow-y-auto overscroll-contain rounded-md border border-sidebar-border bg-background p-1 shadow-sm"
+            className="max-h-[calc(5*2.75rem+0.5rem+2px)] overflow-y-auto overscroll-contain rounded-md border border-sidebar-border bg-popover p-1 text-popover-foreground shadow-sm"
           >
             {failed ? (
               <p className="px-2 py-3 text-center text-xs text-muted-foreground">
@@ -306,9 +309,12 @@ export function ClientSearch() {
                       value={client.id}
                       onSelect={() => select(client)}
                       // Fixed height (with or without a location line) so five rows fill the list exactly.
-                      className="flex h-11 shrink-0 cursor-pointer items-center gap-2.5 rounded-sm px-2 text-sm outline-none select-none data-[selected=true]:bg-sidebar-accent data-[selected=true]:text-sidebar-accent-foreground"
+                      className="group/row flex h-11 shrink-0 cursor-pointer items-center gap-2.5 rounded-sm px-2 text-sm outline-none select-none data-[selected=true]:bg-brand-soft"
                     >
-                      <ClientInitials name={client.name} />
+                      <ClientInitials
+                        name={client.name}
+                        className="group-data-[selected=true]/row:bg-primary group-data-[selected=true]/row:text-primary-foreground"
+                      />
                       <span className="flex min-w-0 flex-1 flex-col leading-tight">
                         <span className="truncate font-medium">{client.name}</span>
                         {client.location && (
@@ -336,7 +342,7 @@ export function ClientSearch() {
         <Link
           href={clientHref(activeClient.slug)}
           aria-label={activeName ? `${activeName}: open the overview` : "Open the client overview"}
-          className="flex items-center gap-2.5 rounded-md border border-sidebar-border bg-sidebar-accent/60 px-2.5 py-2 outline-none group-data-[collapsible=icon]:hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex items-center gap-2.5 rounded-md border border-primary/30 bg-brand-soft/70 px-2.5 py-2 outline-none group-data-[collapsible=icon]:hidden hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ClientInitials name={activeName} />
           {activeClient.client ? (
@@ -364,11 +370,14 @@ export function ClientSearch() {
   )
 }
 
-function ClientInitials({ name }: { name?: string }) {
+function ClientInitials({ name, className }: { name?: string; className?: string }) {
   return (
     <span
       aria-hidden
-      className="grid size-6 shrink-0 place-items-center rounded-md bg-muted text-[10px] font-semibold text-foreground"
+      className={cn(
+        "grid size-6 shrink-0 place-items-center rounded-md bg-brand-soft text-[10px] font-semibold text-brand",
+        className,
+      )}
     >
       {name?.slice(0, 2).toUpperCase()}
     </span>
