@@ -3,6 +3,7 @@ import "server-only"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import type { Database, TablesInsert } from "@/lib/supabase/database.types"
+import { startRankScansSoon } from "@/features/rankings/scan"
 import { accountsHealth, listAccounts } from "@/lib/zernio/client"
 import type { ZernioAccount, ZernioAccountHealth } from "@/lib/zernio/schemas"
 import { isZernioPlatform } from "./constants"
@@ -20,6 +21,17 @@ export type Db = SupabaseClient<Database>
 
 type Row = TablesInsert<"social_accounts">
 export type SyncSummary = { added: number; updated: number; removed: number }
+
+/** Accounts whose connection queues a ranking scan in the database (migration 0085). */
+const SCAN_PLATFORMS = new Set(["googlesearchconsole", "googlebusiness"])
+
+/**
+ * Search Console or Business Profile just connected: the database queued a ranking scan, so
+ * start it now rather than at the next 10-minute rankings cron.
+ */
+function startScanIfGoogleConnected(summary: SyncSummary & { googleConnected?: boolean }) {
+  if (summary.googleConnected) startRankScansSoon()
+}
 
 const clip = (v: string | null | undefined, max: number) => (v ? v.slice(0, max) : null)
 const https = (v: string | null | undefined) =>
@@ -85,9 +97,9 @@ async function applyAccounts(
   accounts: ZernioAccount[],
   health: Map<string, ZernioAccountHealth>,
   connectedBy: string | null,
-): Promise<SyncSummary> {
+): Promise<SyncSummary & { googleConnected: boolean }> {
   const now = new Date().toISOString()
-  const summary: SyncSummary = { added: 0, updated: 0, removed: 0 }
+  const summary = { added: 0, updated: 0, removed: 0, googleConnected: false }
 
   const { data: existing, error } = await db
     .from("social_accounts")
@@ -117,9 +129,18 @@ async function applyAccounts(
         .eq("id", current.id)
       if (updateError) throw new Error(`Could not update an account: ${updateError.message}`)
       summary.updated++
+      if (
+        current.status !== "connected" &&
+        status === "connected" &&
+        SCAN_PLATFORMS.has(row.platform)
+      ) {
+        summary.googleConnected = true
+      }
       continue
     }
 
+    if (row.status === "connected" && SCAN_PLATFORMS.has(row.platform))
+      summary.googleConnected = true
     const { error: insertError } = await db
       .from("social_accounts")
       .insert({ ...row, connected_by: connectedBy })
@@ -219,7 +240,8 @@ export async function syncClient(
     connectedBy,
   )
   await settleAttempts(db, clientId)
-  return summary
+  startScanIfGoogleConnected(summary)
+  return { added: summary.added, updated: summary.updated, removed: summary.removed }
 }
 
 /** Mirrors every client in about three Zernio calls (the hourly cron). Service client only. */
@@ -250,6 +272,7 @@ export async function syncAll(db: Db) {
         null,
       )
       await settleAttempts(db, p.client_id)
+      startScanIfGoogleConnected(s)
       totals.added += s.added
       totals.updated += s.updated
       totals.removed += s.removed

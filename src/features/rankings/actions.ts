@@ -12,7 +12,7 @@ import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { ENGINES } from "./constants"
 import { processResearchRuns } from "./research"
-import { processRankScans } from "./scan"
+import { startRankScansSoon } from "./scan"
 import { candidatesCsv, scanCsv } from "./csv"
 import type { Candidate } from "./queries"
 import { getScanHistory, type ScanFilter, type ScanPageRow } from "./scan-queries"
@@ -307,15 +307,7 @@ export async function requestRankScan(clientId: string): Promise<ActionResult> {
   const supabase = await createSupabaseServerClient()
   const { error } = await supabase.rpc("request_rank_scan", { p_client_id: clientId })
   if (error) return { ok: false, error: dbError(error, "Couldn't start the scan. Try again.") }
-  if (hasSupabaseSecretKey()) {
-    after(async () => {
-      try {
-        await processRankScans(createSupabaseAdminClient() as Db, 1)
-      } catch (e) {
-        console.error("[rankings] scan could not start", e)
-      }
-    })
-  }
+  startRankScansSoon()
   refresh()
   return { ok: true }
 }

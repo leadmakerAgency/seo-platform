@@ -462,8 +462,9 @@ Plan: `docs/plans/ranking-scan/` (00 research to 08 checks). Migrations `0061`â€
   - Google Business Profile search keywords through Zernio (last 3 full months).
   Each row lists its sources.
 - **Runs** (`rank_scans`, `rank_scan_keywords`):
-  - Triggers: Scan now (`request_rank_scan`, 4 a client a month), monthly (`dfs_queue_monthly_scans` in the rankings cron), and Search Console connected (a trigger on `social_accounts`, which also verifies onboarding).
-  - `processRankScans` in `features/rankings/scan.ts`.
+  - Triggers: Scan now (`request_rank_scan`, 4 a client a month), monthly (`dfs_queue_monthly_scans` in the rankings cron), and Search Console or Business Profile connected (a trigger on `social_accounts`, which for Search Console also verifies onboarding; Business Profile since `0085`).
+  - `processRankScans` in `features/rankings/scan.ts`. Queued scans start at once through `startRankScansSoon()` (after Scan now, and from the Zernio account sync when Google connects), with the 10-minute rankings cron as the fallback. Never queue a scan without starting it, or it waits up to 10 minutes on "Starting".
+  - A scan that found Search Console or Business Profile "not connected" while it was connected mid-scan queues a follow-up scan, run in the same pass.
   - Paid gaps (city volume, intent) are cached in `keyword_metrics`.
 - **Verdicts:** Keep, Quick win, Brand, Watch, Not useful (`scan-verdicts.ts`). A tracked keyword judged Keep is never weak and never offered as a swap.
 - **Reuse:** keyword research reuses a scan under 14 days old instead of paying for `ranked_keywords` again. The Overview shows "Ranks for N keywords".

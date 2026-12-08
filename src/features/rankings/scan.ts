@@ -1,8 +1,11 @@
 import "server-only"
 
+import { after } from "next/server"
+
 import { adsSearchVolume, labs } from "@/lib/dataforseo/api"
 import { DfsError, type Db } from "@/lib/dataforseo/client"
 import { hasDataForSeo, hasZernioApiKey } from "@/lib/env.server"
+import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { countryName } from "@/lib/format"
 import { iso3 } from "@/lib/iso3"
 import type { Json, Tables, TablesInsert } from "@/lib/supabase/database.types"
@@ -55,15 +58,56 @@ async function overBudget(db: Db): Promise<boolean> {
 /** Claims and runs queued scans (or resumes a stalled one). */
 export async function processRankScans(db: Db, max = 1): Promise<number> {
   let done = 0
-  for (let i = 0; i < max; i++) {
+  let limit = max
+  for (let i = 0; i < limit && i < max + 3; i++) {
     const { data, error } = await db.rpc("dfs_claim_rank_scan")
     if (error) throw new Error(`Could not claim a ranking scan: ${error.message}`)
     const scan = (data as Scan[] | null)?.[0]
     if (!scan) break
-    await runScan(db, scan)
+    // A source connected while this scan ran queues a follow-up scan: run it now too.
+    if (await runScan(db, scan)) limit++
     done++
   }
   return done
+}
+
+/**
+ * Starts queued scans right after the response, instead of waiting for the 10-minute rankings
+ * cron. Used when a scan is asked for and when Search Console or Business Profile connects (the
+ * database queues that scan). Safe outside a request: it then leaves the scan to the cron.
+ */
+export function startRankScansSoon() {
+  if (!hasSupabaseSecretKey()) return
+  try {
+    after(async () => {
+      try {
+        await processRankScans(createSupabaseAdminClient() as Db, 1)
+      } catch (e) {
+        console.error("[rankings] scan could not start", e)
+      }
+    })
+  } catch (e) {
+    console.error("[rankings] scan left for the cron", e)
+  }
+}
+
+/** A Search Console or Business Profile account connected after a scan found it missing. */
+async function queueFollowUp(db: Db, scan: Scan, sources: ScanSources): Promise<boolean> {
+  const missing = (["search_console", "google_business"] as const).filter((s) => sources[s]?.state === "not_connected")
+  if (!missing.length) return false
+  const { data: accounts } = await db
+    .from("social_accounts")
+    .select("platform")
+    .eq("client_id", scan.client_id)
+    .eq("status", "connected")
+    .in("platform", ["googlesearchconsole", "googlebusiness"])
+  const has = new Set((accounts ?? []).map((a) => a.platform))
+  const found = missing.some((s) => has.has(s === "search_console" ? "googlesearchconsole" : "googlebusiness"))
+  if (!found) return false
+  const { error } = await db.from("rank_scans").insert({ client_id: scan.client_id, trigger: "connected" })
+  // 23505: another scan is already queued for this client, which reads the new source anyway.
+  if (error && error.code !== "23505") console.error("[rankings] follow-up scan not queued", scan.id, error)
+  return !error
 }
 
 function zernioReason(e: unknown): string {
@@ -97,7 +141,8 @@ async function storeRows(db: Db, scanId: string, rows: ScanRow[]) {
   }
 }
 
-export async function runScan(db: Db, scan: Scan): Promise<void> {
+/** Runs one scan to the end. True when it queued a follow-up scan (see queueFollowUp). */
+export async function runScan(db: Db, scan: Scan): Promise<boolean> {
   const sources: ScanSources = { ...((scan.sources ?? {}) as ScanSources) }
   const counts: Record<string, unknown> = { ...((scan.counts ?? {}) as Record<string, unknown>) }
   const beat = (step: number) =>
@@ -291,12 +336,14 @@ export async function runScan(db: Db, scan: Scan): Promise<void> {
       p: { status, sources, counts, error } as unknown as Json,
     })
     if (finishError) throw new Error(finishError.message)
+    return await queueFollowUp(db, scan, sources)
   } catch (e) {
     console.error("[rankings] scan failed", scan.id, e)
     await db.rpc("finish_rank_scan", {
       p_scan_id: scan.id,
       p: { status: "failed", sources, counts, error: e instanceof Error ? e.message.slice(0, 400) : "The scan failed." } as unknown as Json,
     })
+    return false
   }
 }
 
