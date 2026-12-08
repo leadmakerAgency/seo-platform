@@ -55,7 +55,10 @@ Browser ──> src/proxy.ts ──> app routes (thin) ──> features/<module>
 | `/r/[token]/go?to=google\|facebook` | Records the click and redirects (303) to the client's saved review link                              | Built       |
 | `/api/cron/reviews`                 | Every 5 minutes from pg_cron (Vault token): send requests, reminders and feedback emails; sync stale clients; auto-drafts | Built |
 | `/api/reviews/intake/[token]`       | A client's booking tool adds a finished job's customer (POST JSON; 32-character token, no session)    | Built       |
-| `/clients/[clientSlug]/[section]`   | Report                                                                                                | Coming soon |
+| `/clients/[clientSlug]/report`      | Monthly report: make, edit the text, hide sections, approve, send, history (`?month=2026-11`)          | Built       |
+| `/clients/[clientSlug]/report/pdf`  | The report as a PDF (`?month=`; DRAFT watermark until approved)                                      | Built       |
+| `/report/[token]`, `/report/[token]/pdf` | A client's monthly report and its PDF: public, no sign-in, the token is the key (also on `connect.<domain>`) | Built |
+| `/api/cron/reports`                 | Every 15 minutes from pg_cron (Vault token): queue last month's drafts, make a few in the background | Built       |
 | `/api/clients/search?q=`            | Client search in the sidebar (Ctrl/Cmd+K focuses it)                                                  | Built       |
 | `/api/notifications`                | Latest notifications for the header bell                                                              | Built       |
 
@@ -495,6 +498,28 @@ Migrations `0080`–`0084`.
   Settings has an address, is emailed to the business.
 - **Ledger and alerts:** each request counts once in `work_items` (`kind = review_requests`)
   when first sent; a new 1–3 star review raises `review:<id>` until it has a reply.
+
+## Monthly report
+
+Plan: `docs/plans/monthly-report/`. One `client_reports` row per client and month (`0087`).
+
+- **Making it:** `request_report` (Make report / Refresh data) or `report_queue_monthly` (the
+  `reports` cron, last month for active and onboarding clients) → `report_claim` →
+  `processReports` (`features/reports/process.ts`): `gatherReport` reads every section from
+  stored data plus Search Console and Business Profile through Zernio into one frozen,
+  versioned snapshot (`data`, `REPORT_DATA_VERSION`); Claude Opus 5.5 (`reports/ai.ts`, feature
+  `reports.narrative`) writes the summary and next month's plan unless the team edited it;
+  `report_store` saves the draft; a monthly-job draft notifies the owner, or the admins when there is none (`report_ready`).
+- **Team page:** `/clients/[slug]/report`, the shared `ReportDocument` in team mode; edits,
+  hide, approve and reopen through `report_*` functions (`reports.manage`: admins, managers).
+- **PDF:** `@react-pdf/renderer` (`features/reports/pdf/`), same figures as the page
+  (`reports/figures.ts`).
+- **Sending:** `report_set_delivery` → `report_start_send` (one send at a time) →
+  `deliverReport` (`reports/send.ts`, after the response): final PDF, stored in the private
+  `client-reports` bucket, SendGrid email with the PDF and the link (`REPORTS_EMAIL_FROM`,
+  reply-to the account manager) → `report_finish_send`.
+- **Client page:** `/report/<token>` through the session-less client and `report_page_get`
+  (approved or sent only; reopening clears the token).
 
 ## Next widgets for the Dashboard (when their modules exist)
 

@@ -2978,6 +2978,160 @@ export type Database = {
           },
         ]
       }
+      client_reports: {
+        Row: {
+          ai_error: string | null
+          approved_at: string | null
+          approved_by: string | null
+          attempts: number
+          cc: string[]
+          claimed_at: string | null
+          client_id: string
+          created_at: string
+          data: Json | null
+          data_at: string | null
+          data_version: number | null
+          email_message_id: string | null
+          gen_error: string | null
+          hidden_sections: string[]
+          id: string
+          message: string | null
+          month: string
+          narrative: Json | null
+          narrative_at: string | null
+          narrative_by: string | null
+          narrative_source: string | null
+          pdf_bytes: number | null
+          pdf_path: string | null
+          recipients: string[]
+          requested_at: string
+          requested_by: string | null
+          send_attempts: number
+          send_error: string | null
+          sending_at: string | null
+          sent_at: string | null
+          sent_by: string | null
+          sent_to: string[]
+          status: Database["public"]["Enums"]["report_status"]
+          updated_at: string
+          view_token: string | null
+          viewed_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ai_error?: string | null
+          approved_at?: string | null
+          approved_by?: string | null
+          attempts?: number
+          cc?: string[]
+          claimed_at?: string | null
+          client_id: string
+          created_at?: string
+          data?: Json | null
+          data_at?: string | null
+          data_version?: number | null
+          email_message_id?: string | null
+          gen_error?: string | null
+          hidden_sections?: string[]
+          id?: string
+          message?: string | null
+          month: string
+          narrative?: Json | null
+          narrative_at?: string | null
+          narrative_by?: string | null
+          narrative_source?: string | null
+          pdf_bytes?: number | null
+          pdf_path?: string | null
+          recipients?: string[]
+          requested_at?: string
+          requested_by?: string | null
+          send_attempts?: number
+          send_error?: string | null
+          sending_at?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          sent_to?: string[]
+          status?: Database["public"]["Enums"]["report_status"]
+          updated_at?: string
+          view_token?: string | null
+          viewed_at?: string | null
+        }
+        Update: {
+          ai_error?: string | null
+          approved_at?: string | null
+          approved_by?: string | null
+          attempts?: number
+          cc?: string[]
+          claimed_at?: string | null
+          client_id?: string
+          created_at?: string
+          data?: Json | null
+          data_at?: string | null
+          data_version?: number | null
+          email_message_id?: string | null
+          gen_error?: string | null
+          hidden_sections?: string[]
+          id?: string
+          message?: string | null
+          month?: string
+          narrative?: Json | null
+          narrative_at?: string | null
+          narrative_by?: string | null
+          narrative_source?: string | null
+          pdf_bytes?: number | null
+          pdf_path?: string | null
+          recipients?: string[]
+          requested_at?: string
+          requested_by?: string | null
+          send_attempts?: number
+          send_error?: string | null
+          sending_at?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          sent_to?: string[]
+          status?: Database["public"]["Enums"]["report_status"]
+          updated_at?: string
+          view_token?: string | null
+          viewed_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_reports_approved_by_fkey"
+            columns: ["approved_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_reports_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_reports_narrative_by_fkey"
+            columns: ["narrative_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_reports_requested_by_fkey"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_reports_sent_by_fkey"
+            columns: ["sent_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_request_files: {
         Row: {
           client_id: string
@@ -7976,8 +8130,58 @@ export type Database = {
         Args: { p_keyword_id: string; p_new_phrase: string }
         Returns: Json
       }
+      report_approve: { Args: { p_id: string }; Returns: undefined }
       report_catalog_problem: {
         Args: { p_id: string; p_note: string }
+        Returns: undefined
+      }
+      report_claim: {
+        Args: { p_id?: string; p_limit: number }
+        Returns: {
+          attempts: number
+          client_id: string
+          id: string
+          keep_narrative: boolean
+          month: string
+        }[]
+      }
+      report_fail: {
+        Args: { p_error: string; p_id: string }
+        Returns: undefined
+      }
+      report_finish_send: {
+        Args: { p: Json; p_id: string }
+        Returns: undefined
+      }
+      report_page_get: { Args: { p_token: string }; Returns: Json }
+      report_queue_monthly: { Args: { p_limit: number }; Returns: number }
+      report_reopen: { Args: { p_id: string }; Returns: undefined }
+      report_save_narrative: {
+        Args: { p: Json; p_id: string }
+        Returns: undefined
+      }
+      report_set_delivery: {
+        Args: {
+          p_cc: string[]
+          p_id: string
+          p_message: string
+          p_to: string[]
+        }
+        Returns: undefined
+      }
+      report_set_hidden: {
+        Args: { p_id: string; p_sections: string[] }
+        Returns: undefined
+      }
+      report_start_send: { Args: { p_id: string }; Returns: Json }
+      report_store: {
+        Args: {
+          p_ai_error: string
+          p_data: Json
+          p_id: string
+          p_narrative: Json
+          p_version: number
+        }
         Returns: undefined
       }
       request_ai_search:
@@ -8034,6 +8238,10 @@ export type Database = {
       }
       request_rank_check: { Args: { p_client_id: string }; Returns: string }
       request_rank_scan: { Args: { p_client_id: string }; Returns: string }
+      request_report: {
+        Args: { p_client_id: string; p_month: string }
+        Returns: string
+      }
       request_strength_check: {
         Args: { p_client_id: string; p_force?: boolean; p_ids?: string[] }
         Returns: Json
@@ -8290,6 +8498,7 @@ export type Database = {
         Args: { p_kind: string; p_token: string }
         Returns: boolean
       }
+      verify_reports_cron_token: { Args: { p_token: string }; Returns: boolean }
       verify_reviews_cron_token: { Args: { p_token: string }; Returns: boolean }
       verify_zernio_cron_token: { Args: { p_token: string }; Returns: boolean }
       wp_connect_preview: { Args: { p_code: string }; Returns: Json }
@@ -8478,6 +8687,8 @@ export type Database = {
         | "site_connection_problem"
         | "review_low"
         | "review_feedback"
+        | "report_ready"
+        | "report_failed"
       onboarding_link_status: "active" | "revoked" | "expired"
       onboarding_status:
         | "not_started"
@@ -8499,6 +8710,13 @@ export type Database = {
       rank_scan_status: "queued" | "running" | "done" | "partial" | "failed"
       rank_scan_trigger: "manual" | "monthly" | "connected"
       rank_verdict: "keep" | "quick_win" | "brand" | "watch" | "skip"
+      report_status:
+        | "generating"
+        | "draft"
+        | "approved"
+        | "sending"
+        | "sent"
+        | "failed"
       request_decision: "approved" | "changes_requested"
       request_kind: "question" | "code" | "files" | "approval" | "action"
       request_status: "open" | "answered" | "done" | "cancelled"
@@ -8869,6 +9087,8 @@ export const Constants = {
         "site_connection_problem",
         "review_low",
         "review_feedback",
+        "report_ready",
+        "report_failed",
       ],
       onboarding_link_status: ["active", "revoked", "expired"],
       onboarding_status: [
@@ -8893,6 +9113,14 @@ export const Constants = {
       rank_scan_status: ["queued", "running", "done", "partial", "failed"],
       rank_scan_trigger: ["manual", "monthly", "connected"],
       rank_verdict: ["keep", "quick_win", "brand", "watch", "skip"],
+      report_status: [
+        "generating",
+        "draft",
+        "approved",
+        "sending",
+        "sent",
+        "failed",
+      ],
       request_decision: ["approved", "changes_requested"],
       request_kind: ["question", "code", "files", "approval", "action"],
       request_status: ["open", "answered", "done", "cancelled"],

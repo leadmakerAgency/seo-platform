@@ -1,6 +1,6 @@
 import "server-only"
 
-import { getReviewEmailConfig } from "@/lib/env.server"
+import { getReportEmailConfig, getReviewEmailConfig } from "@/lib/env.server"
 
 /**
  * Email through Twilio SendGrid's v3 Mail Send API (docs/plans/reviews/00-research.md):
@@ -23,10 +23,22 @@ export class MessagingError extends Error {
   }
 }
 
+export type EmailAttachment = {
+  filename: string
+  /** The file's bytes, base64. SendGrid takes up to 30 MB per message in all. */
+  content: string
+  type: string
+}
+
 export type EmailMessage = {
   /** Display name, e.g. the business name. */
   fromName: string
-  to: string
+  /** One address, or several (a monthly report goes to up to 5). */
+  to: string | string[]
+  cc?: string[]
+  attachments?: EmailAttachment[]
+  /** Which verified sender it goes from: review requests (default) or monthly reports. */
+  sender?: "reviews" | "reports"
   replyTo?: string | null
   subject: string
   text: string
@@ -50,9 +62,15 @@ function safeName(name: string) {
 type SendGridError = { errors?: { message?: string; field?: string | null }[] }
 
 export async function sendEmail(message: EmailMessage): Promise<{ id: string }> {
-  const { apiKey, from, apiBase } = getReviewEmailConfig()
+  const { apiKey, from, apiBase } =
+    message.sender === "reports" ? getReportEmailConfig() : getReviewEmailConfig()
+  const to = [...new Set((Array.isArray(message.to) ? message.to : [message.to]).map((e) => e.toLowerCase()))]
+  // SendGrid refuses an address that is in both To and Cc.
+  const cc = [...new Set((message.cc ?? []).map((e) => e.toLowerCase()))].filter((e) => !to.includes(e))
   const body = {
-    personalizations: [{ to: [{ email: message.to }] }],
+    personalizations: [
+      { to: to.map((email) => ({ email })), ...(cc.length ? { cc: cc.map((email) => ({ email })) } : {}) },
+    ],
     from: { email: from, name: safeName(message.fromName) },
     ...(message.replyTo ? { reply_to: { email: message.replyTo } } : {}),
     subject: message.subject.replace(/[\r\n]+/g, " ").slice(0, 200),
@@ -63,6 +81,16 @@ export async function sendEmail(message: EmailMessage): Promise<{ id: string }> 
     ],
     ...(message.unsubscribeUrl && /^https?:\/\/\S+$/.test(message.unsubscribeUrl)
       ? { headers: { "List-Unsubscribe": `<${message.unsubscribeUrl}>` } }
+      : {}),
+    ...(message.attachments?.length
+      ? {
+          attachments: message.attachments.map((a) => ({
+            content: a.content,
+            filename: a.filename.replace(/["\r\n\\/]/g, "").slice(0, 120),
+            type: a.type,
+            disposition: "attachment",
+          })),
+        }
       : {}),
     custom_args: { lm_ref: message.ref.slice(0, 200) },
     // The links carry the customer's private token: SendGrid must not rewrite or track them.
@@ -104,7 +132,7 @@ export async function sendEmail(message: EmailMessage): Promise<{ id: string }> 
   if (status === 401) hint = " SENDGRID_API_KEY was rejected."
   if (status === 403)
     hint =
-      " Check that REVIEWS_EMAIL_FROM is a verified sender in SendGrid and the key can send mail."
+      ` Check that ${message.sender === "reports" ? "REPORTS_EMAIL_FROM (or REVIEWS_EMAIL_FROM)" : "REVIEWS_EMAIL_FROM"} is a verified sender in SendGrid and the key can send mail.`
   // 400 and 413: the message itself is wrong, so retrying can't help. 401/403 are setup problems
   // an admin can fix, 429 and 5xx are temporary: those are retried by the queue.
   const permanent = status === 400 || status === 413

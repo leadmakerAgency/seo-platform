@@ -126,3 +126,53 @@ export async function gbpSearchKeywords(input: {
   }
   return out
 }
+
+const zDaily = z.looseObject({ date: optStr, value: n })
+const zMetric = z.looseObject({ values: z.array(zDaily).nullish(), total: n })
+const zPerformance = z.looseObject({
+  metrics: z.record(z.string(), zMetric).nullish(),
+  data: z.looseObject({ metrics: z.record(z.string(), zMetric).nullish() }).nullish(),
+})
+
+export const GBP_PERFORMANCE_METRICS = [
+  "BUSINESS_IMPRESSIONS_DESKTOP_MAPS",
+  "BUSINESS_IMPRESSIONS_DESKTOP_SEARCH",
+  "BUSINESS_IMPRESSIONS_MOBILE_MAPS",
+  "BUSINESS_IMPRESSIONS_MOBILE_SEARCH",
+  "CALL_CLICKS",
+  "WEBSITE_CLICKS",
+  "BUSINESS_DIRECTION_REQUESTS",
+  "BUSINESS_CONVERSATIONS",
+  "BUSINESS_BOOKINGS",
+] as const
+export type GbpMetric = (typeof GBP_PERFORMANCE_METRICS)[number]
+
+/**
+ * Google Business Profile daily performance (monthly report): views, calls, website clicks and
+ * direction requests per day, between two dates (YYYY-MM-DD, inclusive). Google runs 2–3 days
+ * behind and keeps 18 months. A 402 `analytics_addon_required` means Zernio's Analytics add-on
+ * is off.
+ */
+export async function gbpPerformance(input: {
+  accountId: string
+  fromDate: string
+  toDate: string
+}): Promise<Record<GbpMetric, { date: string; value: number }[]>> {
+  const answer = await request("GET", "/analytics/googlebusiness/performance", zPerformance, {
+    query: {
+      accountId: input.accountId,
+      fromDate: input.fromDate,
+      toDate: input.toDate,
+      metrics: GBP_PERFORMANCE_METRICS.join(","),
+    },
+    timeoutMs: 30_000,
+  })
+  const metrics = answer.metrics ?? answer.data?.metrics ?? {}
+  const out = {} as Record<GbpMetric, { date: string; value: number }[]>
+  for (const name of GBP_PERFORMANCE_METRICS) {
+    out[name] = (metrics[name]?.values ?? [])
+      .filter((v) => typeof v.date === "string" && /^\d{4}-\d{2}-\d{2}/.test(v.date))
+      .map((v) => ({ date: v.date!.slice(0, 10), value: v.value ?? 0 }))
+  }
+  return out
+}

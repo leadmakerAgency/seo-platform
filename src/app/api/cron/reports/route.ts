@@ -1,0 +1,40 @@
+import { after, NextResponse } from "next/server"
+
+import { processReports } from "@/features/reports/process"
+import type { Db } from "@/features/reports/gather/shared"
+import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
+
+export const maxDuration = 60
+
+/** Last month's drafts queued per run (cheap rows; the claim spreads the work out). */
+const QUEUE_PER_RUN = 10
+/** Reports made per run, after the response. Each takes up to about a minute (Zernio + Claude). */
+const MAKE_PER_RUN = 3
+
+/**
+ * The monthly reports job, every 15 minutes from pg_cron (migration 0090) with a bearer token
+ * only the database knows. Queues a draft of last month's report for each active client that
+ * has none (report_queue_monthly; from the 1st, Phoenix time), then makes a few queued or
+ * retried reports in the background. The owner and the admins get "report ready".
+ * docs/plans/monthly-report/08-automation.md.
+ */
+export async function POST(request: Request) {
+  if (!hasSupabaseSecretKey()) return NextResponse.json({ error: "Not configured" }, { status: 503 })
+  const token = /^Bearer\s+([A-Za-z0-9]{16,200})$/.exec(request.headers.get("authorization") ?? "")?.[1]
+  const db = createSupabaseAdminClient() as unknown as Db
+  const { data: valid } = token ? await db.rpc("verify_reports_cron_token", { p_token: token }) : { data: false }
+  if (!valid) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+
+  const { data: queued, error } = await db.rpc("report_queue_monthly", { p_limit: QUEUE_PER_RUN })
+  if (error) console.error("[reports] queueing last month failed", error)
+
+  // pg_net waits 30 seconds at most, so the reports are made after the response.
+  after(async () => {
+    try {
+      await processReports(db, MAKE_PER_RUN, null, 180_000)
+    } catch (e) {
+      console.error("[reports] cron run failed", e)
+    }
+  })
+  return NextResponse.json({ ok: true, queued: queued ?? 0 })
+}

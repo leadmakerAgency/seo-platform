@@ -194,7 +194,7 @@ export const CLIENT_SECTIONS: ClientSection[] = [
     title: "Monthly report",
     icon: FileText,
     roles: ["admin", "manager", "viewer"],
-    comingSoon: true,
+    comingSoon: false,
     summary: "The report the client receives each month, checked here and sent as a PDF.",
   },
 ]

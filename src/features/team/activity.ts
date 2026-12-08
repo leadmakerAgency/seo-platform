@@ -393,6 +393,12 @@ export function describeActivity(entry: ActivityLike): string {
       return `deleted the article draft “${str(m.title)}”`
     case "review.received":
       return `received a ${num(m.rating)}-star review${str(m.author) ? ` from ${str(m.author)}` : ""}`
+    case "report.created":
+      return `made the ${str(m.month) || "monthly"} report draft`
+    case "report.approved":
+      return `approved the ${str(m.month) || "monthly"} report`
+    case "report.reopened":
+      return `reopened the ${str(m.month) || "monthly"} report for changes`
     case "report.sent":
       return `emailed the ${str(m.month) || "monthly"} report to the client`
     default:

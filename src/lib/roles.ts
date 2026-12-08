@@ -58,6 +58,7 @@ const PERMISSIONS = {
   "reviews.reply": ["admin", "manager", "va"],
   "reviews.request": ["admin", "manager", "va"],
   "reviews.settings": ["admin", "manager"],
+  "reports.manage": ["admin", "manager"],
   "website.edit": ["admin", "manager", "writer"],
   "onboarding.manage": ["admin", "manager"],
   "vault.reveal": ["admin", "manager", "va", "writer"],
@@ -99,6 +100,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "reviews.reply": "Draft and post replies to Google and Facebook reviews (VAs: clients in their tasks)",
   "reviews.request": "Send review requests and handle private feedback (VAs: clients in their tasks)",
   "reviews.settings": "Change a client's review links, message templates and intake link",
+  "reports.manage":
+    "Make, edit, approve and email the monthly client reports (everyone who can open a report can read it)",
   "website.edit":
     "Change SEO titles, meta descriptions and noindex on connected WordPress sites, and undo changes (writers: clients in their tasks)",
   "onboarding.manage": "Send onboarding links and apply what clients submit",

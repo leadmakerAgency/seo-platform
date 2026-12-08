@@ -50,6 +50,15 @@ picks the top 30 by its rule score instead of Claude's review. Each review uses 
 costs well under $0.01; spend is recorded in `ai_calls` and capped by `dfs_settings.ai_monthly_budget_usd`
 (default $20 a month).
 
+**Monthly report emails: `SENDGRID_API_KEY` and `REPORTS_EMAIL_FROM`.** Reports go out through
+the same SendGrid key as review requests. `REPORTS_EMAIL_FROM` is the address they come from (a
+sender verified in SendGrid, for example `reports@leadmaker.agency`); without it they use
+`REVIEWS_EMAIL_FROM`. Type **Encrypted**, scope **Run Time**. Without either, the report page
+still makes, approves and downloads reports, and says email isn't set up. The client's link uses
+`ONBOARDING_HOST` when set. The 15-minute job (`reports` in pg_cron, migration `0090`) uses the
+Vault token from `0089` and `app_base_url`; apply `0090` with the deploy that ships
+`/api/cron/reports`.
+
 **Client onboarding link (optional settings).** Links work straight away on the app domain
 (`https://<app>/onboard/<client>-<code>`). For the subdomain later: add `connect.leadmaker.agency`
 under the app's Settings → Domains in DigitalOcean (CNAME at your DNS provider), then set

@@ -19,6 +19,8 @@ const PUBLIC_PATHS = [
   "/c",
   // "/r/<token>" is a customer's review page (review requests), same idea.
   "/r",
+  // "/report/<token>" is a client's monthly report (the link in the report email).
+  "/report",
   "/onboard",
   "/integrations/github",
   // The LeadMaker Connector plugin zip, linked from the client's onboarding page.

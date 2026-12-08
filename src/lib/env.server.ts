@@ -175,6 +175,28 @@ export function getReviewEmailConfig(): { apiKey: string; from: string; apiBase:
   return { apiKey, from, apiBase: eu ? "https://api.eu.sendgrid.com" : "https://api.sendgrid.com" }
 }
 
+/**
+ * Monthly reports (docs/plans/monthly-report/07-send.md) go through the same SendGrid account.
+ * REPORTS_EMAIL_FROM (e.g. "reports@leadmaker.agency", a verified sender) is optional: without
+ * it reports go from REVIEWS_EMAIL_FROM.
+ */
+function reportsEmailFrom(): string | null {
+  const from = process.env.REPORTS_EMAIL_FROM?.trim().toLowerCase()
+  return from && /^[^@\s<>",;]+@[^@\s<>",;]+\.[a-z]{2,}$/.test(from) ? from : reviewsEmailFrom()
+}
+
+export function hasReportEmail(): boolean {
+  return Boolean(process.env.SENDGRID_API_KEY?.trim() && reportsEmailFrom())
+}
+
+export function getReportEmailConfig(): { apiKey: string; from: string; apiBase: string } {
+  const apiKey = process.env.SENDGRID_API_KEY?.trim()
+  const from = reportsEmailFrom()
+  if (!apiKey || !from) throw new Error("Missing SENDGRID_API_KEY or REPORTS_EMAIL_FROM.")
+  const eu = process.env.SENDGRID_REGION?.trim().toLowerCase() === "eu"
+  return { apiKey, from, apiBase: eu ? "https://api.eu.sendgrid.com" : "https://api.sendgrid.com" }
+}
+
 /** TWILIO_FROM is a number in +1… form, or a Messaging Service SID (MG…). */
 export function hasReviewSms(): boolean {
   return Boolean(

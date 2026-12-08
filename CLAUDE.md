@@ -190,4 +190,14 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   token-checked `review_page_*` functions and never gates: the Google button shows for every
   rating. Work items, alerts and notifications come from triggers. Apply `0084` (cron schedule)
   with the deploy. Plan: `docs/plans/reviews/`.
+- **Monthly report (`src/features/reports/`, `/clients/[slug]/report`, `/report/<token>`):** a
+  report is a frozen snapshot: numbers are read only by `gatherReport` (when made or refreshed)
+  and stored in `client_reports.data` with `REPORT_DATA_VERSION`; pages and the PDF never query
+  live data for it. Bump the version when `ReportData` changes shape (older reports then ask
+  for a refresh). Figures shown anywhere come from `reports/figures.ts`, so the page and the PDF
+  agree. Every write goes through a `report_*` function; the email goes only through
+  `report_start_send` → `deliverReport` → `report_finish_send`. Client-facing text says
+  LeadMaker, never Shockwave; the client sees only approved or sent reports, without hidden or
+  empty sections. PDF colours are hex only in `reports/pdf/theme.ts`. Apply `0090` (cron
+  schedule) with the deploy. Plan: `docs/plans/monthly-report/`.
 - The `cn` helper comes from the `cn` package (shadcn's), re-exported by `src/lib/utils.ts`.

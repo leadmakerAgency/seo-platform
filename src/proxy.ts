@@ -5,6 +5,8 @@ import { updateSession } from "@/lib/supabase/proxy"
 const ONBOARDING_PAGE = /^\/(?:[a-z0-9-]+-)?[A-Za-z0-9]{22}$/
 /** A customer's review page (review requests), its "stop" page and the review-site redirect. */
 const REVIEW_PAGE = /^\/r\/[A-Za-z0-9]{22}(?:\/(?:go|stop))?$/
+/** A client's monthly report (the link in the report email) and its PDF. */
+const REPORT_PAGE = /^\/report\/[A-Za-z0-9]{22}(?:\/pdf)?$/
 const PRIVATE_HEADERS: Record<string, string> = {
   "Referrer-Policy": "no-referrer",
   "X-Robots-Tag": "noindex, nofollow",
@@ -13,14 +15,15 @@ const PRIVATE_HEADERS: Record<string, string> = {
 
 /**
  * The client onboarding subdomain (ONBOARDING_HOST, e.g. connect.leadmaker.agency)
- * serves only the onboarding wizard and customers' review pages (/r/<token>). Nothing else
- * from the app answers there, and team sessions are never touched.
+ * serves only the onboarding wizard, customers' review pages (/r/<token>) and clients' monthly
+ * reports (/report/<token>). Nothing else from the app answers there, and team sessions are
+ * never touched.
  */
 function onboardingHost(request: NextRequest) {
   const { pathname } = request.nextUrl
   // The LeadMaker Connector's help page and zip are linked from the wizard, and review requests
   // link customers to /r/<token>: public, no session.
-  if (pathname === "/connector" || pathname.startsWith("/downloads/") || REVIEW_PAGE.test(pathname)) {
+  if (pathname === "/connector" || pathname.startsWith("/downloads/") || REVIEW_PAGE.test(pathname) || REPORT_PAGE.test(pathname)) {
     const response = NextResponse.next()
     for (const [key, value] of Object.entries(PRIVATE_HEADERS)) response.headers.set(key, value)
     return response
