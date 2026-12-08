@@ -19,6 +19,7 @@ import {
   rankingBars,
   rankingFigures,
   reviewFigures,
+  sectionState,
   siteLabel,
   summaryFigures,
   trafficFigures,
@@ -26,7 +27,7 @@ import {
   type Delta,
   type Figure,
 } from "../figures"
-import { SECTION_TITLES, type Bands, type ReportData, type ReportNarrative, type SectionKey } from "../types"
+import { SECTION_TITLES, type Bands, type RankingsBlock, type ReportData, type ReportNarrative, type SectionKey } from "../types"
 import { BAND_OPACITY, C, logo } from "./theme"
 
 /**
@@ -134,7 +135,7 @@ function Watermark() {
 function Body({ k, data, narrative }: { k: SectionKey; data: ReportData; narrative: ReportNarrative }) {
   if (k === "summary") return <Summary data={data} narrative={narrative} />
   if (k === "next") return <Next data={data} narrative={narrative} />
-  if (data[k].state !== "ok") return <Text style={s.empty}>{CLIENT_EMPTY[k]}</Text>
+  if (sectionState(data, k).state !== "ok") return <Text style={s.empty}>{CLIENT_EMPTY[k]}</Text>
   switch (k) {
     case "rankings":
       return <Rankings data={data} />
@@ -322,11 +323,36 @@ function Summary({ data, narrative }: { data: ReportData; narrative: ReportNarra
 
 function Rankings({ data }: { data: ReportData }) {
   const r = data.rankings
-  const g = r.engines.google?.end
-  const bars = rankingBars(data, formatMonth(data.month))
+  const others = r.markets ?? []
+  if (others.length === 0) return <RankingsBlockView block={r} month={data.month} />
   return (
     <View>
-      <Tiles items={rankingFigures(data)} />
+      {[{ ...r, place: r.place ?? "Home location" }, ...others].map((b, i) => (
+        <View key={`${b.place}-${i}`} style={i > 0 ? { marginTop: 18 } : undefined}>
+          <Text style={[s.h3, { fontSize: 11 }]} minPresenceAhead={120}>
+            Website rankings · {b.place}
+          </Text>
+          <RankingsBlockView block={b} month={data.month} />
+        </View>
+      ))}
+    </View>
+  )
+}
+
+/** One search location: tiles, the band bars and the keyword table. */
+function RankingsBlockView({ block: r, month }: { block: RankingsBlock; month: string }) {
+  if (r.state !== "ok") {
+    return (
+      <Text style={s.empty}>
+        {r.state === "failed" ? "Couldn't read this location's rankings." : "No full ranking check this month."}
+      </Text>
+    )
+  }
+  const g = r.engines.google?.end
+  const bars = rankingBars(r, formatMonth(month))
+  return (
+    <View>
+      <Tiles items={rankingFigures(r)} />
       {bars.length > 0 && (
         <View style={[s.block, s.table, { padding: 10 }]} wrap={false}>
           <Text style={s.h3}>Where the keywords rank</Text>

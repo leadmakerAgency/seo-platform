@@ -82,7 +82,7 @@ export function narrativeFacts(d: ReportData): string {
     const b = g.end.bands
     const sb = g.start?.bands
     parts.push(
-      "\n## Website rankings (Google)",
+      `\n## Website rankings (Google${d.rankings.place ? `, home location: ${d.rankings.place}` : ""})`,
       `Tracked keywords: ${d.rankings.tracked}`,
       `End of month: ${b.top3} in positions 1–3, ${b.top3 + b.top10} in the top 10, ${b.top3 + b.top10 + b.top20} in the top 20, ${b.notRanked} not in the top 100; average position ${fmt(g.end.avgPosition)}`,
       sb && g.start
@@ -98,6 +98,24 @@ export function narrativeFacts(d: ReportData): string {
       .map((k) => `${k.keyword}: ${fmt(k.googleStart)} → ${fmt(k.googleEnd)}${k.volume ? `, ${k.volume} searches a month` : ""}`)
     if (movers.length) parts.push(`Keywords (Google position start → end):\n${untrusted("keywords", movers.join("\n"))}`)
   } else parts.push(stateLine("Website rankings", d.rankings))
+  // Other search locations (the numbers above are the home location's).
+  for (const m of d.rankings.markets ?? []) {
+    const mg = m.engines.google
+    if (m.state !== "ok" || !mg?.end) {
+      parts.push(stateLine(`Website rankings in ${m.place}`, m))
+      continue
+    }
+    const b = mg.end.bands
+    const sb = mg.start?.bands
+    parts.push(
+      `\n## Website rankings in ${m.place} (Google; another location the client is checked in)`,
+      `Tracked keywords there: ${m.tracked}`,
+      `End of month: ${b.top3} in positions 1–3, ${b.top3 + b.top10} in the top 10, ${b.notRanked} not in the top 100; average position ${fmt(mg.end.avgPosition)}`,
+      sb && mg.start
+        ? `Start of month: ${sb.top3 + sb.top10} in the top 10; average position ${fmt(mg.start.avgPosition)}`
+        : "No check from the start of the month (first month of tracking there).",
+    )
+  }
 
   // Business Profile
   if (d.gbp.state === "ok") {

@@ -19,7 +19,7 @@ import {
   trafficFigures,
   visibleSections,
 } from "../figures"
-import { SECTION_TITLES, type ReportData, type ReportNarrative, type SectionKey, type SectionState } from "../types"
+import { SECTION_TITLES, type RankingsBlock, type ReportData, type ReportNarrative, type SectionKey, type SectionState } from "../types"
 import { BandBar, BandLegend, Change, dayLabel, fmt, pct, plural, Points, pos, Sub, Table, Tiles, WeekBars } from "./report-parts"
 
 /**
@@ -188,8 +188,7 @@ function SectionBody({
 }) {
   if (k === "summary") return <Summary data={data} narrative={narrative} text={summaryText} />
   if (k === "next") return <Next data={data} narrative={narrative} text={nextText} mode={mode} />
-  const s = data[k]
-  if (s.state !== "ok") {
+  if (sectionState(data, k).state !== "ok") {
     return mode === "client" ? <Empty>{CLIENT_EMPTY[k]}</Empty> : <Empty>Not in the client&apos;s report while it has nothing to show.</Empty>
   }
   switch (k) {
@@ -262,11 +261,32 @@ export function SummaryText({ narrative }: { narrative: ReportNarrative }) {
 
 function Rankings({ data }: { data: ReportData }) {
   const r = data.rankings
+  const others = r.markets ?? []
+  if (others.length === 0) return <RankingsBlockView block={r} month={data.month} />
+  return (
+    <div className="flex flex-col gap-8">
+      {[{ ...r, place: r.place ?? "Home location" }, ...others].map((b, i) => (
+        <div key={`${b.place}-${i}`} className="flex flex-col gap-4">
+          <h3 className="text-base font-semibold">
+            Website rankings · {b.place}
+          </h3>
+          <RankingsBlockView block={b} month={data.month} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** One search location: tiles, the band bars and the keyword table. */
+function RankingsBlockView({ block: r, month }: { block: RankingsBlock; month: string }) {
+  if (r.state !== "ok") {
+    return <Empty>{r.state === "failed" ? "Couldn't read this location's rankings." : "No full ranking check this month."}</Empty>
+  }
   const g = r.engines.google
-  const bars = rankingBars(data, formatMonth(data.month))
+  const bars = rankingBars(r, formatMonth(month))
   return (
     <div className="flex flex-col gap-5">
-      <Tiles items={rankingFigures(data)} />
+      <Tiles items={rankingFigures(r)} />
       {bars.length > 0 && (
         <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
           <Sub>Where the keywords rank</Sub>

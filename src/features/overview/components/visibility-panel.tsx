@@ -11,11 +11,12 @@ import {
 } from "@/components/icons"
 import Link from "next/link"
 
+import { placeLabel } from "@/features/rankings/place-names"
 import { formatNumber, formatRelative } from "@/lib/format"
 import { clientHref } from "@/lib/navigation"
 import { cn } from "@/lib/utils"
 import { PLACES, type PlaceKey } from "../constants"
-import type { PlaceStats, Visibility } from "../queries"
+import type { MarketVisibility, PlaceStats, Visibility } from "../queries"
 import { DuoIcon } from "./duo-icon"
 
 /** One icon per place. */
@@ -57,12 +58,104 @@ export function VisibilityPanel({
     { key: "ai", stats: visibility.ai },
   ]
 
-  return (
+  const grid = (
     <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-3">
       {cells.map(({ key, stats, extra }) => (
         <PlaceCell key={key} place={key} stats={stats} extra={extra} slug={slug} now={now} />
       ))}
     </div>
+  )
+  if (visibility.markets.length < 2) return grid
+  return (
+    <div className="flex flex-col gap-3">
+      {grid}
+      <Locations markets={visibility.markets} slug={slug} now={now} />
+    </div>
+  )
+}
+
+/** Rankings per search location, home first (only when the client has more than one). */
+function Locations({ markets, slug, now }: { markets: MarketVisibility[]; slug: string; now: Date }) {
+  const home = markets.find((m) => m.isHome)
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border bg-card px-4 py-3">
+      <div className="flex flex-col gap-0.5">
+        <h3 className="text-sm leading-5 font-semibold">By search location</h3>
+        <p className="text-[13px] text-muted-foreground">
+          {home
+            ? `The website and map numbers above are for ${placeLabel(home.locationName)}, the home location.`
+            : "Rankings are checked in each of these places."}
+        </p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <caption className="sr-only">Rankings by search location</caption>
+          <thead>
+            <tr className="border-b text-left text-xs text-muted-foreground">
+              <th scope="col" className="py-2 pr-3 font-medium">Location</th>
+              <th scope="col" className="py-2 pr-3 font-medium">Google top 10</th>
+              <th scope="col" className="py-2 pr-3 font-medium">Map pack top 3</th>
+              <th scope="col" className="hidden py-2 pr-3 font-medium sm:table-cell">Last checked</th>
+            </tr>
+          </thead>
+          <tbody>
+            {markets.map((m) => {
+              const last = m.website?.lastCheckedAt ?? m.map?.lastCheckedAt ?? null
+              return (
+                <tr key={m.id} className="border-b last:border-0">
+                  <th scope="row" className="py-2 pr-3 text-left font-medium">
+                    <Link
+                      href={`${clientHref(slug, "rankings")}?tab=keywords${m.isHome ? "" : `&market=${m.slug}`}`}
+                      className="underline-offset-2 hover:underline"
+                    >
+                      {placeLabel(m.locationName)}
+                    </Link>
+                    {m.isHome && <span className="ml-1.5 text-xs font-normal text-muted-foreground">Home</span>}
+                  </th>
+                  <td className="py-2 pr-3">
+                    <Count stats={m.website} />
+                  </td>
+                  <td className="py-2 pr-3">
+                    <Count stats={m.map} />
+                  </td>
+                  <td className="hidden py-2 pr-3 text-muted-foreground sm:table-cell">
+                    {last ? formatRelative(last, now) : "Not checked yet"}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+/** "3/20 · +2 since the start", like for like when the keyword list changed. */
+function Count({ stats }: { stats: PlaceStats | null }) {
+  if (!stats) return <span className="text-muted-foreground">Not checked</span>
+  const sameSet = stats.compared !== null && stats.compared !== stats.outOf && stats.compared > 0
+  const diff =
+    stats.checks >= 2 && stats.baseline !== null
+      ? (sameSet && stats.currentCompared !== null ? stats.currentCompared : stats.current) - stats.baseline
+      : null
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
+      <span>
+        {formatNumber(stats.current)}
+        <span className="text-muted-foreground">/{formatNumber(stats.outOf)}</span>
+      </span>
+      {diff !== null && (
+        <span
+          className={cn(
+            "text-xs font-medium",
+            diff > 0 ? "text-success" : diff < 0 ? "text-danger" : "text-muted-foreground",
+          )}
+        >
+          {diff > 0 ? `+${diff}` : diff < 0 ? `${diff}` : "Same"} since the start
+        </span>
+      )}
+    </span>
   )
 }
 

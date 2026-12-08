@@ -3,7 +3,7 @@
 Built 2026-12-08:
 - `supabase/migrations/0094_rank_markets_research.sql` is applied to the live database.
 - With one location nothing changes on screen.
-- The clean-up migration planned as `0094` is now `0095` (phase 7).
+- The clean-up migration planned as `0094` moved to `0095`, then to `0096` (phase 7).
 
 ## Data (`0094`)
 

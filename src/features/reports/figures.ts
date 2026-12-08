@@ -1,5 +1,5 @@
 import { formatNumber } from "@/lib/format"
-import { SECTION_KEYS, type ReportData, type SectionKey, type SectionState } from "./types"
+import { SECTION_KEYS, type RankingsBlock, type ReportData, type SectionKey, type SectionState } from "./types"
 
 /**
  * The report's figures as plain data, shared by the web view (components/) and the PDF (pdf/),
@@ -53,6 +53,9 @@ const MONTH = "this month"
 /** The client sees only sections that aren't hidden and have data or "nothing this month". */
 export function sectionState(data: ReportData, key: SectionKey): { state: SectionState; note?: string | null } {
   if (key === "summary") return { state: "ok" }
+  // Rankings: shown when the home location or any other one has checks this month.
+  if (key === "rankings" && data.rankings.state !== "ok" && data.rankings.markets?.some((m) => m.state === "ok"))
+    return { state: "ok" }
   return data[key]
 }
 
@@ -111,8 +114,7 @@ export function summaryFigures(d: ReportData): Figure[] {
   return out.slice(0, 8)
 }
 
-export function rankingFigures(d: ReportData): Figure[] {
-  const r = d.rankings
+export function rankingFigures(r: RankingsBlock): Figure[] {
   const g = r.engines.google
   return [
     { key: "tracked", label: "Keywords tracked", value: fmt(r.tracked) },
@@ -123,8 +125,8 @@ export function rankingFigures(d: ReportData): Figure[] {
 }
 
 /** The band bars: Google at the start and end, Bing and Maps at the end. */
-export function rankingBars(d: ReportData, monthName: string) {
-  const e = d.rankings.engines
+export function rankingBars(r: RankingsBlock, monthName: string) {
+  const e = r.engines
   return [
     e.google?.start && { label: `Google, start of ${monthName}`, s: e.google.start },
     e.google?.end && { label: `Google, end of ${monthName}`, s: e.google.end },

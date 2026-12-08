@@ -1,11 +1,12 @@
 import "server-only"
 
+import { placeLabel } from "@/features/rankings/place-names"
 import { addMonths, formatMonth } from "@/lib/dates"
 
-import { REPORT_DATA_VERSION, type ReportData } from "../types"
+import { REPORT_DATA_VERSION, type RankingsMarketBlock, type ReportData } from "../types"
 import { gatherAi } from "./ai"
 import { gatherGbp, gatherTraffic, googleAccounts } from "./google"
-import { gatherRankings, type RankingsResult } from "./rankings"
+import { gatherRankings, type RankingsResult, type ReportMarket, reportMarkets } from "./rankings"
 import { type Db, monthRange, reason } from "./shared"
 import {
   gatherBacklinks,
@@ -41,13 +42,34 @@ export async function gatherReport(db: Db, clientId: string, month: string): Pro
     mapPack: [],
     googleEnd: new Map(),
   }
+  // Rankings: the home location in the section itself, one block per other location.
+  let markets: ReportMarket[] = []
+  try {
+    markets = await reportMarkets(db, clientId, r)
+  } catch (e) {
+    console.error("[reports] search locations failed", e)
+  }
+  const home = markets.find((m) => m.isHome) ?? null
   let rankings: RankingsResult
   try {
-    rankings = await gatherRankings(db, clientId, r)
+    rankings = await gatherRankings(db, clientId, r, home)
   } catch (e) {
     console.error("[reports] rankings failed", e)
     rankings = { ...rankingsEmpty, section: { ...rankingsEmpty.section, note: reason(e) } }
   }
+  const others: RankingsMarketBlock[] = []
+  for (const m of markets.filter((x) => !x.isHome)) {
+    const place = placeLabel(m.locationName)
+    try {
+      const { section } = await gatherRankings(db, clientId, r, m)
+      if (m.live || section.state === "ok") others.push({ ...section, place })
+    } catch (e) {
+      console.error("[reports] rankings for a location failed", e)
+      others.push({ ...rankingsEmpty.section, note: reason(e), place })
+    }
+  }
+  const rankingsSection =
+    others.length && home ? { ...rankings.section, place: placeLabel(home.locationName), markets: others } : rankings.section
 
   const trafficEmpty = {
     state: "failed" as const,
@@ -104,7 +126,7 @@ export async function gatherReport(db: Db, clientId: string, month: string): Pro
     month,
     madeAt: new Date().toISOString(),
     client,
-    rankings: rankings.section,
+    rankings: rankingsSection,
     gbp: gbpSection,
     ai,
     traffic: traffic.section,

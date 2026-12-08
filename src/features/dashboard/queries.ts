@@ -78,7 +78,8 @@ export type ClientRow = {
     Record<"backlinks" | "articles", { done: number; target: number; behind: boolean }>
   >
   /** Google top 10 in the latest full weekly check (Rankings), or null before the first. */
-  googleTop10: { top10: number; keywords: number } | null
+  /** The home location's latest full Google check; `others` = other live locations checked. */
+  googleTop10: { top10: number; keywords: number; others: number } | null
   createdAt: string
 }
 
@@ -130,26 +131,37 @@ export async function getClientsPage(
     }
   }
 
-  // Latest full Google check per client on this page (its summary has the top-10 count).
+  // Latest full Google check of each client's home location (its summary has the top-10
+  // count), and how many other locations are checked.
   const top10 = new Map<string, ClientRow["googleTop10"]>()
   if (data?.length) {
-    const { data: checks } = await supabase
-      .from("rank_checks")
-      .select("client_id, summary, checked_at")
-      .in(
-        "client_id",
-        data.map((c) => c.id),
-      )
-      .eq("engine", "google")
-      .eq("scope", "full")
-      .eq("status", "done")
-      .gte("checked_at", new Date(Date.now() - 45 * 86_400_000).toISOString())
-      .order("checked_at", { ascending: false })
-      .limit(1000)
+    const ids = data.map((c) => c.id)
+    const [{ data: checks }, { data: markets }] = await Promise.all([
+      supabase
+        .from("rank_checks")
+        .select("client_id, market_id, summary, checked_at")
+        .in("client_id", ids)
+        .eq("engine", "google")
+        .eq("scope", "full")
+        .eq("status", "done")
+        .gte("checked_at", new Date(Date.now() - 45 * 86_400_000).toISOString())
+        .order("checked_at", { ascending: false })
+        .limit(1000),
+      supabase.from("rank_markets").select("id, client_id, is_home").in("client_id", ids).is("archived_at", null),
+    ])
+    const home = new Map<string, string>()
+    const others = new Map<string, number>()
+    for (const m of markets ?? []) {
+      if (m.is_home) home.set(m.client_id, m.id)
+      else others.set(m.client_id, (others.get(m.client_id) ?? 0) + 1)
+    }
     for (const c of checks ?? []) {
       if (top10.has(c.client_id)) continue
+      const h = home.get(c.client_id)
+      if (c.market_id && h && c.market_id !== h) continue
       const s = (c.summary ?? {}) as { top10?: number; keywords?: number }
-      if (typeof s.keywords === "number") top10.set(c.client_id, { top10: s.top10 ?? 0, keywords: s.keywords })
+      if (typeof s.keywords === "number")
+        top10.set(c.client_id, { top10: s.top10 ?? 0, keywords: s.keywords, others: others.get(c.client_id) ?? 0 })
     }
   }
 

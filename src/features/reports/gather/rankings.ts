@@ -1,6 +1,6 @@
 import "server-only"
 
-import type { Bands, CheckSummary, RankEngine, RankingsSection, RankKeywordRow } from "../types"
+import type { Bands, CheckSummary, RankEngine, RankingsBlock, RankKeywordRow } from "../types"
 import { type Db, type MonthRange, round } from "./shared"
 
 const ENGINES: RankEngine[] = ["google", "bing", "google_maps"]
@@ -14,8 +14,42 @@ type Rank = {
   in_ai_overview: boolean | null
 }
 
+/** A search location of the client; null when it has none yet (checks read unfiltered). */
+export type ReportMarket = {
+  id: string
+  isHome: boolean
+  /** False for a location removed during the month (shown only if it has checks). */
+  live: boolean
+  locationName: string
+  locationCode: number
+  countryLocationCode: number | null
+}
+
+/** The client's search locations for the month: live ones, plus any removed during it. Home first. */
+export async function reportMarkets(db: Db, clientId: string, r: MonthRange): Promise<ReportMarket[]> {
+  const { data, error } = await db
+    .from("rank_markets")
+    .select("id, is_home, location_name, location_code, country_location_code, archived_at, position, created_at")
+    .eq("client_id", clientId)
+    .or(`archived_at.is.null,archived_at.gte.${r.startTs}`)
+  if (error) throw new Error(`Could not read the search locations: ${error.message}`)
+  return (data ?? [])
+    .sort(
+      (a, b) =>
+        Number(b.is_home) - Number(a.is_home) || a.position - b.position || a.created_at.localeCompare(b.created_at),
+    )
+    .map((m) => ({
+      id: m.id,
+      isHome: m.is_home,
+      live: !m.archived_at,
+      locationName: m.location_name,
+      locationCode: m.location_code,
+      countryLocationCode: m.country_location_code,
+    }))
+}
+
 export type RankingsResult = {
-  section: RankingsSection
+  section: RankingsBlock
   /** Keywords in Google's map pack at the end of the month, for the Business Profile section. */
   mapPack: { keyword: string; position: number }[]
   /** Google position at the end of the month per keyword id, for the content section. */
@@ -56,27 +90,40 @@ function summarize(check: Check, ranks: Rank[]): CheckSummary {
  * Start: the last full check before the 1st, or the month's first check for a new client. End:
  * the last full check in the month.
  */
-export async function gatherRankings(db: Db, clientId: string, r: MonthRange): Promise<RankingsResult> {
+export async function gatherRankings(
+  db: Db,
+  clientId: string,
+  r: MonthRange,
+  market: ReportMarket | null = null,
+): Promise<RankingsResult> {
   const empty = { mapPack: [], googleEnd: new Map<string, number | null>() }
-  const [checksRes, keywordsRes, settingsRes] = await Promise.all([
-    db
-      .from("rank_checks")
-      .select("id, engine, checked_at")
-      .eq("client_id", clientId)
-      .eq("status", "done")
-      .eq("scope", "full")
-      .not("checked_at", "is", null)
-      .lt("checked_at", r.endTs)
-      .order("checked_at", { ascending: false })
-      .limit(300),
+  let checksQuery = db
+    .from("rank_checks")
+    .select("id, engine, checked_at")
+    .eq("client_id", clientId)
+    .eq("status", "done")
+    .eq("scope", "full")
+    .not("checked_at", "is", null)
+    .lt("checked_at", r.endTs)
+  if (market) checksQuery = checksQuery.eq("market_id", market.id)
+  const [checksRes, keywordsRes, settingsRes, hereRes] = await Promise.all([
+    checksQuery.order("checked_at", { ascending: false }).limit(300),
     db.from("keywords").select("id, phrase, tracked, archived_at").eq("client_id", clientId),
-    db.from("rank_settings").select("location_code, country_location_code").eq("client_id", clientId).maybeSingle(),
+    market
+      ? Promise.resolve({ data: { location_code: market.locationCode, country_location_code: market.countryLocationCode } })
+      : db.from("rank_settings").select("location_code, country_location_code").eq("client_id", clientId).maybeSingle(),
+    market
+      ? db.from("keyword_markets").select("keyword_id").eq("client_id", clientId).eq("market_id", market.id)
+      : Promise.resolve({ data: null, error: null }),
   ])
   if (checksRes.error) throw new Error(`Could not read ranking checks: ${checksRes.error.message}`)
   if (keywordsRes.error) throw new Error(`Could not read keywords: ${keywordsRes.error.message}`)
+  if (hereRes.error) throw new Error(`Could not read the location's keywords: ${hereRes.error.message}`)
 
   const keywords = keywordsRes.data ?? []
-  const tracked = keywords.filter((k) => k.tracked && !k.archived_at).length
+  // Tracked here: the keywords checked in this location (every tracked one without locations).
+  const here = hereRes.data ? new Set(hereRes.data.map((k) => k.keyword_id)) : null
+  const tracked = keywords.filter((k) => k.tracked && !k.archived_at && (!here || here.has(k.id))).length
   const checks = (checksRes.data ?? []) as Check[]
 
   const picked: Partial<Record<RankEngine, { start: Check | null; end: Check | null }>> = {}
@@ -124,7 +171,7 @@ export async function gatherRankings(db: Db, clientId: string, r: MonthRange): P
   const pos = (check: Check | null | undefined, keywordId: string) =>
     check ? (byCheck.get(check.id)?.find((x) => x.keyword_id === keywordId) ?? null) : null
 
-  const engines: RankingsSection["engines"] = {}
+  const engines: RankingsBlock["engines"] = {}
   for (const engine of ENGINES) {
     const p = picked[engine]
     if (!p) continue

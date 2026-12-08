@@ -193,6 +193,28 @@ export type Visibility = {
   ai: PlaceStats | null
   /** The latest ranking scan (Rankings → Ranking now). */
   scan: { total: number; pageOne: number; keep: number; quickWin: number } | null
+  /** One entry per live search location, home first; empty when there's only the home one. */
+  markets: MarketVisibility[]
+}
+
+export type MarketVisibility = {
+  id: string
+  slug: string
+  isHome: boolean
+  locationName: string
+  website: PlaceStats | null
+  bing: PlaceStats | null
+  map: PlaceStats | null
+}
+
+type RawMarket = {
+  id: string
+  slug: string
+  is_home: boolean
+  location_name: string
+  website?: RawPlace
+  bing?: RawPlace
+  map?: RawPlace
 }
 
 type RawPlace = {
@@ -243,6 +265,15 @@ export async function getVisibility(clientId: string): Promise<Visibility> {
     map: place(v.map as RawPlace),
     ai: place(v.ai as RawPlace),
     scan: c ? { total: c.total ?? 0, pageOne: c.page_one ?? 0, keep: c.keep ?? 0, quickWin: c.quick_win ?? 0 } : null,
+    markets: ((v.markets as RawMarket[] | undefined) ?? []).map((m) => ({
+      id: m.id,
+      slug: m.slug,
+      isHome: m.is_home,
+      locationName: m.location_name,
+      website: place(m.website),
+      bing: place(m.bing),
+      map: place(m.map),
+    })),
   }
 }
 

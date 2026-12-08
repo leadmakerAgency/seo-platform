@@ -62,10 +62,21 @@ export type RankKeywordRow = {
   volume: number | null
 }
 
-export type RankingsSection = SectionBase & {
+/** One search location's rankings for the month. */
+export type RankingsBlock = SectionBase & {
   tracked: number
   engines: Partial<Record<RankEngine, { start: CheckSummary | null; end: CheckSummary | null }>>
   keywords: RankKeywordRow[]
+}
+
+/** Another search location of the client (docs/plans/rankings-countries/07-overview-report.md). */
+export type RankingsMarketBlock = RankingsBlock & { place: string }
+
+/** The home location's rankings, plus one block per other location (none in older reports). */
+export type RankingsSection = RankingsBlock & {
+  /** The home location's name; set only when the client has other locations. */
+  place?: string
+  markets?: RankingsMarketBlock[]
 }
 
 export type GbpTotals = {

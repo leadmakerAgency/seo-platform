@@ -139,9 +139,15 @@ const columns = column.columns([
         <Link
           href={clientHref(row.original.slug, "rankings")}
           className="whitespace-nowrap tabular-nums underline-offset-4 hover:underline"
+          title={r.others > 0 ? "The home location. Open Rankings for the others." : undefined}
         >
           {r.top10}
           <span className="text-muted-foreground">/{r.keywords}</span>
+          {r.others > 0 && (
+            <span className="ml-1.5 text-xs text-muted-foreground">
+              +{r.others} {r.others === 1 ? "location" : "locations"}
+            </span>
+          )}
         </Link>
       ) : (
         <span className="whitespace-nowrap text-muted-foreground">Not checked</span>
