@@ -54,7 +54,7 @@ export function TargetsPanel({
   clientId: string
   targets: Target[]
   defaultCountry: string
-  /** The client's city and service areas, offered as quick searches when nothing is added. */
+  /** The client's own city and service areas: quick searches when nothing is added, never added by themselves. */
   suggestions: string[]
   canEdit: boolean
   nowIso: string
@@ -264,7 +264,7 @@ function AddTarget({
 
   useEffect(() => {
     window.clearTimeout(timer.current)
-    if (query.trim().length < 2) return
+    if (!country || query.trim().length < 2) return
     timer.current = window.setTimeout(() => {
       startSearch(async () => {
         const r = await searchTargetLocations(country, query)
@@ -309,19 +309,26 @@ function AddTarget({
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={`City, state or region in ${countryName(country)}`}
+          disabled={!country}
+          placeholder={country ? `City, state or region in ${countryName(country)}` : "Choose a country first"}
           aria-label="Search for a place"
           autoComplete="off"
         />
       </div>
       <div>
-        <Button type="button" variant="outline" size="sm" disabled={adding} onClick={addWholeCountry}>
-          <Plus /> All of {countryName(country)}
-        </Button>
+        {country ? (
+          <Button type="button" variant="outline" size="sm" disabled={adding} onClick={addWholeCountry}>
+            <Plus /> All of {countryName(country)}
+          </Button>
+        ) : (
+          <p className="text-[13px] text-muted-foreground">
+            Choose the country where the client wants customers. It can be different from where the business is.
+          </p>
+        )}
       </div>
-      {suggestions.length > 0 && !query && (
+      {country && suggestions.length > 0 && !query && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          From the client&apos;s details:
+          From the client&apos;s address (add one only if they want customers there):
           {suggestions.map((s) => (
             <button
               key={s}

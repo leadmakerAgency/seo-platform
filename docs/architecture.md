@@ -228,6 +228,29 @@ Plan: `docs/plans/overview.md`. Migrations `0018`–`0022`.
 - **History.** `client_activity(client, before, limit)` pages `activity_log` for one client.
   Wording for every action is in `src/features/team/activity.ts`.
 
+## Target locations
+
+Plan: `docs/plans/target-locations/00-plan.md`. Migrations `0100`, `0101` (apply `0101` after the
+deploy).
+
+- **Two kinds of location.** Where the business *is*: `clients.city / region / country_code` and
+  the `client_business_profiles` address and `service_areas` (Add client step 2, onboarding, Edit
+  details). Where it *wants customers*: chosen by a person on each module's page.
+- **Who reads what at run time:**
+
+  | Module | Reads only | Chosen in |
+  |---|---|---|
+  | Rankings: weekly check, Check now, Find better keywords, Ranking now | `rank_markets` | Rankings → Settings → Where we search from |
+  | Backlinks: Find places, Shockwave AI search, Manual search | `backlink_targets` | Backlinks setup → Places |
+  | AI visibility: checks and suggested questions | `aiv_projects.countries`, `places`, `aiv_prompts.country` | Setup card, Settings → Target locations |
+
+- **No target, no run.** A new client starts with none in all three; each page shows "Choose a
+  target location" and its run functions refuse. Nothing copies the address or another module's
+  targets.
+- **The address is still used** for the listing kit (name, address, phone), Google Business
+  Profile, schema markup, the monthly report header, review reply drafts and how the client is
+  listed and filtered.
+
 ## Rankings (DataForSEO)
 
 Plan: `docs/plans/rankings/` (00-overview to 04-page-and-polish). Migrations `0024`–`0030`.
@@ -243,9 +266,9 @@ Several search locations per client: `docs/plans/rankings-countries/` (below).
     a DataForSEO location code from the cached `dfs_locations` list (downloaded once a month per
     country, free). Each location has its own engines (Google top 100, Google Maps top 20, Bing
     top 100) and language.
-  - The home location is made from the client's city by `ensure_home_market` (setup code, service
-    role). If the city can't be matched, the first location added in Settings becomes home.
-    Checks are blocked until there is one.
+  - The home location is the first one a person adds in Settings (`add_rank_market`). It is never
+    made from the client's address. Checks, research and the DataForSEO part of a scan are blocked
+    until there is one ("Choose a search location").
   - `keyword_markets` says which locations check each keyword. New keywords get every location.
   - Every `rank_checks`, `keyword_research_runs`, `rank_scans` and `keyword_candidates` row has
     a `market_id`. A run checks only its keywords' locations, and finalize compares each location
@@ -370,8 +393,12 @@ Plan: `docs/plans/backlinks/09-manual-search.md`; site list: `10-manual-catalog.
 
 Plan: `docs/plans/ai-visibility/` (00 research to 08 checks). Migrations `0052`–`0055`.
 
-- **Setup** (`aiv_projects`, `aiv_brands`, `aiv_topics`, `aiv_prompts`): seeded from the client
-  profile, backlink brief, places and `client_competitors` (`seed_aiv_from_setup`). Up to 50 active
+- **Setup** (`aiv_projects`, `aiv_brands`, `aiv_topics`, `aiv_prompts`): the setup card asks for
+  the target locations (1–3 countries, optional cities to name in questions), then
+  `start_aiv_project` fills the brand, description, buyers and competitors from the client profile,
+  backlink brief and `client_competitors`. Target locations live in `aiv_projects.countries` /
+  `places` and are changed in Settings → Target locations (`save_aiv_project`, which moves the
+  questions of a removed country to the first one). Up to 50 active
   questions; platforms `aiv_model` (chatgpt, gemini via LLM Scraper; ai_overview, ai_mode via SERP;
   claude, perplexity via LLM Responses with web search); weekly by default (admins: twice a week,
   daily).

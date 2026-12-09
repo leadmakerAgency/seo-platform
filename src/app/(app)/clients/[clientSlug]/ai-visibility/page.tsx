@@ -35,7 +35,6 @@ import { hasDataForSeo } from "@/lib/env.server"
 import { formatNumber, formatRelative } from "@/lib/format"
 import { clientHref, findClientSection } from "@/lib/navigation"
 import { can } from "@/lib/roles"
-import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "AI visibility" }
@@ -216,16 +215,15 @@ async function SettingsBody({
   isAdmin: boolean
   nowIso: string
 }) {
-  const db = await createSupabaseServerClient()
-  const [{ data: places }, runs, accounts] = await Promise.all([
-    db.from("backlink_targets").select("country_iso").eq("client_id", clientId).eq("active", true),
+  const [runs, accounts] = await Promise.all([
     getRunHistory(clientId),
     getAccountBalances(isAdmin),
   ])
   const history = runHistoryOf(runs, nowIso)
   const topicCounts: Record<string, number> = {}
   for (const q of data.prompts) if (q.topicId) topicCounts[q.topicId] = (topicCounts[q.topicId] ?? 0) + 1
-  const placeCountries = [...new Set((places ?? []).map((x) => x.country_iso.toUpperCase()))]
+  const questionsByCountry: Record<string, number> = {}
+  for (const q of data.prompts) if (q.status === "active") questionsByCountry[q.country] = (questionsByCountry[q.country] ?? 0) + 1
   const own = data.brands.find((b) => b.isOwn) ?? null
   return (
     <div className="flex flex-col gap-8">
@@ -234,7 +232,7 @@ async function SettingsBody({
         project={project}
         own={own}
         prompts={data.prompts.filter((x) => x.status === "active").length}
-        placeCountries={placeCountries}
+        questionsByCountry={questionsByCountry}
         canManage={canManage}
         canFrequency={isAdmin}
       />

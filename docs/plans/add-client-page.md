@@ -88,7 +88,7 @@ Everything else about the business comes later, through the client's onboarding 
   - The Dashboard filter.
   - The onboarding wizard's country `<select>`: native select, common countries first through an `<optgroup>`, since it's the client-facing page with big touch targets.
   - Rankings `resolveCity` and Backlinks `stateOf`: use `regions.ts`, so "ON" or "NSW" match DataForSEO's full names, as "AZ" already does.
-- **Note:** Rankings checks stay in English (`rank_settings.language_code = 'en'`). For a country DataForSEO doesn't cover, the location stays unset and the existing "Pick the location in Settings" notice shows. Language per country can be a later upgrade.
+- **Note (changed 2026-12-09, `docs/plans/target-locations/00-plan.md`):** this step is only where the business *is* (listings, Google Business Profile, reports). It no longer sets where Rankings, Backlinks or AI visibility search: those targets are chosen on their own pages, and each shows "Choose a target location" until someone does.
 
 ## Backend (Supabase): migration `0035_create_client.sql`
 

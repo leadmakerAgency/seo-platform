@@ -3,7 +3,6 @@ import "server-only"
 import type { Db } from "@/lib/dataforseo/client"
 import { normalizeHost } from "@/lib/dataforseo/domains"
 import type { Tables } from "@/lib/supabase/database.types"
-import { countryLocation, resolveCity, syncCountryLocations } from "./locations"
 
 export type RankSettings = Tables<"rank_settings">
 
@@ -46,32 +45,27 @@ export type ClientRankContext = {
   clientId: string
   name: string
   domain: string | null
-  city: string | null
-  region: string | null
-  countryIso: string
-  serviceAreas: string[]
   settings: RankSettings
-  /** The client has a home search location (rank_markets). */
+  /** The client has a home search location (rank_markets), chosen by a person in Settings. */
   hasHome: boolean
-  /** The country's locations aren't cached yet: run syncAndResolve (in the background). */
-  needsLocationSync: boolean
 }
 
 /**
- * The client's rank settings, created on first use and filled from the client record and
- * approved business profile. Uses only cached locations (no API call), so it is safe on a
- * page render; `needsLocationSync` says when `syncAndResolve` should run in the background.
+ * The client's rank settings, created on first use. Topic terms come from what the client
+ * sells (services, categories, industry). Where to search is never taken from the client's
+ * address: it is only what someone picked in Rankings → Settings (rank_markets), see
+ * docs/plans/target-locations/00-plan.md.
  */
 export async function ensureRankSettings(db: Db, clientId: string): Promise<ClientRankContext> {
   const [{ data: client, error }, { data: profile }, { data: existing }, { data: home }] = await Promise.all([
     db
       .from("clients")
-      .select("id, name, website, city, region, country_code, industry")
+      .select("id, name, website, industry")
       .eq("id", clientId)
       .single(),
     db
       .from("client_business_profiles")
-      .select("services, primary_category, other_categories, service_areas, website")
+      .select("services, primary_category, other_categories, website")
       .eq("client_id", clientId)
       .maybeSingle(),
     db.from("rank_settings").select("*").eq("client_id", clientId).maybeSingle(),
@@ -99,53 +93,11 @@ export async function ensureRankSettings(db: Db, clientId: string): Promise<Clie
       created ?? (await db.from("rank_settings").select("*").eq("client_id", clientId).single()).data!
   }
 
-  // No home location yet: match the client's city (cached locations only) and make it home.
-  let hasHome = Boolean(home)
-  let needsLocationSync = false
-  if (!hasHome) {
-    const filled = await makeHome(db, clientId, client)
-    hasHome = filled.made
-    needsLocationSync = filled.missingCache
-  }
-
   return {
     clientId,
     name: client.name,
     domain: normalizeHost(client.website ?? profile?.website ?? null),
-    city: client.city,
-    region: client.region,
-    countryIso: client.country_code,
-    serviceAreas: profile?.service_areas ?? [],
     settings,
-    hasHome,
-    needsLocationSync,
+    hasHome: Boolean(home),
   }
-}
-
-/**
- * A new client's home location: its city when DataForSEO has it (docs/plans/rankings-countries/
- * 08-clean-up.md). When the city can't be matched the team adds the first location in Settings,
- * which becomes home.
- */
-async function makeHome(
-  db: Db,
-  clientId: string,
-  client: { city: string | null; region: string | null; country_code: string },
-): Promise<{ made: boolean; missingCache: boolean }> {
-  const country = await countryLocation(db, "google", client.country_code)
-  if (!country) return { made: false, missingCache: true }
-  const city = await resolveCity(db, "google", client.city, client.region, client.country_code)
-  if (!city) return { made: false, missingCache: false }
-  const { error } = await db.rpc("ensure_home_market", { p_client_id: clientId, p_location_code: city.code })
-  if (error) {
-    console.error("[rankings] home location", error.message)
-    return { made: false, missingCache: false }
-  }
-  return { made: true, missingCache: false }
-}
-
-/** Background: download the country's locations (free), then fill the client's settings. */
-export async function syncAndResolve(db: Db, clientId: string, countryIso: string) {
-  await syncCountryLocations(db, countryIso)
-  await ensureRankSettings(db, clientId)
 }

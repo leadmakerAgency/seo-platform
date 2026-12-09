@@ -70,7 +70,7 @@ const SECTIONS: { id: SectionId; title: string; fields: NewClientField[] }[] = [
   { id: "business", title: "Business", fields: ["name", "website", "noWebsite", "industry", "phone", "publicEmail"] },
   {
     id: "location",
-    title: "Location",
+    title: "Business location",
     fields: ["country", "street", "city", "region", "postalCode", "serviceAreaBusiness", "serviceAreas"],
   },
   { id: "services", title: "Services", fields: ["services", "otherCategories", "yearFounded", "description"] },
@@ -288,8 +288,8 @@ export function NewClientForm({
         <FormSection
           id="location"
           n={2}
-          title="Location"
-          description="Rankings are checked from this city, and local backlinks are found around it."
+          title="Business location"
+          description="Where the business is: used for its listings, Google Business Profile and reports. Where to check rankings and find customers is chosen later, on the Rankings, Backlinks and AI visibility pages."
         >
           <div className="grid gap-4 md:grid-cols-2">
             <Field data-invalid={Boolean(err("country"))}>

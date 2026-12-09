@@ -21,7 +21,8 @@ export function ScanSettings({
 }: {
   clientId: string
   overview: ScanOverview
-  countryName: string
+  /** The home search location's country; null before a location is chosen. */
+  countryName: string | null
   connectionsHref: string
 }) {
   const s = overview.settings
@@ -73,7 +74,7 @@ export function ScanSettings({
       </div>
       <label className="flex items-center gap-2 text-sm">
         <Checkbox checked={countryOnly} onCheckedChange={(v) => setCountryOnly(Boolean(v))} />
-        Only Search Console searches from {countryName}
+        Only Search Console searches from {countryName ?? "the home location's country"}
       </label>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="brand-terms">Brand terms</Label>

@@ -7,7 +7,7 @@ import type { Json, Tables, TablesInsert } from "@/lib/supabase/database.types"
 import { intentOf, type Intent } from "./constants"
 import { hasNegative, scoreKeyword, topicOf } from "./scoring"
 import { loadRunMarket } from "./run-market"
-import { ensureRankSettings, syncAndResolve } from "./setup"
+import { ensureRankSettings } from "./setup"
 
 /**
  * "Find better keywords" (docs/plans/rankings/03-keyword-research.md), for one search location
@@ -210,22 +210,18 @@ export async function processResearchRuns(db: Db, max = 2): Promise<number> {
 export async function runResearch(db: Db, run: ResearchRun): Promise<void> {
   const counts: Rec = {}
   try {
-    let ctx = await ensureRankSettings(db, run.client_id)
-    if (ctx.needsLocationSync) {
-      await syncAndResolve(db, run.client_id, ctx.countryIso)
-      ctx = await ensureRankSettings(db, run.client_id)
-    }
+    const ctx = await ensureRankSettings(db, run.client_id)
     const s = ctx.settings
     if (!ctx.domain) throw new Error("Add the client's website first (Edit details on the Overview).")
     const market = await loadRunMarket(db, run.client_id, run.market_id, { table: "keyword_research_runs", id: run.id })
-    if (!market) throw new Error("The client's location isn't set. Pick it in Rankings settings.")
+    if (!market) throw new Error("Choose a search location in Rankings → Settings first.")
     if (market.countryLocationCode === null) throw new Error("This country isn't available in DataForSEO Labs.")
 
     const country = market.countryLocationCode
     const lang = market.language
     const call = { clientId: run.client_id, ref: run.id }
     const topics = s.topic_terms
-    const cityName = ((market.isHome ? ctx.city : market.city) ?? "").trim().toLowerCase()
+    const cityName = (market.city ?? "").trim().toLowerCase()
     const pool = new Pool()
 
     // Tracked keywords checked in this location.

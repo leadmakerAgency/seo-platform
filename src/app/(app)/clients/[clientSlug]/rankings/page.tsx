@@ -2,7 +2,6 @@ import { CircleAlert, Plug, Search } from "@/components/icons"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { after } from "next/server"
 import { Suspense } from "react"
 
 import { StatStripSkeleton } from "@/components/common/stat-strip"
@@ -35,7 +34,7 @@ import { getScanLost, getScanOverview, getScanPage, getTrackedScanFacts, type Sc
 import type { ScanSource } from "@/features/rankings/scan-sources"
 import type { Verdict } from "@/features/rankings/scan-verdicts"
 import { suggestSwaps } from "@/features/rankings/scoring"
-import { ensureRankSettings, syncAndResolve } from "@/features/rankings/setup"
+import { ensureRankSettings } from "@/features/rankings/setup"
 import { getCurrentMember } from "@/lib/auth"
 import type { Db } from "@/lib/dataforseo/client"
 import { hasDataForSeo } from "@/lib/env.server"
@@ -79,21 +78,11 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   const configured = hasDataForSeo()
 
   // Create the client's rank settings on first visit (service role: the viewer can already
-  // see this client, checked by getClientBySlug through RLS). Downloading the country's
-  // location list is free but slow, so it runs after the response.
+  // see this client, checked by getClientBySlug through RLS). Where to search is never taken
+  // from the client's address: someone picks it in Settings (docs/plans/target-locations).
   if (hasSupabaseSecretKey()) {
     try {
-      const admin = createSupabaseAdminClient() as Db
-      const ctx = await ensureRankSettings(admin, client.id)
-      if (ctx.needsLocationSync && configured) {
-        after(async () => {
-          try {
-            await syncAndResolve(createSupabaseAdminClient() as Db, client.id, ctx.countryIso)
-          } catch (e) {
-            console.error("[rankings] location sync failed", e)
-          }
-        })
-      }
+      await ensureRankSettings(createSupabaseAdminClient() as Db, client.id)
     } catch (e) {
       console.error("[rankings] could not prepare settings", e)
     }
@@ -120,9 +109,11 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
       ? new Set([...md.keywordMarkets].filter(([, ids]) => ids.includes(market.id)).map(([id]) => id))
       : null
   const marketQuery = away && perMarket ? `&market=${away.slug}` : ""
+  // The picked location's own name ("Phoenix", "United States"), for "searches a month in …".
+  const marketPlace = market ? placeShort(market.locationName) : null
 
   const [data, research, budget, dismissed] = await Promise.all([
-    getRankingsData(client.id, away ? placeShort(away.locationName) : client.city, market, here),
+    getRankingsData(client.id, marketPlace, market, here),
     getResearchData(client.id, market?.id ?? null),
     tab === "settings" && isAdmin ? getBudgetStatus() : Promise.resolve(null),
     showDismissed ? getDismissed(client.id, market?.id ?? null) : Promise.resolve(null),
@@ -216,7 +207,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   const checkBlocked = !configured
     ? "DataForSEO isn't connected yet."
     : !home
-      ? "Pick the client's location in Settings first."
+      ? "Choose a search location in Settings first."
       : data.keywords.length === 0
         ? "Add keywords first."
         : data.openRun
@@ -281,14 +272,15 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
       {!configured && <SetupNotice isAdmin={isAdmin} />}
       {configured && settings && !home && (
         <Notice tone="warning">
-          We couldn&apos;t match {client.location || "the client's city"} to a search location, so
-          checks are waiting.{" "}
+          Choose where to check rankings. Nothing is checked until a search location is picked: the
+          client&apos;s address isn&apos;t used, because a client can be in one country and sell in
+          another.{" "}
           {canManage ? (
             <Link href={`${base}?tab=settings`} className="font-medium text-brand hover:underline">
-              Pick the location in Settings
+              Choose a search location
             </Link>
           ) : (
-            "An account manager can pick it in Settings."
+            "An account manager can choose it in Settings."
           )}
         </Notice>
       )}
@@ -358,7 +350,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
             canManage={canManage}
             replaceOptions={replaceOptions}
             suggested={suggested}
-            country={market?.countryIso ?? client.country_code}
+            country={market?.countryIso ?? null}
             clientSlug={client.slug}
             locations={locations}
             notHere={data.notHere}
@@ -390,8 +382,8 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
         <ResearchView
           clientId={client.id}
           clientSlug={client.slug}
-          city={away ? placeShort(away.locationName) : client.city}
-          country={market?.countryIso ?? client.country_code}
+          city={marketPlace}
+          country={market?.countryIso ?? null}
           marketId={market?.id ?? null}
           marketQuery={marketQuery}
           place={several && away ? placeShort(away.locationName) : null}
@@ -423,7 +415,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
               <ScanSettings
                 clientId={client.id}
                 overview={scanOverview}
-                countryName={countryName(client.country_code)}
+                countryName={home ? countryName(home.countryIso) : null}
                 connectionsHref={connectionsHref}
               />
             )}

@@ -45,7 +45,7 @@ export type CatalogSite = {
 }
 
 export type MatchContext = {
-  /** ISO codes: the countries of the brief's places, else the client's country. */
+  /** ISO codes: the countries of the setup's places (never the client's own country). */
   countries: string[]
   /** From the brief; empty when there's no brief (then they don't filter). */
   reach: string[]

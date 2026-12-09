@@ -110,7 +110,7 @@ export function ResearchView({
             <p className="max-w-[70ch] text-sm text-muted-foreground">
               Looks at what the website already ranks for, ideas from the client&apos;s services and
               what local competitors rank for. Every keyword gets searches a month
-              {city ? ` in ${city}` : " in the client's city"}, a difficulty and a score, so we can
+              {city ? ` in ${city}` : " in the search location"}, a difficulty and a score, so we can
               swap weak keywords for better ones.
             </p>
           </div>

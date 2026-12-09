@@ -1072,6 +1072,7 @@ export type Database = {
           next_run_at: string | null
           paused: boolean
           personas: string[]
+          places: string[]
           run_weekday: number
           updated_at: string
           updated_by: string | null
@@ -1092,6 +1093,7 @@ export type Database = {
           next_run_at?: string | null
           paused?: boolean
           personas?: string[]
+          places?: string[]
           run_weekday?: number
           updated_at?: string
           updated_by?: string | null
@@ -1111,6 +1113,7 @@ export type Database = {
           next_run_at?: string | null
           paused?: boolean
           personas?: string[]
+          places?: string[]
           run_weekday?: number
           updated_at?: string
           updated_by?: string | null
@@ -8749,6 +8752,10 @@ export type Database = {
         Returns: number
       }
       setup_required: { Args: Record<PropertyKey, never>; Returns: boolean }
+      start_aiv_project: {
+        Args: { p_client_id: string; p_countries: string[]; p_places: string[] }
+        Returns: boolean
+      }
       start_git_connect: { Args: { p_client_id: string }; Returns: Json }
       start_wp_seo_change: {
         Args: {

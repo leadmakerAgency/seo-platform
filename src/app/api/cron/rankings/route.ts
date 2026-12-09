@@ -2,7 +2,6 @@ import { after, NextResponse } from "next/server"
 
 import { processResearchRuns } from "@/features/rankings/research"
 import { processRankScans } from "@/features/rankings/scan"
-import { syncAndResolve } from "@/features/rankings/setup"
 import { recoverTasks, startQueuedRuns } from "@/features/rankings/tracker"
 import { accountBalance } from "@/lib/dataforseo/api"
 import type { Db } from "@/lib/dataforseo/client"
@@ -13,7 +12,8 @@ import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/
  * Every 10 minutes (pg_cron, migration 0027), with a bearer token only the database knows:
  * 1. queue clients whose weekly check is due, 2. start queued runs (weekly, Check now, new
  * keywords), 3. recover results DataForSEO couldn't deliver, 4. finish runs, 5. run queued
- * keyword research in the background, 6. once a day: balance check and location look-ups.
+ * keyword research in the background, 6. once a day: balance check. A client's search
+ * locations are only ever chosen by a person (Rankings → Settings), never from its address.
  */
 export async function POST(request: Request) {
   if (!hasSupabaseSecretKey()) return NextResponse.json({ error: "Not configured" }, { status: 503 })
@@ -87,17 +87,5 @@ async function dailyChecks(db: Db) {
     if (admins?.length) {
       await db.from("notifications").insert(admins.map((a) => ({ recipient_id: a.id, kind: "dfs_low_balance" as const })))
     }
-  }
-
-  // Clients without a home location yet: their city may match once the country is cached (a few a day).
-  const [{ data: configured }, { data: homes }] = await Promise.all([
-    db.from("rank_settings").select("client_id, client:clients!inner(country_code)").limit(1000),
-    db.from("rank_markets").select("client_id").eq("is_home", true).limit(1000),
-  ])
-  const withHome = new Set((homes ?? []).map((h) => h.client_id))
-  const pending = (configured ?? []).filter((c) => !withHome.has(c.client_id)).slice(0, 3)
-  for (const p of pending) {
-    const iso = (p.client as { country_code: string } | null)?.country_code
-    if (iso) await syncAndResolve(db, p.client_id, iso).catch((e) => console.error("[rankings] location", e))
   }
 }

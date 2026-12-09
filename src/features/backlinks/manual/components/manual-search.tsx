@@ -62,13 +62,13 @@ export async function ManualSearch({
   const canStrength = can(member.role, "backlinks.strength")
   const strengthBlocked = hasDataForSeo() ? null : "DataForSEO isn't connected yet."
 
-  // Countries: the setup's places, else the client's own country.
+  // Countries: only the setup's places (the tab is locked until there are some). Never the client's own country.
   const activePlaces = setup.targets.filter((pl) => pl.active)
   const placeCountries = [...new Set(activePlaces.map((pl) => pl.countryIso.toUpperCase()))]
   const brief = setup.brief
   const p = data.profile
   const ctx: MatchContext = {
-    countries: placeCountries.length ? placeCountries : [data.client.country],
+    countries: placeCountries,
     reach: brief?.reach ?? [],
     buyer: brief?.buyer ?? [],
     offering: brief?.offering ?? [],

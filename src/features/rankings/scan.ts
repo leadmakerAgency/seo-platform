@@ -24,9 +24,8 @@ import {
   type ScanSource,
 } from "./scan-sources"
 import { judge, type Verdict } from "./scan-verdicts"
-import { countryLocation } from "./locations"
 import { loadRunMarket } from "./run-market"
-import { ensureRankSettings, syncAndResolve } from "./setup"
+import { ensureRankSettings } from "./setup"
 
 /**
  * The "Ranking now" scan (docs/plans/ranking-scan/06-pipeline.md): what the client's site
@@ -39,11 +38,11 @@ import { ensureRankSettings, syncAndResolve } from "./setup"
  * Profile keywords are only read for the home location.
  */
 
-/** Where a scan looks: its location, or (no location yet) the client's settings. */
+/** Where a scan looks: its search location, or none yet (nothing is taken from the client's address). */
 type ScanPlace = {
   marketId: string | null
   isHome: boolean
-  countryIso: string
+  countryIso: string | null
   countryLocationCode: number | null
   locationCode: number | null
   language: string
@@ -174,11 +173,7 @@ export async function runScan(db: Db, scan: Scan): Promise<boolean> {
 
   try {
     // 0. Context
-    let ctx = await ensureRankSettings(db, scan.client_id)
-    if (ctx.needsLocationSync && hasDataForSeo()) {
-      await syncAndResolve(db, scan.client_id, ctx.countryIso).catch(() => null)
-      ctx = await ensureRankSettings(db, scan.client_id)
-    }
+    const ctx = await ensureRankSettings(db, scan.client_id)
     const s = ctx.settings
     const market = await loadRunMarket(db, scan.client_id, scan.market_id, { table: "rank_scans", id: scan.id })
     const place: ScanPlace = market
@@ -189,16 +184,18 @@ export async function runScan(db: Db, scan: Scan): Promise<boolean> {
           countryLocationCode: market.countryLocationCode,
           locationCode: market.locationCode,
           language: market.language,
-          city: market.isHome ? ctx.city : market.city,
+          city: market.city,
         }
-      : {
+      : // No search location chosen yet: only the client's own Google data is read, unfiltered.
+        // Never the client's address (docs/plans/target-locations/00-plan.md).
+        {
           marketId: null,
           isHome: true,
-          countryIso: ctx.countryIso,
-          countryLocationCode: (await countryLocation(db, "google", ctx.countryIso))?.code ?? null,
+          countryIso: null,
+          countryLocationCode: null,
           locationCode: null,
           language: "en",
-          city: ctx.city,
+          city: null,
         }
     const { data: accounts } = await db
       .from("social_accounts")
@@ -240,6 +237,8 @@ export async function runScan(db: Db, scan: Scan): Promise<boolean> {
     if (!finalDone("dataforseo")) {
       if (!ctx.domain) sources.dataforseo = { state: "skipped", error: "The client has no website yet." }
       else if (!hasDataForSeo()) sources.dataforseo = { state: "skipped", error: "DataForSEO isn't connected." }
+      else if (place.marketId === null)
+        sources.dataforseo = { state: "skipped", error: "Choose a search location in Rankings → Settings first." }
       else if (place.countryLocationCode === null) sources.dataforseo = { state: "skipped", error: "This country isn't in DataForSEO Labs." }
       else if (await overBudget(db)) sources.dataforseo = { state: "skipped", error: "This month's DataForSEO budget is used up." }
       else {
@@ -260,7 +259,7 @@ export async function runScan(db: Db, scan: Scan): Promise<boolean> {
       else {
         try {
           // Home follows the "this country only" setting; another location always filters to its country.
-          const country = !place.isHome || s.gsc_country_only ? iso3(place.countryIso) : null
+          const country = place.countryIso && (!place.isHome || s.gsc_country_only) ? iso3(place.countryIso) : null
           const res = await gscSearchAnalytics({
             accountId: gsc.zernio_account_id,
             fromDate: window.fromDate,
@@ -317,7 +316,7 @@ export async function runScan(db: Db, scan: Scan): Promise<boolean> {
       negatives: s.negative_terms,
       brandTerms: brandTermsFor(ctx.name, ctx.domain, s.brand_terms),
       city: place.city,
-      country: countryName(place.countryIso),
+      country: place.countryIso ? countryName(place.countryIso) : null,
     }
     const tally: Record<Verdict, number> = { keep: 0, quick_win: 0, brand: 0, watch: 0, skip: 0 }
     const judged: ScanRow[] = rows.map((r) => {

@@ -130,7 +130,7 @@ export async function startRun(db: Db, run: Run): Promise<void> {
         run.id,
         run.scope === "partial"
           ? "That location isn't checked any more."
-          : "The client's location isn't set. Pick it in Rankings settings.",
+          : "Choose a search location in Rankings → Settings first.",
       )
       return
     }

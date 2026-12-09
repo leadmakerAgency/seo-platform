@@ -92,8 +92,8 @@ export function LocationsCard({
           <h2 className="text-[15px] font-semibold">Where we search from</h2>
           <p className="max-w-[72ch] text-sm text-muted-foreground">
             Google and Maps results depend on where the searcher is, so every check runs as a phone in
-            each place. The home location is the client&apos;s own city; add other countries or cities
-            the client sells in.
+            each place. Add every country or city where the client wants customers; the first one is
+            the home location. The client&apos;s own address isn&apos;t used.
           </p>
         </div>
         <Button variant="outline" onClick={() => setAdding(true)} disabled={full}>
@@ -105,7 +105,7 @@ export function LocationsCard({
       {markets.length === 0 ? (
         <p className="flex items-center gap-2 text-sm text-warning">
           <MapPin className="size-4" aria-hidden />
-          Not set. Checks wait until a location is added; the first one becomes home.
+          Choose a search location. Nothing is checked until one is added; the first becomes home.
         </p>
       ) : (
         <ul className="flex flex-col divide-y rounded-lg border">

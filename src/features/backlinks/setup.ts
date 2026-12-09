@@ -18,13 +18,17 @@ export type BacklinkSetup = {
   /** Services, categories and industry: what the idea chips are based on. */
   ideasText: string
   targets: Target[]
-  /** The client's city and service areas, offered as quick searches for the first place. */
+  /**
+   * The client's own city and service areas, offered as quick searches for the first place. Only a
+   * suggestion: nothing is added until a person picks a place.
+   */
   suggestions: string[]
   /** Exactly what the run RPCs would refuse with (private.backlink_brief_missing). */
   missing: string[]
   complete: boolean
   canEditBrief: boolean
   canEditPlaces: boolean
+  /** Where "Add a place" starts: the country of the places already added, else empty (the person chooses). */
   defaultCountry: string
 }
 
@@ -46,7 +50,7 @@ export function targetOf(t: Rec): Target {
 }
 
 export async function getBacklinkSetup(
-  client: { id: string; city: string | null; country_code: string },
+  client: { id: string; city: string | null },
   role: AppRole,
 ): Promise<BacklinkSetup> {
   const supabase = await createSupabaseServerClient()
@@ -107,7 +111,7 @@ export async function getBacklinkSetup(
     complete: missing.length === 0,
     canEditBrief: can(role, "backlinks.strategy"),
     canEditPlaces: can(role, "backlinks.discover"),
-    defaultCountry: client.country_code,
+    defaultCountry: (targets.find((t) => t.active) ?? targets[0])?.countryIso.toUpperCase() ?? "",
   }
 }
 

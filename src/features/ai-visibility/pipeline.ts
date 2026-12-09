@@ -592,18 +592,19 @@ export async function suggestQuestions(ctx: Pick<Ctx, "db" | "clientId" | "proje
       .order("created_at", { ascending: false }).limit(1).maybeSingle()
     if (last && Date.now() - new Date(last.created_at).getTime() < 7 * 86_400_000) return 0
   }
-  const [{ data: prompts }, { data: fan }, { data: brief }, { data: targets }] = await Promise.all([
+  const [{ data: prompts }, { data: fan }, { data: brief }] = await Promise.all([
     ctx.db.from("aiv_prompts").select("text, topic_id").eq("client_id", ctx.clientId),
     ctx.db.from("aiv_chats").select("fan_out").eq("client_id", ctx.clientId).order("created_at", { ascending: false }).limit(100),
-    ctx.db.from("backlink_briefs").select("reach, buyer, audience, core_topics, adjacent_topics").eq("client_id", ctx.clientId).maybeSingle(),
-    ctx.db.from("backlink_targets").select("label, kind").eq("client_id", ctx.clientId).eq("active", true),
+    ctx.db.from("backlink_briefs").select("buyer, audience, core_topics, adjacent_topics").eq("client_id", ctx.clientId).maybeSingle(),
   ])
   if ((prompts ?? []).length >= PROMPT_CAP + 20) return 0
   const fanTally = new Map<string, number>()
   for (const c of fan ?? []) for (const q of c.fan_out ?? []) fanTally.set(q, (fanTally.get(q) ?? 0) + 1)
   const fanOut = [...fanTally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([q]) => q)
-  const local = !brief || (brief.reach as string[]).includes("local")
-  const places = (targets ?? []).filter((t) => t.kind !== "country").map((t) => t.label)
+  // Where the questions are about comes only from AI visibility's own target locations
+  // (aiv_projects.countries / places): never the client's address or the Backlinks places.
+  const places = ctx.project.places ?? []
+  const local = places.length > 0
   const topics = [...new Set([...ctx.topics, ...((brief?.core_topics as string[] | null) ?? [])])]
   const { data, usage } = await claudeJsonWithUsage(ctx.db, {
     schema: SuggestSchema,
@@ -612,7 +613,7 @@ export async function suggestQuestions(ctx: Pick<Ctx, "db" | "clientId" | "proje
         brandName: ctx.project.brand_name, description: ctx.project.description, industry: ctx.project.industry,
         personas: ctx.project.personas, brandIdentity: ctx.project.brand_identity, website: ctx.website,
         countries: ctx.project.countries, topics, audience: brief?.audience ?? null,
-        reach: (brief?.reach as string[] | null) ?? undefined, buyer: (brief?.buyer as string[] | null) ?? undefined,
+        reach: [local ? "local" : ctx.project.countries.length > 1 ? "international" : "national"], buyer: (brief?.buyer as string[] | null) ?? undefined,
       })}`,
     },
     prompt: P.suggestPrompt({ existing: (prompts ?? []).map((p) => p.text), thinTopics: topics, fanOut, count, local, places }),

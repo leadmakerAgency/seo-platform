@@ -13,13 +13,14 @@ import { saveProject, updateSettings, type ProjectInput } from "../actions"
 import { AIV_MODELS, FREQUENCIES, FREQUENCY_LABEL, MODEL_META, planAiVisibility, WEEKDAYS } from "../config"
 import type { AivBrand, AivProject } from "../queries"
 import { MODEL_ICON } from "./bits"
+import { TargetLocationsFields } from "./target-locations"
 
 export function SettingsForm({
   clientId,
   project,
   own,
   prompts,
-  placeCountries,
+  questionsByCountry,
   canManage,
   canFrequency,
 }: {
@@ -27,7 +28,8 @@ export function SettingsForm({
   project: AivProject
   own: AivBrand | null
   prompts: number
-  placeCountries: string[]
+  /** Active questions per country, to say what happens when a country is removed. */
+  questionsByCountry: Record<string, number>
   canManage: boolean
   canFrequency: boolean
 }) {
@@ -39,6 +41,7 @@ export function SettingsForm({
     brandIdentity: project.brandIdentity,
     models: project.models,
     countries: project.countries,
+    places: project.places,
     frequency: project.frequency,
     runWeekday: project.runWeekday,
     paused: project.paused,
@@ -49,7 +52,6 @@ export function SettingsForm({
   const set = <K extends keyof ProjectInput>(k: K, value: ProjectInput[K]) => setV((p) => ({ ...p, [k]: value }))
   const plan = planAiVisibility({ prompts, models: v.models })
   const disabled = !canManage || pending
-  const countryOptions = [...new Set([...placeCountries, ...v.countries])]
 
   return (
     <div className="flex flex-col gap-8">
@@ -113,34 +115,20 @@ export function SettingsForm({
       </section>
 
       <section className="flex max-w-3xl flex-col gap-3">
-        <h2 className="text-[15px] font-semibold">Countries</h2>
-        <p className="text-sm text-muted-foreground">Up to 3. Each question is asked as if from one of them. Taken from the Backlinks places.</p>
-        <div className="flex flex-wrap gap-2">
-          {countryOptions.map((c) => {
-            const on = v.countries.includes(c)
-            return (
-              <button key={c} type="button" aria-pressed={on} disabled={disabled || (!on && v.countries.length >= 3)}
-                onClick={() => set("countries", on ? v.countries.filter((x) => x !== c) : [...v.countries, c])}
-                className={cn("rounded-md border px-3 py-1.5 text-sm disabled:opacity-50", on ? "border-primary bg-brand-soft" : "bg-card hover:bg-muted/50")}>
-                {c}
-              </button>
-            )
-          })}
-          <Input
-            className="h-9 w-24"
-            placeholder="Add (US)"
-            maxLength={2}
-            disabled={disabled || v.countries.length >= 3}
-            onKeyDown={(e) => {
-              const val = (e.target as HTMLInputElement).value.toUpperCase()
-              if (e.key === "Enter" && /^[A-Z]{2}$/.test(val) && !v.countries.includes(val)) {
-                e.preventDefault()
-                set("countries", [...v.countries, val])
-                ;(e.target as HTMLInputElement).value = ""
-              }
-            }}
-          />
-        </div>
+        <h2 className="text-[15px] font-semibold">Target locations</h2>
+        <p className="text-sm text-muted-foreground">
+          Where the client wants to be found. Every check asks only from these; the client&apos;s address and
+          the other pages&apos; locations aren&apos;t used.
+        </p>
+        <TargetLocationsFields
+          idPrefix="aiv-settings"
+          countries={v.countries}
+          places={v.places}
+          onCountries={(x) => set("countries", x)}
+          onPlaces={(x) => set("places", x)}
+          disabled={disabled}
+          questionsByCountry={questionsByCountry}
+        />
       </section>
 
       <section className="flex max-w-3xl flex-col gap-3">
@@ -185,7 +173,12 @@ export function SettingsForm({
               start(async () => {
                 const r = await saveProject(clientId, v)
                 if (!r.ok) return void toast.error(r.error)
-                toast.success("Saved")
+                const { moved, archived } = r.data
+                toast.success(
+                  moved + archived > 0
+                    ? `Saved. ${moved} ${moved === 1 ? "question" : "questions"} moved to ${v.countries[0]}${archived ? `, ${archived} archived` : ""}.`
+                    : "Saved",
+                )
               })
             }
           >

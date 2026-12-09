@@ -148,10 +148,10 @@ const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) 
 
 async function loadContext(db: Db, run: Run): Promise<Ctx> {
   const [{ data: client, error }, { data: profile }, { data: targets }, { data: calls }] = await Promise.all([
-    db.from("clients").select("id, name, industry, website, stage, city, region, country_code").eq("id", run.client_id).single(),
+    db.from("clients").select("id, name, industry, website, stage").eq("id", run.client_id).single(),
     db
       .from("client_business_profiles")
-      .select("business_name, services, primary_category, other_categories, website, service_areas, description, city, region, country_code, year_founded")
+      .select("business_name, services, primary_category, other_categories, website, description, year_founded")
       .eq("client_id", run.client_id)
       .maybeSingle(),
     db
@@ -180,6 +180,8 @@ async function loadContext(db: Db, run: Run): Promise<Ctx> {
   const caps = (params.caps ?? {}) as Rec
   const options = (params.options ?? {}) as Rec
   const services = [...new Set([...(profile?.services ?? []), profile?.primary_category ?? ""].filter(Boolean))].slice(0, 12)
+  // What the business is, never where it is: the address and service areas stay out, so Claude
+  // plans searches only for the run's places (docs/plans/target-locations/00-plan.md).
   const profileText = [
     `Business name: ${profile?.business_name ?? client.name}`,
     website ? `Website: ${website}` : null,
@@ -187,12 +189,6 @@ async function loadContext(db: Db, run: Run): Promise<Ctx> {
     profile?.primary_category ? `Primary category: ${profile.primary_category}` : null,
     profile?.other_categories?.length ? `Other categories: ${profile.other_categories.join(", ")}` : null,
     services.length ? `Services: ${services.join(", ")}` : null,
-    profile?.service_areas?.length ? `Service areas: ${profile.service_areas.join(", ")}` : null,
-    [profile?.city ?? client.city, profile?.region ?? client.region, profile?.country_code ?? client.country_code]
-      .filter(Boolean)
-      .join(", ")
-      ? `Location: ${[profile?.city ?? client.city, profile?.region ?? client.region, profile?.country_code ?? client.country_code].filter(Boolean).join(", ")}`
-      : null,
     profile?.year_founded ? `Founded: ${profile.year_founded}` : null,
     profile?.description ? `Description: ${profile.description}` : null,
   ]

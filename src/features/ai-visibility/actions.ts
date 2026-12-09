@@ -6,6 +6,7 @@ import { after } from "next/server"
 import type { ActionResult } from "@/features/tasks/schemas"
 import { PermissionError, requirePermission } from "@/lib/auth"
 import type { Db } from "@/lib/dataforseo/client"
+import { isCountryCode } from "@/lib/countries"
 import { hasAnthropicKey, hasDataForSeo } from "@/lib/env.server"
 import type { Permission } from "@/lib/roles"
 import type { Json } from "@/lib/supabase/database.types"
@@ -52,12 +53,19 @@ function kick() {
 // Setup
 // ---------------------------------------------------------------------------
 
-export async function seedProject(clientId: string): Promise<ActionResult> {
+/**
+ * First setup, with the target countries (and places) the person picked on the setup card. They
+ * are never guessed from the client's address (docs/plans/target-locations/00-plan.md).
+ */
+export async function startProject(clientId: string, target: { countries: string[]; places: string[] }): Promise<ActionResult> {
   const denied = await guard("ai_visibility.manage")
   if (denied) return { ok: false, error: denied }
   if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
+  const countries = [...new Set((target.countries ?? []).map((c) => String(c).trim().toUpperCase()))].filter(isCountryCode)
+  if (countries.length < 1 || countries.length > 3) return { ok: false, error: "Choose 1 to 3 target countries." }
+  const places = (target.places ?? []).map((p) => String(p).replace(/\s+/g, " ").trim()).filter((p) => p && p.length <= 80).slice(0, 10)
   const db = await createSupabaseServerClient()
-  const { error } = await db.rpc("seed_aiv_from_setup", { p_client_id: clientId })
+  const { error } = await db.rpc("start_aiv_project", { p_client_id: clientId, p_countries: countries, p_places: places })
   if (error) return { ok: false, error: dbError(error, "Couldn't start the setup. Try again.") }
   refresh()
   return { ok: true }
@@ -71,6 +79,8 @@ export type ProjectInput = {
   brandIdentity: string[]
   models: AivModel[]
   countries: string[]
+  /** Cities or areas to name in suggested questions. */
+  places: string[]
   frequency: "weekly" | "twice_weekly" | "daily"
   runWeekday: number
   paused: boolean
@@ -78,7 +88,7 @@ export type ProjectInput = {
   ownDomains: string[]
 }
 
-export async function saveProject(clientId: string, v: ProjectInput): Promise<ActionResult<{ version: number }>> {
+export async function saveProject(clientId: string, v: ProjectInput): Promise<ActionResult<{ version: number; moved: number; archived: number }>> {
   const denied = await guard("ai_visibility.manage")
   if (denied) return { ok: false, error: denied }
   if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
@@ -93,6 +103,7 @@ export async function saveProject(clientId: string, v: ProjectInput): Promise<Ac
       brand_identity: v.brandIdentity,
       models: v.models.filter((m) => (AIV_MODELS as readonly string[]).includes(m)),
       countries: v.countries.map((c) => c.toUpperCase()),
+      places: v.places,
       frequency: v.frequency,
       run_weekday: v.runWeekday,
       paused: v.paused,
@@ -102,7 +113,8 @@ export async function saveProject(clientId: string, v: ProjectInput): Promise<Ac
   })
   if (error) return { ok: false, error: dbError(error, "Couldn't save the setup. Try again.") }
   refresh()
-  return { ok: true, data: { version: Number((data as { version?: number } | null)?.version ?? 1) } }
+  const saved = (data ?? {}) as { version?: number; moved?: number; archived?: number }
+  return { ok: true, data: { version: Number(saved.version ?? 1), moved: Number(saved.moved ?? 0), archived: Number(saved.archived ?? 0) } }
 }
 
 export async function saveBrand(

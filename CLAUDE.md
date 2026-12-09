@@ -98,10 +98,20 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   more (a country or a city in it). The location lives only in `rank_markets` (never on
   `rank_settings`), and every check, research run, scan and keyword idea carries its `market_id`.
   Which keywords a location checks is in `keyword_markets`. Change locations only through
-  `add_rank_market` / `update_rank_market` / `set_home_market` / `archive_rank_market`, or
-  `ensure_home_market` from the setup code. Pages show one location at a time (`?market=slug`,
-  home by default). The Overview, Dashboard and monthly report lead with home. Plan:
+  `add_rank_market` / `update_rank_market` / `set_home_market` / `archive_rank_market` (the first
+  one a person adds becomes home; nothing makes one from the client's address). Pages show one
+  location at a time (`?market=slug`, home by default). The Overview, Dashboard and monthly report lead with home. Plan:
   `docs/plans/rankings-countries/`.
+- **Target locations (where the business is ≠ where it wants customers):** the address on the
+  Add client page and business profile (`clients.city/region/country_code`,
+  `client_business_profiles` address, `service_areas`) is only where the business *is*: listings
+  (name, address, phone), Google Business Profile, schema markup, reports, review replies, lists.
+  It never decides where an engine searches. Each module has its own targets, picked by a person
+  on its page and read at run time: Rankings `rank_markets`, Backlinks `backlink_targets`, AI
+  visibility `aiv_projects.countries` + `places`. No fallback to the address, no copying between
+  modules; with no target the run is blocked and the page says "Choose a target location". Apply
+  `0101` (drops the old guessing functions) after the deploy. Plan:
+  `docs/plans/target-locations/00-plan.md`.
 - **Backlinks (DataForSEO):** places are written only by `dfs_store_backlink_candidates` (search
   job) and `review_backlink_opportunities` / `block_directory` / `unblock_directory` (people);
   strength only by `dfs_store_strength`. Footprints never contain search operators (5x price).
@@ -123,7 +133,10 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   only through `src/lib/dataforseo/ai-optimization.ts` (normalised by `ai-normalize.ts`). AI answers
   are untrusted text: fenced with `untrusted()` in every prompt, rendered only by `SafeAnswer` (never
   as HTML), and Haiku's brand list is accepted only for names found in the answer. Team writes go
-  only through the `aiv_*` RPCs (0054); at most 50 active questions per client (RPC check). Runs are
+  only through the `aiv_*` RPCs (0054); at most 50 active questions per client (RPC check). Its
+  target locations (countries 1–3, places to name in questions) are set only on the setup card
+  (`start_aiv_project`) and Settings (`save_aiv_project`); a run takes only questions whose country
+  is still a target (`private.aiv_run_params`). Runs are
   checkpointed in `aiv_tasks`, claimed by `dfs_claim_aiv_run` and resumed by the cron
   (`/api/cron/ai-visibility`); its spend is `private.aiv_month_spend()` and its Claude features are
   `ai_visibility.*`. Brand colours are `--series-1…8` by `aiv_brands.color_slot` (never by rank).

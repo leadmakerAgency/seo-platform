@@ -385,11 +385,6 @@ export async function saveScanSettings(
 const MAX_EXPORT = 20_000
 const cleanText = (v: unknown, max = 100) => (typeof v === "string" ? v.slice(0, max) : "")
 
-async function clientCountry(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, clientId: string) {
-  const { data } = await supabase.from("clients").select("country_code").eq("id", clientId).maybeSingle()
-  return data?.country_code ?? null
-}
-
 /** A scan's keywords as CSV: all of them, or only those matching the Ranking now filters. */
 export async function exportScanCsv(
   clientId: string,
@@ -404,7 +399,7 @@ export async function exportScanCsv(
     .eq("id", scanId)
     .eq("client_id", clientId)
     .maybeSingle()
-  const country = (scan?.market as { country_iso: string } | null)?.country_iso ?? (await clientCountry(supabase, clientId))
+  const country = (scan?.market as { country_iso: string } | null)?.country_iso ?? null
   const verdict = (Object.keys(VERDICT_META) as Verdict[]).find((v) => v === filter?.verdict) ?? null
   const source = (["dataforseo", "search_console", "google_business", "several"] as const).find((v) => v === filter?.source) ?? null
   const q = cleanText(filter?.q).trim() || null
@@ -469,7 +464,7 @@ export async function exportCandidatesCsv(
     : marketQuery.eq("is_home", true)
   ).maybeSingle()
   const [country, tracked] = await Promise.all([
-    market?.country_iso ?? clientCountry(supabase, clientId),
+    market?.country_iso ?? null,
     supabase.from("keywords").select("phrase").eq("client_id", clientId).eq("tracked", true).is("archived_at", null),
   ])
   const rows: Candidate[] = []

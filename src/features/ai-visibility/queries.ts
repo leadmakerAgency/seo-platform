@@ -16,7 +16,10 @@ export type AivProject = {
   personas: string[]
   brandIdentity: string[]
   models: AivModel[]
+  /** Target countries (1–3): questions are asked from these. */
   countries: string[]
+  /** Cities or areas to name in suggested questions. */
+  places: string[]
   language: string
   frequency: AivFrequency
   runWeekday: number
@@ -131,7 +134,7 @@ export async function getAivBase(clientId: string): Promise<AivBase> {
     project: p
       ? {
           brandName: p.brand_name, description: p.description, industry: p.industry, personas: p.personas,
-          brandIdentity: p.brand_identity, models: p.models as AivModel[], countries: p.countries, language: p.language,
+          brandIdentity: p.brand_identity, models: p.models as AivModel[], countries: p.countries, places: p.places, language: p.language,
           frequency: p.frequency as AivFrequency, runWeekday: p.run_weekday, nextRunAt: p.next_run_at, paused: p.paused, version: p.version,
         }
       : null,
