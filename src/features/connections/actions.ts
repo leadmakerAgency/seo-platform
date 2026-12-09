@@ -12,7 +12,6 @@ import { createSupabaseServerClient } from "@/lib/supabase/server"
 import {
   createInvite,
   deleteAccount,
-  deleteProfile,
   getConnectUrl,
   listWebhooks,
   saveWebhook,
@@ -20,6 +19,7 @@ import {
   ZernioError,
 } from "@/lib/zernio/client"
 import { isZernioPlatform, PLATFORM_META, type SocialPlatform } from "./constants"
+import { offboardZernio } from "./offboard"
 import { ensureZernioProfile } from "./profile"
 import { isLocalOrigin } from "./queries"
 import { syncClient, type Db } from "./sync"
@@ -395,14 +395,7 @@ export async function offboardClient(clientId: string): Promise<ActionResult> {
   if (!hasZernioApiKey()) return { ok: false, error: NOT_SET_UP }
 
   try {
-    const { data: accounts } = await admin
-      .from("social_accounts")
-      .select("zernio_account_id")
-      .eq("client_id", clientId)
-      .neq("status", "removed")
-    for (const a of accounts ?? []) await deleteAccount(a.zernio_account_id)
-    await deleteProfile(profile.zernio_profile_id)
-    await admin.from("zernio_profiles").delete().eq("client_id", clientId)
+    await offboardZernio(admin, clientId)
     return { ok: true }
   } catch (error) {
     return { ok: false, error: zernioMessage(error) }

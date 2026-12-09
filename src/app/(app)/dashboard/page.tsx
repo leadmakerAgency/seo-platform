@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { StatStripSkeleton } from "@/components/common/stat-strip"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AttentionList, type AttentionItem } from "@/features/dashboard/components/attention-list"
+import { getClientsBeingDeleted } from "@/features/clients/queries"
 import { ClientsView } from "@/features/dashboard/components/clients-view"
 import { HealthTiles } from "@/features/dashboard/components/health-tiles"
 import { getClientsPage, getHealthCounts, getOpenAlerts } from "@/features/dashboard/queries"
@@ -17,6 +18,7 @@ import { parseDashboardParams } from "@/features/dashboard/search-params"
 import { getRequestAttention } from "@/features/requests/queries"
 import { getCurrentMember } from "@/lib/auth"
 import { agencyToday, formatDay } from "@/lib/dates"
+import { formatDate } from "@/lib/format"
 import { clientHref, findAgencyItem } from "@/lib/navigation"
 import { can } from "@/lib/roles"
 
@@ -62,6 +64,10 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
           <AttentionSection />
         </Suspense>
       </Section>
+
+      <Suspense fallback={null}>
+        <BeingDeletedSection />
+      </Suspense>
 
       <Section
         id="clients"
@@ -136,6 +142,40 @@ async function AttentionSection() {
     })
   }
   return <AttentionList alerts={alerts} items={items} now={new Date()} />
+}
+
+/** Admins: clients marked for deletion, with a link to restore them (docs/plans/client-delete.md). */
+async function BeingDeletedSection() {
+  const member = await getCurrentMember()
+  if (!can(member.role, "clients.delete")) return null
+  const rows = await getClientsBeingDeleted()
+  if (!rows.length) return null
+  return (
+    <Section
+      title="Being deleted"
+      description="Hidden from the team and from the client list. Open one to restore it before its date."
+    >
+      <ul className="flex flex-col divide-y overflow-hidden rounded-lg border bg-card text-sm">
+        {rows.map((r) => {
+          const started = r.started
+          return (
+            <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+              <Link href={clientHref(r.slug)} className="font-medium hover:underline">
+                {r.name}
+              </Link>
+              <span className="text-muted-foreground">
+                {r.status === "failed"
+                  ? `Didn't finish, tried again in about a day${r.last_error ? `: ${r.last_error}` : ""}`
+                  : started
+                    ? "Being deleted now"
+                    : `Deleted on ${formatDate(r.delete_after)} unless restored`}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </Section>
+  )
 }
 
 async function ClientListSection({ searchParams }: { searchParams: SearchParams }) {

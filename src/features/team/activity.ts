@@ -79,6 +79,14 @@ export function describeActivity(entry: ActivityLike): string {
   switch (entry.action) {
     case "client.created":
       return `added the client ${str(m.name) || entry.clientName || ""}`.trim()
+    case "client.delete_requested":
+      return m.now === true
+        ? "started deleting the client now"
+        : "marked the client for deletion in 7 days (admins can restore it until then)"
+    case "client.restored":
+      return "restored the client: it won't be deleted"
+    case "client.deleted":
+      return `deleted the client ${str(m.name)}`.trim()
     case "team.invited":
       return `invited ${str(m.name) || str(m.email)} as ${role(m.role)}`
     case "team.joined":

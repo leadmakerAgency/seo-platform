@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 
+import { purgeDueClients } from "@/features/clients/purge"
 import { syncAll, type Db } from "@/features/connections/sync"
 import { retryWebhookEvents } from "@/features/connections/webhooks"
 import { reconcileContent } from "@/features/content/server"
@@ -9,7 +10,9 @@ import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/
 /**
  * Hourly health check, called by pg_cron (see migration 0012) with a bearer
  * token that only the database knows. Mirrors every client from Zernio in a
- * few API calls, retries failed webhook events and tidies up.
+ * few API calls, retries failed webhook events and tidies up. Also runs the delete of clients
+ * whose 7 days are up (docs/plans/client-delete.md), before the Zernio check: a client without
+ * Zernio can still be deleted, and one with a profile fails and is retried.
  */
 export async function POST(request: Request) {
   if (!hasSupabaseSecretKey()) {
@@ -24,8 +27,13 @@ export async function POST(request: Request) {
     : { data: false }
   if (!valid) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
+  const deleted = await purgeDueClients(db, { limit: 2 }).catch((error) => {
+    console.error("[client-delete] purge failed", error)
+    return null
+  })
+
   if (!hasZernioApiKey())
-    return NextResponse.json({ ok: true, skipped: "ZERNIO_API_KEY is missing" })
+    return NextResponse.json({ ok: true, deleted, skipped: "ZERNIO_API_KEY is missing" })
 
   const now = new Date().toISOString()
   const totals = await syncAll(db)
@@ -45,5 +53,5 @@ export async function POST(request: Request) {
     .delete()
     .lt("received_at", new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString())
 
-  return NextResponse.json({ ok: true, ...totals, retriedEvents: retried, content })
+  return NextResponse.json({ ok: true, ...totals, retriedEvents: retried, content, deleted })
 }

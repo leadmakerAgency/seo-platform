@@ -540,6 +540,31 @@ Plan: `docs/plans/monthly-report/`. One `client_reports` row per client and mont
 - **Client page:** `/report/<token>` through the session-less client and `report_page_get`
   (approved or sent only; reopening clears the token).
 
+## Deleting a client
+
+Plan: `docs/plans/client-delete.md`. Migrations `0098` (notification kinds) and `0099`.
+
+- **Request** (admins, Overview → ⋯ → Delete client): `client_delete_preview` gives the dialog
+  its summary (counts, running work, scheduled items, Zernio, Connector sites, GitHub repos).
+  `request_client_delete(client, typed name, now)` checks the admin, the name and running work
+  (`private.client_busy`), sets `clients.delete_after` (now + 7 days, or now) and stage Churned
+  (every queue skips it), cancels queued review requests, writes `deleted_clients` and notifies
+  the other admins (`client_deleting`). The action then cancels scheduled posts and unschedules
+  articles (`cancelPost`, `unpublishArticle`).
+- **Hidden:** the `clients` select policy shows a client with `delete_after` to admins only, the
+  update policy refuses edits, and the Dashboard list, health counts, alerts, sidebar search and
+  task picker filter it out. Admins see a banner with Restore on its pages and a "Being deleted"
+  list on the Dashboard.
+- **Restore** (`restore_client`, within the 7 days): clears `delete_after` and puts the old stage
+  back. Cancelled content stays cancelled.
+- **Purge** (`features/clients/purge.ts`; hourly from `zernio-sync`, or straight after "Delete
+  now"): `client_purge_claim` → `offboardZernio` (accounts, then the profile) →
+  `tellSiteToDisconnect` per Connector site → storage files from `client_storage_paths` (images
+  inside Zernio WordPress articles are kept: the live pages load them) → `delete_client` (Vault
+  secrets of Git and Connector sites, tasks linked only to this client, the client row; 73 tables
+  cascade; cost logs keep an empty client). A failure → `client_purge_failed` (retried after 20
+  hours, `client_delete_failed` notification). The team history keeps `client.deleted`.
+
 ## Next widgets for the Dashboard (when their modules exist)
 
 - Columns in the client list: change in 30 days (Google top 10 is built).

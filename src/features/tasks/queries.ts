@@ -298,6 +298,7 @@ export async function getClientOptions(): Promise<ClientOption[]> {
     .select(
       "id, name, city, region, country_code, industry, health, owner_id, owner:team_members!clients_owner_id_fkey(full_name, email)",
     )
+    .is("delete_after", null)
     .order("name")
     .limit(2000)
   if (error) throw new Error(`Could not load clients: ${error.message}`)

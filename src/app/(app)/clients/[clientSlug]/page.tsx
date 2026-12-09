@@ -8,6 +8,7 @@ import { AccessGuard } from "@/components/layout/access-guard"
 import { PageHeader, Section } from "@/components/layout/page-header"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { ClientMenu } from "@/features/clients/components/delete-client-dialog"
 import { getClientBySlug, getTeamMembers } from "@/features/clients/queries"
 import { ActivityFeed } from "@/features/overview/components/activity-feed"
 import { AttentionList } from "@/features/overview/components/attention-list"
@@ -59,7 +60,9 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   const client = await getClientBySlug(clientSlug)
   if (!client) notFound()
 
-  const canEdit = can(member.role, "clients.update")
+  const deleting = Boolean(client.delete_after)
+  const canEdit = can(member.role, "clients.update") && !deleting
+  const canDelete = can(member.role, "clients.delete") && !deleting
   const [details, owners] = await Promise.all([
     getOverviewDetails(client.id),
     canEdit ? getTeamMembers() : Promise.resolve([]),
@@ -86,6 +89,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
               </Link>
             </Button>
             {canEdit && <EditClientDialog details={details} owners={owners} />}
+            {canDelete && <ClientMenu clientId={details.id} clientName={details.name} />}
           </>
         }
       />

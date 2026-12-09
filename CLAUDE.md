@@ -87,6 +87,13 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   `dfs_finalize_runs`, service role). Never show a not-found position as 0, never mix partial
   checks into trends, and never spend without the budget check in the database. Plan:
   `docs/plans/rankings/`.
+- **Deleting a client** (admins, Overview → ⋯ → Delete client): `request_client_delete` marks
+  it (`clients.delete_after`, stage Churned), hides it from everyone but admins and cancels
+  scheduled content; `restore_client` undoes it for 7 days; then `purgeDueClients`
+  (`features/clients/purge.ts`, from the hourly `zernio-sync` job) removes Zernio, the
+  Connector, files and finally `delete_client`. Never delete a `clients` row any other way: Vault
+  secrets and storage files don't cascade. Lists of clients filter `delete_after is null`. Plan:
+  `docs/plans/client-delete.md`.
 - **Search locations (`rank_markets`):** a client is checked from one home location and up to 9
   more (a country or a city in it). The location lives only in `rank_markets` (never on
   `rank_settings`), and every check, research run, scan and keyword idea carries its `market_id`.

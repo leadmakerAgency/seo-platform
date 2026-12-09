@@ -38,7 +38,7 @@ export async function getOpenAlerts(limit = 5): Promise<{ alerts: OpenAlert[]; t
   const { data, count, error } = await supabase
     .from("alerts")
     .select(
-      "id, severity, title, detail, action_label, action_href, created_at, client:clients(slug, name)",
+      "id, severity, title, detail, action_label, action_href, created_at, client:clients(slug, name, delete_after)",
       { count: "exact" },
     )
     .is("resolved_at", null)
@@ -47,9 +47,11 @@ export async function getOpenAlerts(limit = 5): Promise<{ alerts: OpenAlert[]; t
     .limit(limit)
   if (error) throw new Error(`Could not load alerts: ${error.message}`)
 
+  // Clients being deleted are hidden (docs/plans/client-delete.md).
+  const live = (data ?? []).filter((a) => !a.client?.delete_after)
   return {
-    total: count ?? 0,
-    alerts: (data ?? []).map((a) => ({
+    total: Math.max(0, (count ?? 0) - ((data ?? []).length - live.length)),
+    alerts: live.map((a) => ({
       id: a.id,
       severity: a.severity,
       title: a.title,
@@ -57,7 +59,7 @@ export async function getOpenAlerts(limit = 5): Promise<{ alerts: OpenAlert[]; t
       actionLabel: a.action_label,
       actionHref: a.action_href,
       createdAt: a.created_at,
-      client: a.client,
+      client: a.client ? { slug: a.client.slug, name: a.client.name } : null,
     })),
   }
 }
@@ -95,6 +97,7 @@ export async function getClientsPage(
       "id, slug, name, website, city, region, country_code, industry, health, stage, keywords_target, backlinks_target, articles_target, created_at, owner:team_members!clients_owner_id_fkey(id, full_name, email)",
       { count: "exact" },
     )
+    .is("delete_after", null)
 
   const pattern = ilikePattern(params.q)
   if (pattern) {

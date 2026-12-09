@@ -16,6 +16,7 @@ export async function GET(request: NextRequest) {
   let query = supabase
     .from("clients")
     .select("id, slug, name, city, region, country_code, health")
+    .is("delete_after", null)
     .order("name")
     .limit(20)
 

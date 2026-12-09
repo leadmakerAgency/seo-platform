@@ -72,6 +72,12 @@ function describe(n: NotificationItem) {
   if (n.kind === "report_failed") {
     return `The monthly report for ${n.client?.name ?? "a client"} wasn't emailed. Try again`
   }
+  if (n.kind === "client_deleting") {
+    return `${who} marked ${n.client?.name ?? "a client"} for deletion. You can restore it for 7 days`
+  }
+  if (n.kind === "client_delete_failed") {
+    return `Deleting ${n.client?.name ?? "a client"} didn't finish. It's tried again tomorrow`
+  }
   if (n.kind === "review_low") {
     return `${n.client?.name ?? "A client"} got a 1 to 3 star review. Reply soon`
   }
@@ -117,6 +123,9 @@ function hrefFor(n: NotificationItem) {
   }
   if ((n.kind === "report_ready" || n.kind === "report_failed") && n.client) {
     return clientHref(n.client.slug, "report")
+  }
+  if ((n.kind === "client_deleting" || n.kind === "client_delete_failed") && n.client) {
+    return clientHref(n.client.slug, "")
   }
   if (n.kind === "review_low" && n.client) return `${clientHref(n.client.slug, "reviews")}?show=unreplied`
   if (n.kind === "review_feedback" && n.client) return `${clientHref(n.client.slug, "reviews")}?tab=feedback`

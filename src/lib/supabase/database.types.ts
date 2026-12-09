@@ -3315,6 +3315,7 @@ export type Database = {
           country_code: string
           created_at: string
           created_by: string | null
+          delete_after: string | null
           gbp_posts_target: number
           health: Database["public"]["Enums"]["client_health"]
           health_changed_at: string | null
@@ -3342,6 +3343,7 @@ export type Database = {
           country_code?: string
           created_at?: string
           created_by?: string | null
+          delete_after?: string | null
           gbp_posts_target?: number
           health?: Database["public"]["Enums"]["client_health"]
           health_changed_at?: string | null
@@ -3368,6 +3370,7 @@ export type Database = {
           country_code?: string
           created_at?: string
           created_by?: string | null
+          delete_after?: string | null
           gbp_posts_target?: number
           health?: Database["public"]["Enums"]["client_health"]
           health_changed_at?: string | null
@@ -4033,6 +4036,88 @@ export type Database = {
             columns: ["wp_connector_connection_id"]
             isOneToOne: false
             referencedRelation: "wp_connections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      deleted_clients: {
+        Row: {
+          attempts: number
+          cancelled: Json
+          client_id: string
+          delete_after: string
+          deleted_at: string | null
+          id: string
+          kept_files: string[]
+          last_attempt_at: string | null
+          last_error: string | null
+          name: string
+          previous_stage: Database["public"]["Enums"]["client_stage"]
+          requested_at: string
+          requested_by: string | null
+          restored_at: string | null
+          restored_by: string | null
+          slug: string
+          status: string
+          summary: Json
+          website: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          cancelled?: Json
+          client_id: string
+          delete_after: string
+          deleted_at?: string | null
+          id?: string
+          kept_files?: string[]
+          last_attempt_at?: string | null
+          last_error?: string | null
+          name: string
+          previous_stage: Database["public"]["Enums"]["client_stage"]
+          requested_at?: string
+          requested_by?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
+          slug: string
+          status?: string
+          summary?: Json
+          website?: string | null
+        }
+        Update: {
+          attempts?: number
+          cancelled?: Json
+          client_id?: string
+          delete_after?: string
+          deleted_at?: string | null
+          id?: string
+          kept_files?: string[]
+          last_attempt_at?: string | null
+          last_error?: string | null
+          name?: string
+          previous_stage?: Database["public"]["Enums"]["client_stage"]
+          requested_at?: string
+          requested_by?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
+          slug?: string
+          status?: string
+          summary?: Json
+          website?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "deleted_clients_requested_by_fkey"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "deleted_clients_restored_by_fkey"
+            columns: ["restored_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
             referencedColumns: ["id"]
           },
         ]
@@ -7784,6 +7869,7 @@ export type Database = {
           meta: Json
         }[]
       }
+      client_delete_preview: { Args: { p_client_id: string }; Returns: Json }
       client_health_counts: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -7800,6 +7886,48 @@ export type Database = {
           prorated: boolean
           status: string
           target: number
+        }[]
+      }
+      client_purge_claim: {
+        Args: { p_id?: string; p_limit?: number }
+        Returns: {
+          attempts: number
+          cancelled: Json
+          client_id: string
+          delete_after: string
+          deleted_at: string | null
+          id: string
+          kept_files: string[]
+          last_attempt_at: string | null
+          last_error: string | null
+          name: string
+          previous_stage: Database["public"]["Enums"]["client_stage"]
+          requested_at: string
+          requested_by: string | null
+          restored_at: string | null
+          restored_by: string | null
+          slug: string
+          status: string
+          summary: Json
+          website: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "deleted_clients"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      client_purge_failed: {
+        Args: { p_error: string; p_id: string }
+        Returns: undefined
+      }
+      client_storage_paths: {
+        Args: { p_client_id: string }
+        Returns: {
+          bucket: string
+          keep: boolean
+          path: string
         }[]
       }
       client_visibility: { Args: { p_client_id: string }; Returns: Json }
@@ -7834,6 +7962,7 @@ export type Database = {
         Args: { p_client_id: string; p_site_url: string }
         Returns: Json
       }
+      delete_client: { Args: { p_id: string }; Returns: Json }
       delete_content_article: { Args: { p_id: string }; Returns: undefined }
       delete_content_media: { Args: { p_id: string }; Returns: string[] }
       delete_content_post: { Args: { p_id: string }; Returns: undefined }
@@ -8400,6 +8529,10 @@ export type Database = {
             }
             Returns: string
           }
+      request_client_delete: {
+        Args: { p_client_id: string; p_name: string; p_now?: boolean }
+        Returns: Json
+      }
       request_keyword_research: {
         Args: {
           p_client_id: string
@@ -8423,6 +8556,7 @@ export type Database = {
       }
       rerank_backlinks: { Args: { p_client_id: string }; Returns: string }
       research_quota: { Args: { p_client_id: string }; Returns: Json }
+      restore_client: { Args: { p_client_id: string }; Returns: undefined }
       retry_review_request: { Args: { p_id: string }; Returns: undefined }
       reveal_client_login: { Args: { p_login_id: string }; Returns: string }
       review_ai_prospects: {
@@ -8893,6 +9027,8 @@ export type Database = {
         | "review_feedback"
         | "report_ready"
         | "report_failed"
+        | "client_deleting"
+        | "client_delete_failed"
       onboarding_link_status: "active" | "revoked" | "expired"
       onboarding_status:
         | "not_started"
@@ -9293,6 +9429,8 @@ export const Constants = {
         "review_feedback",
         "report_ready",
         "report_failed",
+        "client_deleting",
+        "client_delete_failed",
       ],
       onboarding_link_status: ["active", "revoked", "expired"],
       onboarding_status: [
