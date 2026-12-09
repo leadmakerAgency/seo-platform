@@ -230,8 +230,7 @@ Plan: `docs/plans/overview.md`. Migrations `0018`–`0022`.
 
 ## Target locations
 
-Plan: `docs/plans/target-locations/00-plan.md`. Migrations `0100`, `0101` (apply `0101` after the
-deploy).
+Plan: `docs/plans/target-locations/00-plan.md`. Migrations `0100`, `0101`.
 
 - **Two kinds of location.** Where the business *is*: `clients.city / region / country_code` and
   the `client_business_profiles` address and `service_areas` (Add client step 2, onboarding, Edit

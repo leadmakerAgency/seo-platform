@@ -109,8 +109,7 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   It never decides where an engine searches. Each module has its own targets, picked by a person
   on its page and read at run time: Rankings `rank_markets`, Backlinks `backlink_targets`, AI
   visibility `aiv_projects.countries` + `places`. No fallback to the address, no copying between
-  modules; with no target the run is blocked and the page says "Choose a target location". Apply
-  `0101` (drops the old guessing functions) after the deploy. Plan:
+  modules; with no target the run is blocked and the page says "Choose a target location". Plan:
   `docs/plans/target-locations/00-plan.md`.
 - **Backlinks (DataForSEO):** places are written only by `dfs_store_backlink_candidates` (search
   job) and `review_backlink_opportunities` / `block_directory` / `unblock_directory` (people);

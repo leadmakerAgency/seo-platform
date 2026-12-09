@@ -8226,10 +8226,6 @@ export type Database = {
         }
         Returns: undefined
       }
-      ensure_home_market: {
-        Args: { p_client_id: string; p_location_code: number }
-        Returns: string
-      }
       expire_wp_changes: { Args: Record<PropertyKey, never>; Returns: number }
       finish_rank_scan: {
         Args: { p: Json; p_scan_id: string }
@@ -8703,7 +8699,6 @@ export type Database = {
         Args: { p: Json; p_client_id: string }
         Returns: undefined
       }
-      seed_aiv_from_setup: { Args: { p_client_id: string }; Returns: boolean }
       send_aiv_source_to_backlinks: {
         Args: { p: Json; p_client_id: string }
         Returns: Json

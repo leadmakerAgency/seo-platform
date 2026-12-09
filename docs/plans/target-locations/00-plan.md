@@ -1,8 +1,8 @@
 # Target locations: the client's address no longer drives the engines
 
 Written 2026-12-09 from the code and database as they were then (migrations up to `0099`).
-Status: **built**, not pushed. `0100` is applied; `0101` (drops the two old functions) is applied
-after the deploy, because the code that is live until then still calls them.
+Status: **done and pushed** (commit `50b109c`). `0100` and `0101` are both applied (`0101` after the
+deploy, 2026-12-09).
 
 ## The rule
 
@@ -113,7 +113,7 @@ fills it in), `clients_after_update` (activity entry), the listing kit.
   archives questions of removed countries; returns `moved` and `archived`.
 - `private.aiv_run_params`: only questions whose country is a target.
 
-### `0101_target_locations_cleanup.sql` (apply after the deploy)
+### `0101_target_locations_cleanup.sql` (applied after the deploy)
 
 - Drops `public.ensure_home_market(uuid, integer)` and `public.seed_aiv_from_setup(uuid)`.
 
