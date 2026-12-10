@@ -8,6 +8,9 @@ import { AccessGuard } from "@/components/layout/access-guard"
 import { Skeleton } from "@/components/ui/skeleton"
 import { getClientBySlug } from "@/features/clients/queries"
 import { ArticleEditor } from "@/features/content/components/article-editor"
+import { ItemPanels } from "@/features/content/components/item-panels"
+import { getComments, getContentTeam, getLabels, getVersions } from "@/features/content/upgrade-queries"
+import { hasAnthropicKey } from "@/lib/env.server"
 import { ConfirmProvider } from "@/features/content/components/confirm"
 import { getArticle, getContentBase, getEvents, getKeywordChoices, getMedia } from "@/features/content/queries"
 import { getCurrentMember } from "@/lib/auth"
@@ -39,13 +42,18 @@ async function Body({ params }: Pick<Props, "params">) {
   const canWrite = can(member.role, "content.write")
   if (isNew && !canWrite) notFound()
 
-  const [article, base, media, keywords, events] = await Promise.all([
+  const [article, base, media, keywords, events, labels, team, comments, versions] = await Promise.all([
     isNew ? Promise.resolve(null) : getArticle(client.id, articleId),
     getContentBase(client.id),
     getMedia(client.id),
     getKeywordChoices(client.id),
     isNew ? Promise.resolve([]) : getEvents("article", articleId),
+    getLabels(client.id),
+    getContentTeam(),
+    isNew ? Promise.resolve([]) : getComments("article", articleId),
+    isNew ? Promise.resolve([]) : getVersions("article", articleId),
   ])
+  const nowIso = new Date().toISOString()
   if (!isNew && !article) notFound()
   const list = clientHref(client.slug, "content")
 
@@ -72,7 +80,32 @@ async function Body({ params }: Pick<Props, "params">) {
         connectorSites={base.connectorSites}
         canWrite={canWrite}
         events={events}
+        aiReady={hasAnthropicKey()}
       />
+      {article && (
+        <ItemPanels
+          kind="article"
+          clientId={client.id}
+          id={article.id}
+          tz={base.settings.timezone}
+          isDraft={article.status === "draft"}
+          canWrite={canWrite}
+          canSkip={can(member.role, "content.approve_skip")}
+          labels={labels}
+          team={team}
+          labelId={article.labelId}
+          assigneeId={article.assigneeId}
+          approvalMode={base.settings.approvalArticles}
+          approval={article.approval}
+          approvalBy={article.approvalBy}
+          approvalNote={article.approvalNote}
+          approvalDecidedAt={article.approvalDecidedAt}
+          when={article.publishAt}
+          comments={comments}
+          versions={versions}
+          nowIso={nowIso}
+        />
+      )}
     </ConfirmProvider>
   )
 }

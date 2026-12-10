@@ -52,6 +52,7 @@ const PERMISSIONS = {
   "ai_visibility.frequency": ["admin"],
   "content.write": ["admin", "manager", "writer"],
   "content.settings": ["admin", "manager"],
+  "content.approve_skip": ["admin", "manager"],
   "requests.create": ["admin", "manager", "va", "writer"],
   "requests.manage": ["admin", "manager"],
   "connections.manage": ["admin", "manager"],
@@ -94,6 +95,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "content.write":
     "Write, schedule and publish social posts and blog articles, and upload media (writers: clients in their tasks)",
   "content.settings": "Change a client's content settings: time zone, button link, WordPress blog or Git site, and defaults",
+  "content.approve_skip": "Publish a post or article without waiting for the client's approval",
   "requests.create": "Ask clients for codes, files and approvals (VAs: clients in their tasks)",
   "requests.manage": "Turn on or replace a client's private link",
   "connections.manage": "Connect and disconnect a client's Google, social and website accounts (WordPress or a Git-based site)",

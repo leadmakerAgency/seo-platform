@@ -1,6 +1,6 @@
 import "server-only"
 
-import { processPostEvent } from "@/features/content/server"
+import { processArticleEvent, processPostEvent } from "@/features/content/server"
 import { autoDraft } from "@/features/reviews/ai"
 import { processReviewEvent } from "@/features/reviews/sync"
 import { syncClient, type Db } from "./sync"
@@ -40,6 +40,25 @@ export async function processWebhookEvent(db: Db, eventId: string) {
         })
         .eq("id", event.id)
       console.error("[zernio] post webhook failed", event.id, error)
+    }
+    return
+  }
+
+  // Content: WordPress published (or failed to publish) an article sent through Zernio. Read back,
+  // like posts (docs/plans/content-upgrade/00-plan.md, phase 1).
+  if (event.event.startsWith("blog.article.")) {
+    try {
+      const clientId = await processArticleEvent(db, event.event, event.payload)
+      await done({ client_id: clientId, last_error: clientId ? null : "Not one of our articles (ignored)." })
+    } catch (error) {
+      await db
+        .from("zernio_webhook_events")
+        .update({
+          attempts: event.attempts + 1,
+          last_error: (error instanceof Error ? error.message : String(error)).slice(0, 1000),
+        })
+        .eq("id", event.id)
+      console.error("[zernio] article webhook failed", event.id, error)
     }
     return
   }

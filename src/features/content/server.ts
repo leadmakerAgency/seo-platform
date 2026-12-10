@@ -137,6 +137,45 @@ export async function processPostEvent(admin: Db, payload: unknown): Promise<str
   return row.client_id
 }
 
+/**
+ * Zernio says a WordPress article was published or failed (`blog.article.*`). As with posts, the
+ * payload only tells us which article: we find ours by Zernio's article ID and read it back.
+ * Returns the client, or null when the article isn't one of ours.
+ */
+export async function processArticleEvent(admin: Db, event: string, payload: unknown): Promise<string | null> {
+  const body = (payload ?? {}) as Record<string, unknown>
+  const data = (body.data ?? {}) as Record<string, unknown>
+  const article = (body.article ?? data.article ?? {}) as Record<string, unknown>
+  const idOf = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).slice(0, 100) : null)
+  const articleId = idOf(article.id) ?? idOf(article._id) ?? idOf(body.articleId) ?? idOf(data.articleId)
+  if (!articleId) return null
+
+  const { data: rows } = await admin
+    .from("content_articles")
+    .select("id, client_id, status, publish_at, wp_blog_id, wp_article_id, account:social_accounts!content_articles_wp_account_id_fkey(zernio_account_id)")
+    .eq("site_kind", "wordpress")
+    .eq("wp_article_id", articleId)
+    .limit(2)
+  // WordPress IDs are small numbers: two sites can share one. Then the hourly check decides.
+  if (!rows || rows.length !== 1) return null
+  const row = rows[0]
+  const account = row.account?.zernio_account_id
+  if (!account || !row.wp_blog_id || !row.wp_article_id) return row.client_id
+
+  const got = await getArticle(account, row.wp_blog_id, row.wp_article_id)
+  const status = articleStatusOf(got.status, false)
+  await storeArticle(admin, row.id, {
+    wp_status: got.status,
+    wp_url: got.url,
+    ...(status === "published"
+      ? { status: "published" }
+      : event === "blog.article.failed" && row.status === "scheduled"
+        ? { error: "WordPress didn't publish this article. Open it and click Publish now, or check the site." }
+        : {}),
+  })
+  return row.client_id
+}
+
 // ---------------------------------------------------------------------------
 // Reconcile: posts whose time passed, articles WordPress should have published
 // ---------------------------------------------------------------------------

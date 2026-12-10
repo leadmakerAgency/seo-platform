@@ -151,7 +151,25 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   `social_platform` but a website (`WEBSITE_PLATFORMS`), never a post target or an onboarding social.
   WordPress application passwords go straight to Zernio and are never stored or logged. Published
   articles and Google posts become `work_items` in triggers; content tasks don't count by default.
-  Plan: `docs/plans/content/`.
+  Content adds no cost at Zernio beyond the per-account price: it never posts to or reads from X
+  (`BLOCKED_PLATFORMS`, a database check), and every Zernio call it makes must be on the allow-list
+  in `src/lib/zernio/content-guard.ts`. Drafts autosave quietly (`savePost(…, { quiet: true })`);
+  a scheduled post is saved only by a click, because saving sends it to Zernio. The page header
+  comes from `content_summary`. Plans: `docs/plans/content/`, upgrade: `docs/plans/content-upgrade/`.
+- **Content upgrade (plan, approval, AI, results; `docs/plans/content-upgrade/03-phases-2-9.md`):**
+  new writes go only through the 0105–0107 functions (`upgrade-actions.ts`); a post is sent only by
+  `sendPostWith` (`send-post.ts`). **Client approval:** a draft the client must approve is never at
+  Zernio; `content_claim_send` refuses it in the database, approved posts are published by the
+  `content-publish` job (`jobs.ts`), and the client side talks only to the token-checked
+  `portal_content_get` / `portal_content_decide` (never add anon table policies; pictures are
+  signed server-side after the token passed). Client notes are untrusted text. **AI drafts**
+  (`ai.ts`, `ai-actions.ts`, features `content.*`) use the shared Claude helper and budget
+  unchanged, plus `content_ai_problem` (40 a day per client); article and client text is fenced
+  with `untrusted()`, output HTML goes through `sanitize.ts`, and nothing is published by AI.
+  **Results and best times** are read only through `getPostAnalytics` / `getBestTimes`, never for
+  X or Google Business, and stored only by `zernio_store_post_metrics`. Tracking tags touch only
+  links to the client's own site (`utm.ts`). Unused article images are removed only with
+  `CONTENT_INLINE_CLEANUP=on`. The monthly report and the Overview do not read any of this.
 - **Git-based sites (Sveltia / Decap CMS on GitHub, `src/features/git-sites/`, `src/lib/github/`):**
   an article on a Git site is published by one commit (post Markdown + its images) through the
   GitHub App "LeadMaker Publisher" (1-hour installation tokens limited to the repo) or a

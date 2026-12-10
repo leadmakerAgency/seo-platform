@@ -57,6 +57,7 @@ import { articleChecks, META_MAX, SEO_TITLE_MAX, slugify, STATUS_META, wordsOf }
 import { listWpCategories, type WpCategory } from "@/features/wp-connector/on-page-actions"
 import type { ArticleFull, ConnectorSiteLite, ContentEvent, ContentSettings, GitSiteLite, MediaRow } from "../queries"
 import { formatInZone, utcToZoned, zonedToUtc, zoneLabel } from "../time"
+import { ArticleAi } from "./article-ai"
 import { useConfirm } from "./confirm"
 import { DeployStatus } from "./deploy-status"
 import { MediaThumb, UploadButton } from "./media-library"
@@ -81,6 +82,7 @@ export function ArticleEditor({
   connectorSites = [],
   canWrite,
   events,
+  aiReady = false,
 }: {
   clientId: string
   listHref: string
@@ -97,6 +99,8 @@ export function ArticleEditor({
   connectorSites?: ConnectorSiteLite[]
   canWrite: boolean
   events: ContentEvent[]
+  /** AI drafting is set up on this server. */
+  aiReady?: boolean
 }) {
   const router = useRouter()
   const confirm = useConfirm()
@@ -707,6 +711,30 @@ export function ArticleEditor({
 
         {status === "published" && !isGit && !isWpc && (
           <SeoPasteStep articleId={article!.id} seoTitle={seoTitle} meta={meta} done={Boolean(article!.seoPastedAt)} wpEdit={wpEdit} canWrite={canWrite} />
+        )}
+
+        {aiReady && !readOnly && (
+          <Panel title="Write with AI">
+            <ArticleAi
+              clientId={clientId}
+              title={title}
+              keyword={focus || null}
+              words={wordsOf(html)}
+              getHtml={() => editor?.getHTML() ?? html}
+              setBody={(next) => {
+                // Through the editor, so it can be undone there; onUpdate marks the article changed.
+                editor?.commands.setContent(next, { emitUpdate: true })
+              }}
+              setSeo={(v) => {
+                setSeoTitle(v.seoTitle)
+                setMeta(v.metaDescription)
+                setExcerpt(v.excerpt)
+                markDirty()
+              }}
+              saveArticle={() => save()}
+              postsHref={`${listHref}?tab=posts&status=draft`}
+            />
+          </Panel>
         )}
 
         <Panel title="Search appearance">

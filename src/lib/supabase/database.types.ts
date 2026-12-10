@@ -3411,6 +3411,14 @@ export type Database = {
       }
       content_articles: {
         Row: {
+          approval: Database["public"]["Enums"]["content_approval"]
+          approval_by_name: string | null
+          approval_decided_at: string | null
+          approval_note: string | null
+          approval_reminded_at: string | null
+          approval_requested_at: string | null
+          approved_version: number | null
+          assignee_id: string | null
           author: string | null
           author_name: string | null
           body_html: string
@@ -3432,6 +3440,7 @@ export type Database = {
           git_path: string | null
           id: string
           keyword_id: string | null
+          label_id: string | null
           last_error: string | null
           last_synced_at: string | null
           live_url: string | null
@@ -3464,6 +3473,14 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          approval?: Database["public"]["Enums"]["content_approval"]
+          approval_by_name?: string | null
+          approval_decided_at?: string | null
+          approval_note?: string | null
+          approval_reminded_at?: string | null
+          approval_requested_at?: string | null
+          approved_version?: number | null
+          assignee_id?: string | null
           author?: string | null
           author_name?: string | null
           body_html?: string
@@ -3485,6 +3502,7 @@ export type Database = {
           git_path?: string | null
           id?: string
           keyword_id?: string | null
+          label_id?: string | null
           last_error?: string | null
           last_synced_at?: string | null
           live_url?: string | null
@@ -3516,6 +3534,14 @@ export type Database = {
           wp_url?: string | null
         }
         Update: {
+          approval?: Database["public"]["Enums"]["content_approval"]
+          approval_by_name?: string | null
+          approval_decided_at?: string | null
+          approval_note?: string | null
+          approval_reminded_at?: string | null
+          approval_requested_at?: string | null
+          approved_version?: number | null
+          assignee_id?: string | null
           author?: string | null
           author_name?: string | null
           body_html?: string
@@ -3537,6 +3563,7 @@ export type Database = {
           git_path?: string | null
           id?: string
           keyword_id?: string | null
+          label_id?: string | null
           last_error?: string | null
           last_synced_at?: string | null
           live_url?: string | null
@@ -3568,6 +3595,13 @@ export type Database = {
           wp_url?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "content_articles_assignee_id_fkey"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "content_articles_client_id_fkey"
             columns: ["client_id"]
@@ -3604,6 +3638,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "content_articles_label_id_fkey"
+            columns: ["label_id"]
+            isOneToOne: false
+            referencedRelation: "content_labels"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "content_articles_updated_by_fkey"
             columns: ["updated_by"]
             isOneToOne: false
@@ -3622,6 +3663,98 @@ export type Database = {
             columns: ["wp_connection_id"]
             isOneToOne: false
             referencedRelation: "wp_connections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      content_comments: {
+        Row: {
+          article_id: string | null
+          author_id: string | null
+          body: string
+          client_id: string
+          client_name: string | null
+          created_at: string
+          from_client: boolean
+          id: string
+          idea_id: string | null
+          post_id: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          visibility: string
+        }
+        ComputedFields: never
+        Insert: {
+          article_id?: string | null
+          author_id?: string | null
+          body: string
+          client_id: string
+          client_name?: string | null
+          created_at?: string
+          from_client?: boolean
+          id?: string
+          idea_id?: string | null
+          post_id?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          visibility?: string
+        }
+        Update: {
+          article_id?: string | null
+          author_id?: string | null
+          body?: string
+          client_id?: string
+          client_name?: string | null
+          created_at?: string
+          from_client?: boolean
+          id?: string
+          idea_id?: string | null
+          post_id?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          visibility?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_comments_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: false
+            referencedRelation: "content_articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_comments_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_comments_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_comments_idea_id_fkey"
+            columns: ["idea_id"]
+            isOneToOne: false
+            referencedRelation: "content_ideas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_comments_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "content_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_comments_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
             referencedColumns: ["id"]
           },
         ]
@@ -3689,6 +3822,157 @@ export type Database = {
           },
         ]
       }
+      content_ideas: {
+        Row: {
+          article_id: string | null
+          assignee_id: string | null
+          client_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          keyword_id: string | null
+          kind: Database["public"]["Enums"]["content_idea_kind"]
+          label_id: string | null
+          month: string
+          note: string | null
+          planned_on: string | null
+          post_id: string | null
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          article_id?: string | null
+          assignee_id?: string | null
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          keyword_id?: string | null
+          kind: Database["public"]["Enums"]["content_idea_kind"]
+          label_id?: string | null
+          month: string
+          note?: string | null
+          planned_on?: string | null
+          post_id?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          article_id?: string | null
+          assignee_id?: string | null
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          keyword_id?: string | null
+          kind?: Database["public"]["Enums"]["content_idea_kind"]
+          label_id?: string | null
+          month?: string
+          note?: string | null
+          planned_on?: string | null
+          post_id?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_ideas_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: false
+            referencedRelation: "content_articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_ideas_assignee_id_fkey"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_ideas_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_ideas_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_ideas_keyword_id_fkey"
+            columns: ["keyword_id"]
+            isOneToOne: false
+            referencedRelation: "keywords"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_ideas_label_id_fkey"
+            columns: ["label_id"]
+            isOneToOne: false
+            referencedRelation: "content_labels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_ideas_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "content_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      content_labels: {
+        Row: {
+          archived_at: string | null
+          client_id: string
+          color_slot: number
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          client_id: string
+          color_slot?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+        }
+        Update: {
+          archived_at?: string | null
+          client_id?: string
+          color_slot?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_labels_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_labels_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       content_media: {
         Row: {
           alt_text: string | null
@@ -3703,6 +3987,7 @@ export type Database = {
           kind: Database["public"]["Enums"]["content_media_kind"]
           mime: string
           storage_path: string
+          tags: string[]
           thumb_path: string | null
           title: string | null
           width: number | null
@@ -3723,6 +4008,7 @@ export type Database = {
           kind: Database["public"]["Enums"]["content_media_kind"]
           mime: string
           storage_path: string
+          tags?: string[]
           thumb_path?: string | null
           title?: string | null
           width?: number | null
@@ -3742,6 +4028,7 @@ export type Database = {
           kind?: Database["public"]["Enums"]["content_media_kind"]
           mime?: string
           storage_path?: string
+          tags?: string[]
           thumb_path?: string | null
           title?: string | null
           width?: number | null
@@ -3761,6 +4048,77 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      content_post_metrics: {
+        Row: {
+          clicks: number | null
+          client_id: string
+          comments: number | null
+          engagement_rate: number | null
+          impressions: number | null
+          likes: number | null
+          post_id: string
+          reach: number | null
+          saves: number | null
+          shares: number | null
+          synced_at: string
+          target_id: string
+          views: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          clicks?: number | null
+          client_id: string
+          comments?: number | null
+          engagement_rate?: number | null
+          impressions?: number | null
+          likes?: number | null
+          post_id: string
+          reach?: number | null
+          saves?: number | null
+          shares?: number | null
+          synced_at?: string
+          target_id: string
+          views?: number | null
+        }
+        Update: {
+          clicks?: number | null
+          client_id?: string
+          comments?: number | null
+          engagement_rate?: number | null
+          impressions?: number | null
+          likes?: number | null
+          post_id?: string
+          reach?: number | null
+          saves?: number | null
+          shares?: number | null
+          synced_at?: string
+          target_id?: string
+          views?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_post_metrics_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_post_metrics_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "content_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_post_metrics_target_id_fkey"
+            columns: ["target_id"]
+            isOneToOne: true
+            referencedRelation: "content_post_targets"
             referencedColumns: ["id"]
           },
         ]
@@ -3853,11 +4211,20 @@ export type Database = {
       }
       content_posts: {
         Row: {
+          approval: Database["public"]["Enums"]["content_approval"]
+          approval_by_name: string | null
+          approval_decided_at: string | null
+          approval_note: string | null
+          approval_reminded_at: string | null
+          approval_requested_at: string | null
+          approved_version: number | null
+          assignee_id: string | null
           client_id: string
           content: string
           created_at: string
           created_by: string | null
           id: string
+          label_id: string | null
           last_error: string | null
           last_event_at: string | null
           last_synced_at: string | null
@@ -3866,6 +4233,7 @@ export type Database = {
           scheduled_for: string | null
           sending_at: string | null
           sent_version: number | null
+          series_id: string | null
           status: Database["public"]["Enums"]["content_status"]
           timezone: string | null
           title: string | null
@@ -3876,11 +4244,20 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          approval?: Database["public"]["Enums"]["content_approval"]
+          approval_by_name?: string | null
+          approval_decided_at?: string | null
+          approval_note?: string | null
+          approval_reminded_at?: string | null
+          approval_requested_at?: string | null
+          approved_version?: number | null
+          assignee_id?: string | null
           client_id: string
           content?: string
           created_at?: string
           created_by?: string | null
           id?: string
+          label_id?: string | null
           last_error?: string | null
           last_event_at?: string | null
           last_synced_at?: string | null
@@ -3889,6 +4266,7 @@ export type Database = {
           scheduled_for?: string | null
           sending_at?: string | null
           sent_version?: number | null
+          series_id?: string | null
           status?: Database["public"]["Enums"]["content_status"]
           timezone?: string | null
           title?: string | null
@@ -3898,11 +4276,20 @@ export type Database = {
           zernio_post_id?: string | null
         }
         Update: {
+          approval?: Database["public"]["Enums"]["content_approval"]
+          approval_by_name?: string | null
+          approval_decided_at?: string | null
+          approval_note?: string | null
+          approval_reminded_at?: string | null
+          approval_requested_at?: string | null
+          approved_version?: number | null
+          assignee_id?: string | null
           client_id?: string
           content?: string
           created_at?: string
           created_by?: string | null
           id?: string
+          label_id?: string | null
           last_error?: string | null
           last_event_at?: string | null
           last_synced_at?: string | null
@@ -3911,6 +4298,7 @@ export type Database = {
           scheduled_for?: string | null
           sending_at?: string | null
           sent_version?: number | null
+          series_id?: string | null
           status?: Database["public"]["Enums"]["content_status"]
           timezone?: string | null
           title?: string | null
@@ -3920,6 +4308,13 @@ export type Database = {
           zernio_post_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "content_posts_assignee_id_fkey"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "content_posts_client_id_fkey"
             columns: ["client_id"]
@@ -3935,6 +4330,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "content_posts_label_id_fkey"
+            columns: ["label_id"]
+            isOneToOne: false
+            referencedRelation: "content_labels"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "content_posts_updated_by_fkey"
             columns: ["updated_by"]
             isOneToOne: false
@@ -3945,6 +4347,11 @@ export type Database = {
       }
       content_settings: {
         Row: {
+          approval_articles: string
+          approval_overdue: string
+          approval_posts: string
+          best_times: Json | null
+          best_times_at: string | null
           client_id: string
           default_cta_url: string | null
           git_connection_id: string | null
@@ -3955,6 +4362,10 @@ export type Database = {
           timezone: string
           updated_at: string
           updated_by: string | null
+          utm_campaign: string | null
+          utm_enabled: boolean
+          voice: string | null
+          voice_avoid: string | null
           wp_account_id: string | null
           wp_blog_id: string | null
           wp_blog_name: string | null
@@ -3966,6 +4377,11 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          approval_articles?: string
+          approval_overdue?: string
+          approval_posts?: string
+          best_times?: Json | null
+          best_times_at?: string | null
           client_id: string
           default_cta_url?: string | null
           git_connection_id?: string | null
@@ -3976,6 +4392,10 @@ export type Database = {
           timezone?: string
           updated_at?: string
           updated_by?: string | null
+          utm_campaign?: string | null
+          utm_enabled?: boolean
+          voice?: string | null
+          voice_avoid?: string | null
           wp_account_id?: string | null
           wp_blog_id?: string | null
           wp_blog_name?: string | null
@@ -3986,6 +4406,11 @@ export type Database = {
           wp_site_url?: string | null
         }
         Update: {
+          approval_articles?: string
+          approval_overdue?: string
+          approval_posts?: string
+          best_times?: Json | null
+          best_times_at?: string | null
           client_id?: string
           default_cta_url?: string | null
           git_connection_id?: string | null
@@ -3996,6 +4421,10 @@ export type Database = {
           timezone?: string
           updated_at?: string
           updated_by?: string | null
+          utm_campaign?: string | null
+          utm_enabled?: boolean
+          voice?: string | null
+          voice_avoid?: string | null
           wp_account_id?: string | null
           wp_blog_id?: string | null
           wp_blog_name?: string | null
@@ -4039,6 +4468,118 @@ export type Database = {
             columns: ["wp_connector_connection_id"]
             isOneToOne: false
             referencedRelation: "wp_connections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      content_snippets: {
+        Row: {
+          body: string
+          client_id: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          name: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          client_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          client_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_snippets_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_snippets_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      content_versions: {
+        Row: {
+          actor_id: string | null
+          article_id: string | null
+          client_id: string
+          created_at: string
+          id: number
+          post_id: string | null
+          snapshot: Json
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          article_id?: string | null
+          client_id: string
+          created_at?: string
+          id?: never
+          post_id?: string | null
+          snapshot: Json
+          version: number
+        }
+        Update: {
+          actor_id?: string | null
+          article_id?: string | null
+          client_id?: string
+          created_at?: string
+          id?: never
+          post_id?: string | null
+          snapshot?: Json
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_versions_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_versions_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: false
+            referencedRelation: "content_articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_versions_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_versions_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "content_posts"
             referencedColumns: ["id"]
           },
         ]
@@ -7720,6 +8261,15 @@ export type Database = {
         }
         Returns: string
       }
+      add_content_comment: {
+        Args: {
+          p_body: string
+          p_id: string
+          p_kind: string
+          p_visibility: string
+        }
+        Returns: string
+      }
       add_keywords: {
         Args: {
           p_client_id: string
@@ -7842,6 +8392,7 @@ export type Database = {
         Args: { p_client_id: string; p_fields: string[] }
         Returns: undefined
       }
+      archive_content_label: { Args: { p_id: string }; Returns: undefined }
       archive_keyword: {
         Args: { p_keyword_id: string; p_reason?: string }
         Returns: undefined
@@ -7855,6 +8406,10 @@ export type Database = {
       backlink_setup: { Args: { p_client_id: string }; Returns: Json }
       block_directory: {
         Args: { p_id: string; p_reason: string }
+        Returns: number
+      }
+      bulk_update_content_posts: {
+        Args: { p: Json; p_client_id: string; p_ids: string[] }
         Returns: number
       }
       bulk_update_submissions: {
@@ -7938,12 +8493,28 @@ export type Database = {
         Args: { p_base_url: string }
         Returns: undefined
       }
+      content_ai_problem: { Args: { p_client_id: string }; Returns: string }
+      content_approval_due: { Args: Record<PropertyKey, never>; Returns: Json }
+      content_approval_reminders: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       content_claim_send: {
         Args: { p_id: string; p_kind: string }
         Returns: Json
       }
+      content_media_usage: { Args: { p_client_id: string }; Returns: Json }
+      content_overview: { Args: { p_month: string }; Returns: Json }
       content_publish_cron_status: {
         Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      content_store_best_times: {
+        Args: { p: Json; p_client_id: string }
+        Returns: undefined
+      }
+      content_summary: {
+        Args: { p_client_id: string; p_month: string }
         Returns: Json
       }
       create_client: {
@@ -7967,8 +8538,10 @@ export type Database = {
       }
       delete_client: { Args: { p_id: string }; Returns: Json }
       delete_content_article: { Args: { p_id: string }; Returns: undefined }
+      delete_content_idea: { Args: { p_id: string }; Returns: undefined }
       delete_content_media: { Args: { p_id: string }; Returns: string[] }
       delete_content_post: { Args: { p_id: string }; Returns: undefined }
+      delete_content_snippet: { Args: { p_id: string }; Returns: undefined }
       dfs_ai_budget_problem: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -8292,6 +8865,10 @@ export type Database = {
           market_id: string
         }[]
       }
+      link_content_idea: {
+        Args: { p_id: string; p_item: string; p_kind: string }
+        Returns: undefined
+      }
       month_progress_summary: {
         Args: { p_client_ids: string[] }
         Returns: {
@@ -8384,6 +8961,18 @@ export type Database = {
         }
         Returns: string
       }
+      portal_content_decide: {
+        Args: {
+          p_decision: string
+          p_id: string
+          p_kind: string
+          p_name: string
+          p_note: string
+          p_token: string
+        }
+        Returns: string
+      }
+      portal_content_get: { Args: { p_token: string }; Returns: Json }
       portal_get: { Args: { p_token: string }; Returns: Json }
       portal_remove_file: {
         Args: { p_file_id: string; p_token: string }
@@ -8425,6 +9014,10 @@ export type Database = {
       remove_client_login: { Args: { p_login_id: string }; Returns: undefined }
       remove_git_connection: { Args: { p_id: string }; Returns: undefined }
       remove_wp_connection: { Args: { p_id: string }; Returns: undefined }
+      repeat_content_post: {
+        Args: { p_count: number; p_every: string; p_id: string }
+        Returns: number
+      }
       replace_keyword: {
         Args: { p_keyword_id: string; p_new_phrase: string }
         Returns: Json
@@ -8532,6 +9125,10 @@ export type Database = {
         Args: { p_client_id: string; p_name: string; p_now?: boolean }
         Returns: Json
       }
+      request_content_approval: {
+        Args: { p_articles: string[]; p_client_id: string; p_posts: string[] }
+        Returns: number
+      }
       request_keyword_research: {
         Args: {
           p_client_id: string
@@ -8554,7 +9151,15 @@ export type Database = {
         Returns: Json
       }
       rerank_backlinks: { Args: { p_client_id: string }; Returns: string }
+      reschedule_content: {
+        Args: { p_id: string; p_kind: string; p_when: string }
+        Returns: undefined
+      }
       research_quota: { Args: { p_client_id: string }; Returns: Json }
+      resolve_content_comment: {
+        Args: { p_done: boolean; p_id: string }
+        Returns: undefined
+      }
       restore_client: { Args: { p_client_id: string }; Returns: undefined }
       retry_review_request: { Args: { p_id: string }; Returns: undefined }
       reveal_client_login: { Args: { p_login_id: string }; Returns: string }
@@ -8657,6 +9262,14 @@ export type Database = {
         Args: { p: Json; p_client_id: string }
         Returns: Json
       }
+      save_content_idea: {
+        Args: { p: Json; p_client_id: string }
+        Returns: string
+      }
+      save_content_label: {
+        Args: { p: Json; p_client_id: string }
+        Returns: string
+      }
       save_content_media: {
         Args: { p: Json; p_client_id: string }
         Returns: string
@@ -8666,6 +9279,11 @@ export type Database = {
         Returns: Json
       }
       save_content_settings: {
+        Args: { p: Json; p_client_id: string }
+        Returns: undefined
+      }
+      save_content_snippet: { Args: { p: Json }; Returns: string }
+      save_content_upgrade_settings: {
         Args: { p: Json; p_client_id: string }
         Returns: undefined
       }
@@ -8718,6 +9336,14 @@ export type Database = {
         Args: { p_done: boolean; p_id: string }
         Returns: undefined
       }
+      set_content_media_tags: {
+        Args: { p_id: string; p_tags: string[] }
+        Returns: string[]
+      }
+      set_content_meta: {
+        Args: { p: Json; p_id: string; p_kind: string }
+        Returns: undefined
+      }
       set_directory: {
         Args: {
           p_cost_type: string
@@ -8747,6 +9373,10 @@ export type Database = {
         Returns: number
       }
       setup_required: { Args: Record<PropertyKey, never>; Returns: boolean }
+      skip_content_approval: {
+        Args: { p_id: string; p_kind: string }
+        Returns: undefined
+      }
       start_aiv_project: {
         Args: { p_client_id: string; p_countries: string[]; p_places: string[] }
         Returns: boolean
@@ -8792,6 +9422,7 @@ export type Database = {
           waiting: number
         }[]
       }
+      tmp_migration_sql: { Args: { p_name: string }; Returns: string }
       track_candidate: {
         Args: {
           p_client_id: string
@@ -8841,6 +9472,10 @@ export type Database = {
       verify_reports_cron_token: { Args: { p_token: string }; Returns: boolean }
       verify_reviews_cron_token: { Args: { p_token: string }; Returns: boolean }
       verify_zernio_cron_token: { Args: { p_token: string }; Returns: boolean }
+      withdraw_content_approval: {
+        Args: { p_id: string; p_kind: string }
+        Returns: undefined
+      }
       wp_connect_preview: { Args: { p_code: string }; Returns: Json }
       wp_connection_secret: { Args: { p_id: string }; Returns: string }
       wp_finish_connect: { Args: { p: Json; p_code: string }; Returns: Json }
@@ -8864,6 +9499,7 @@ export type Database = {
         Args: { p: Json; p_article_id: string }
         Returns: Json
       }
+      zernio_store_post_metrics: { Args: { p_rows: Json }; Returns: number }
       zernio_store_post_result: {
         Args: { p: Json; p_post_id: string }
         Returns: Json
@@ -8940,6 +9576,8 @@ export type Database = {
         | "cancelled"
       connect_method: "oauth" | "invite"
       connect_source: "team" | "onboarding"
+      content_approval: "none" | "pending" | "approved" | "changes_requested"
+      content_idea_kind: "article" | "gbp_post" | "social_post"
       content_media_kind: "image" | "video" | "document"
       content_site_kind: "wordpress" | "git" | "wp_connector"
       content_status:
@@ -9031,6 +9669,10 @@ export type Database = {
         | "report_failed"
         | "client_deleting"
         | "client_delete_failed"
+        | "content_approved"
+        | "content_changes"
+        | "content_overdue"
+        | "content_comment"
       onboarding_link_status: "active" | "revoked" | "expired"
       onboarding_status:
         | "not_started"
@@ -9342,6 +9984,8 @@ export const Constants = {
       ],
       connect_method: ["oauth", "invite"],
       connect_source: ["team", "onboarding"],
+      content_approval: ["none", "pending", "approved", "changes_requested"],
+      content_idea_kind: ["article", "gbp_post", "social_post"],
       content_media_kind: ["image", "video", "document"],
       content_site_kind: ["wordpress", "git", "wp_connector"],
       content_status: [
@@ -9433,6 +10077,10 @@ export const Constants = {
         "report_failed",
         "client_deleting",
         "client_delete_failed",
+        "content_approved",
+        "content_changes",
+        "content_overdue",
+        "content_comment",
       ],
       onboarding_link_status: ["active", "revoked", "expired"],
       onboarding_status: [

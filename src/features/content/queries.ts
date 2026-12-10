@@ -4,7 +4,8 @@ import { isSocialPlatform, type SocialAccountStatus, type SocialPlatform } from 
 import { agencyMonth } from "@/lib/dates"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { excerptIsMeta, readFieldMap } from "@/features/git-sites/field-map"
-import type { ContentStatus, MediaKind, PostPlatform, TargetSettings, TargetStatus } from "./constants"
+import { PAGE_SIZE } from "./list"
+import { BLOCKED_PLATFORMS, type ContentStatus, type MediaKind, type PostPlatform, type TargetSettings, type TargetStatus } from "./constants"
 
 /** Everything the Content page reads (RLS: the team on clients they can see). */
 
@@ -28,7 +29,34 @@ export type ContentSettings = {
   /** The LeadMaker Connector site articles go to by default, and its default categories. */
   wpConnectorConnectionId: string | null
   wpDefaultCategories: number[]
+  /** Client approval, per kind: off, optional (ask when you want) or required (nothing goes out without it). */
+  approvalPosts: ApprovalMode
+  approvalArticles: ApprovalMode
+  /** What happens to a post the client never answered: hold it, or publish anyway. */
+  approvalOverdue: "hold" | "publish"
+  /** How the client sounds, for AI drafts. */
+  voice: string | null
+  voiceAvoid: string | null
+  /** Add tracking tags to links to the client's own site. */
+  utmEnabled: boolean
+  utmCampaign: string | null
+  /** Suggested posting times from past results: [{ day: 0-6 (Sunday first), hour: 0-23, score }] in the client's time zone. */
+  bestTimes: BestTime[]
 }
+
+export type ApprovalMode = "off" | "optional" | "required"
+export type Approval = "none" | "pending" | "approved" | "changes_requested"
+export type BestTime = { day: number; hour: number; score: number }
+
+const modeOf = (v: unknown): ApprovalMode => (v === "optional" || v === "required" ? v : "off")
+const bestTimesOf = (v: unknown): BestTime[] =>
+  Array.isArray(v)
+    ? v
+        .map((x) => x as Record<string, unknown>)
+        .filter((x) => Number.isInteger(x.day) && Number.isInteger(x.hour))
+        .map((x) => ({ day: x.day as number, hour: x.hour as number, score: Number(x.score ?? 0) }))
+        .slice(0, 12)
+    : []
 
 /** Where an article goes: WordPress through Zernio, a Git site, or the LeadMaker Connector. */
 export type SiteKind = "wordpress" | "git" | "wp_connector"
@@ -92,14 +120,40 @@ export type ContentBase = {
     gbpTarget: number
     scheduledPosts: number
     scheduledArticles: number
+    /** Failed or partly published posts, and failed articles. */
+    failedPosts: number
+    failedArticles: number
+    /** Scheduled posts with an account that needs reconnecting: they will fail unless fixed. */
+    brokenScheduled: number
+    /** Published WordPress articles whose SEO fields still have to be pasted. */
+    seoToPaste: number
+    /** Everything that needs a person: failures, scheduled posts about to fail, changes the client asked for. */
     failed: number
+    /** Waiting for the client's approval / the client asked for changes / waiting past its time. */
+    waiting: number
+    changes: number
+    overdue: number
+    /** Ideas on this month's plan that nobody has started writing, by kind. */
+    ideas: { article: number; gbp_post: number; social_post: number }
   }
+  /** How many posts and articles each list filter holds. */
+  counts: { posts: FilterCounts; articles: FilterCounts }
+  /** The client's website host ("acmepools.com"), for tracking tags on links. */
+  clientSite: string | null
+}
+
+export type FilterCounts = { all: number; draft: number; scheduled: number; published: number; failed: number }
+
+const countsOf = (v: unknown): FilterCounts => {
+  const o = (v ?? {}) as Record<string, unknown>
+  const n = (k: string) => (typeof o[k] === "number" ? (o[k] as number) : 0)
+  return { all: n("all"), draft: n("draft"), scheduled: n("scheduled"), published: n("published"), failed: n("failed") }
 }
 
 export async function getContentBase(clientId: string): Promise<ContentBase> {
   const db = await createSupabaseServerClient()
   const month = agencyMonth()
-  const [settings, accounts, client, work, scheduledPosts, scheduledArticles, failedPosts, failedArticles, git, wpc] =
+  const [settings, accounts, summary, git, wpc, site] =
     await Promise.all([
       db.from("content_settings").select("*").eq("client_id", clientId).maybeSingle(),
       db
@@ -108,12 +162,8 @@ export async function getContentBase(clientId: string): Promise<ContentBase> {
         .eq("client_id", clientId)
         .neq("status", "removed")
         .order("connected_at", { ascending: true }),
-      db.from("clients").select("articles_target, gbp_posts_target").eq("id", clientId).maybeSingle(),
-      db.from("work_items").select("kind, quantity").eq("client_id", clientId).eq("month", month).in("kind", ["articles", "gbp_posts"]),
-      db.from("content_posts").select("id", { count: "exact", head: true }).eq("client_id", clientId).in("status", ["scheduled", "publishing"]),
-      db.from("content_articles").select("id", { count: "exact", head: true }).eq("client_id", clientId).eq("status", "scheduled"),
-      db.from("content_posts").select("id", { count: "exact", head: true }).eq("client_id", clientId).in("status", ["failed", "partial"]),
-      db.from("content_articles").select("id", { count: "exact", head: true }).eq("client_id", clientId).eq("status", "failed"),
+      // Counts, the month's progress and what needs attention, in one call (migration 0102).
+      db.rpc("content_summary", { p_client_id: clientId, p_month: month }),
       db
         .from("git_connections")
         .select("id, owner, repo, status, folder, url_pattern, site_url, field_map")
@@ -126,6 +176,7 @@ export async function getContentBase(clientId: string): Promise<ContentBase> {
         .eq("client_id", clientId)
         .neq("status", "removed")
         .order("created_at", { ascending: true }),
+      db.from("clients").select("website").eq("id", clientId).maybeSingle(),
     ])
   if (accounts.error) throw new Error(`Could not load the client's accounts: ${accounts.error.message}`)
 
@@ -141,7 +192,15 @@ export async function getContentBase(clientId: string): Promise<ContentBase> {
     profileUrl: a.profile_url,
     canPost: a.can_post,
   }))
-  const sum = (k: string) => (work.data ?? []).filter((w) => w.kind === k).reduce((n, w) => n + w.quantity, 0)
+  if (summary.error) throw new Error(`Could not load the content summary: ${summary.error.message}`)
+  const sm = (summary.data ?? {}) as Record<string, unknown>
+  const num = (k: string) => (typeof sm[k] === "number" ? (sm[k] as number) : 0)
+  const postCounts = countsOf(sm.posts)
+  const articleCounts = countsOf(sm.articles)
+  const seoToPaste = Number(((sm.articles ?? {}) as Record<string, unknown>).seo_to_paste ?? 0)
+  const both = (k: string) =>
+    Number(((sm.posts ?? {}) as Record<string, unknown>)[k] ?? 0) + Number(((sm.articles ?? {}) as Record<string, unknown>)[k] ?? 0)
+  const ideas = (sm.ideas ?? {}) as Record<string, unknown>
   return {
     settings: {
       timezone: s?.timezone ?? "America/Phoenix",
@@ -159,8 +218,17 @@ export async function getContentBase(clientId: string): Promise<ContentBase> {
       gitDefaultTags: s?.git_default_tags ?? [],
       wpConnectorConnectionId: s?.wp_connector_connection_id ?? null,
       wpDefaultCategories: s?.wp_default_categories ?? [],
+      approvalPosts: modeOf(s?.approval_posts),
+      approvalArticles: modeOf(s?.approval_articles),
+      approvalOverdue: s?.approval_overdue === "publish" ? "publish" : "hold",
+      voice: s?.voice ?? null,
+      voiceAvoid: s?.voice_avoid ?? null,
+      utmEnabled: Boolean(s?.utm_enabled),
+      utmCampaign: s?.utm_campaign ?? null,
+      bestTimes: bestTimesOf(s?.best_times),
     },
-    accounts: all.filter((a) => isSocialPlatform(a.platform)),
+    // X is left out: Zernio charges per post there, and Content adds no extra cost.
+    accounts: all.filter((a) => isSocialPlatform(a.platform) && !BLOCKED_PLATFORMS.has(a.platform)),
     wordpress: all.filter((a) => a.platform === "wordpress"),
     gitSites: (git.data ?? []).map((g) => {
       const map = readFieldMap(g.field_map)
@@ -190,14 +258,24 @@ export async function getContentBase(clientId: string): Promise<ContentBase> {
     }),
     progress: {
       month,
-      articles: sum("articles"),
-      articlesTarget: client.data?.articles_target ?? 0,
-      gbpPosts: sum("gbp_posts"),
-      gbpTarget: client.data?.gbp_posts_target ?? 0,
-      scheduledPosts: scheduledPosts.count ?? 0,
-      scheduledArticles: scheduledArticles.count ?? 0,
-      failed: (failedPosts.count ?? 0) + (failedArticles.count ?? 0),
+      articles: num("articles_done"),
+      articlesTarget: num("articles_target"),
+      gbpPosts: num("gbp_done"),
+      gbpTarget: num("gbp_target"),
+      scheduledPosts: postCounts.scheduled,
+      scheduledArticles: articleCounts.scheduled,
+      failedPosts: postCounts.failed,
+      failedArticles: articleCounts.failed,
+      brokenScheduled: num("broken_scheduled"),
+      seoToPaste,
+      failed: postCounts.failed + articleCounts.failed + num("broken_scheduled") + both("changes"),
+      waiting: both("waiting"),
+      changes: both("changes"),
+      overdue: both("overdue"),
+      ideas: { article: Number(ideas.article ?? 0), gbp_post: Number(ideas.gbp_post ?? 0), social_post: Number(ideas.social_post ?? 0) },
     },
+    counts: { posts: postCounts, articles: articleCounts },
+    clientSite: site.data?.website ? site.data.website.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/.*$/, "") || null : null,
   }
 }
 
@@ -238,9 +316,18 @@ export type PostRow = {
   updatedAt: string
   createdBy: string | null
   targets: PostTarget[]
+  labelId: string | null
+  assigneeId: string | null
+  /** Posts made by "Repeat" share one. */
+  seriesId: string | null
+  approval: Approval
+  approvalDecidedAt: string | null
+  approvalBy: string | null
+  approvalNote: string | null
 }
 
 const POST_SELECT = `id, title, content, media_ids, status, scheduled_for, timezone, zernio_post_id, version, sent_version,
+  label_id, assignee_id, series_id, approval, approval_decided_at, approval_by_name, approval_note,
   sending_at, last_error, published_at, created_at, updated_at,
   creator:team_members!content_posts_created_by_fkey(full_name, email),
   targets:content_post_targets(id, social_account_id, zernio_account_id, platform, account_name, custom_content,
@@ -263,6 +350,13 @@ type PostDb = {
   created_at: string
   updated_at: string
   creator: { full_name: string; email: string } | null
+  label_id: string | null
+  assignee_id: string | null
+  series_id: string | null
+  approval: Approval
+  approval_decided_at: string | null
+  approval_by_name: string | null
+  approval_note: string | null
   targets: {
     id: string
     social_account_id: string | null
@@ -297,6 +391,13 @@ function postOf(p: PostDb): PostRow {
     createdAt: p.created_at,
     updatedAt: p.updated_at,
     createdBy: nameOf(p.creator),
+    labelId: p.label_id,
+    assigneeId: p.assignee_id,
+    seriesId: p.series_id,
+    approval: p.approval,
+    approvalDecidedAt: p.approval_decided_at,
+    approvalBy: p.approval_by_name,
+    approvalNote: p.approval_note,
     targets: (p.targets ?? []).map((t) => ({
       id: t.id,
       socialAccountId: t.social_account_id,
@@ -332,6 +433,42 @@ export async function getPosts(
     .limit(opts.limit ?? 300)
   if (error) throw new Error(`Could not load posts: ${error.message}`)
   return ((data ?? []) as unknown as PostDb[]).map(postOf)
+}
+
+/** One page of a list, with how many rows match in total. */
+export type Page<T> = { rows: T[]; total: number; page: number; pages: number }
+
+/** Makes typed text safe inside a PostgREST `or(...)` filter and an ilike pattern. */
+const searchTerm = (q: string | null | undefined) => {
+  const t = (q ?? "").replace(/[%_\\,()"*]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80)
+  return t.length >= 2 ? t : null
+}
+
+const pastTheEnd = (e: { code?: string; message: string }) => e.code === "PGRST103" || /range not satisfiable/i.test(e.message)
+
+/** The Posts tab: filter, search (text or internal name), one platform, 50 a page. */
+export async function getPostsPage(
+  clientId: string,
+  opts: { statuses?: ContentStatus[] | null; q?: string | null; platform?: PostPlatform | null; page?: number } = {},
+): Promise<Page<PostRow>> {
+  const db = await createSupabaseServerClient()
+  const page = Math.max(1, Math.floor(opts.page ?? 1))
+  // A platform filter needs an inner join on the post's accounts; the full list still comes back.
+  const select = opts.platform ? `${POST_SELECT}, only:content_post_targets!inner(platform)` : POST_SELECT
+  let q = db.from("content_posts").select(select, { count: "exact" }).eq("client_id", clientId)
+  if (opts.statuses) q = q.in("status", opts.statuses)
+  if (opts.platform) q = q.eq("only.platform", opts.platform)
+  const term = searchTerm(opts.q)
+  if (term) q = q.or(`content.ilike.%${term}%,title.ilike.%${term}%`)
+  const { data, error, count } = await q
+    .order("scheduled_for", { ascending: false, nullsFirst: true })
+    .order("created_at", { ascending: false })
+    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
+  // A page past the end (an old link, or rows deleted since): PostgREST refuses the range.
+  if (error && page > 1 && pastTheEnd(error)) return getPostsPage(clientId, { ...opts, page: 1 })
+  if (error) throw new Error(`Could not load posts: ${error.message}`)
+  const total = count ?? 0
+  return { rows: ((data ?? []) as unknown as PostDb[]).map(postOf), total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) }
 }
 
 export async function getPost(clientId: string, postId: string): Promise<PostRow | null> {
@@ -407,12 +544,19 @@ export type ArticleRow = {
   createdAt: string
   updatedAt: string
   createdBy: string | null
+  labelId: string | null
+  assigneeId: string | null
+  approval: Approval
+  approvalDecidedAt: string | null
+  approvalBy: string | null
+  approvalNote: string | null
 }
 
 export type ArticleFull = ArticleRow & { bodyHtml: string }
 
 const ARTICLE_SELECT = `id, title, slug, excerpt, tags, featured_media_id, seo_title, meta_description, focus_keyword,
   keyword_id, topic, author, word_count, status, publish_at, wp_article_id, wp_url, wp_status, version, sent_version,
+  label_id, assignee_id, approval, approval_decided_at, approval_by_name, approval_note,
   site_kind, git_connection_id, wp_connection_id, wp_post_id, wp_categories, git_path, git_commit_sha, git_deploy_state, git_deploy_error, git_deploy_url, live_url, author_name,
   git:git_connections!content_articles_git_connection_id_fkey(owner, repo),
   sending_at, seo_pasted_at, last_error, published_at, created_at, updated_at,
@@ -459,6 +603,12 @@ type ArticleDb = {
   created_at: string
   updated_at: string
   creator: { full_name: string; email: string } | null
+  label_id: string | null
+  assignee_id: string | null
+  approval: Approval
+  approval_decided_at: string | null
+  approval_by_name: string | null
+  approval_note: string | null
   body_html?: string
 }
 
@@ -504,6 +654,12 @@ function articleOf(a: ArticleDb): ArticleRow {
     createdAt: a.created_at,
     updatedAt: a.updated_at,
     createdBy: nameOf(a.creator),
+    labelId: a.label_id,
+    assigneeId: a.assignee_id,
+    approval: a.approval,
+    approvalDecidedAt: a.approval_decided_at,
+    approvalBy: a.approval_by_name,
+    approvalNote: a.approval_note,
   }
 }
 
@@ -522,6 +678,28 @@ export async function getArticles(
   const { data, error } = await q.order("updated_at", { ascending: false }).limit(300)
   if (error) throw new Error(`Could not load articles: ${error.message}`)
   return ((data ?? []) as unknown as ArticleDb[]).map(articleOf)
+}
+
+/** The Articles tab: filter, search by title or keyword, newest date first, 50 a page. */
+export async function getArticlesPage(
+  clientId: string,
+  opts: { statuses?: ContentStatus[] | null; q?: string | null; page?: number } = {},
+): Promise<Page<ArticleRow>> {
+  const db = await createSupabaseServerClient()
+  const page = Math.max(1, Math.floor(opts.page ?? 1))
+  let q = db.from("content_articles").select(ARTICLE_SELECT, { count: "exact" }).eq("client_id", clientId)
+  if (opts.statuses) q = q.in("status", opts.statuses)
+  const term = searchTerm(opts.q)
+  if (term) q = q.or(`title.ilike.%${term}%,focus_keyword.ilike.%${term}%`)
+  // Undated drafts first (still to plan), then by date, newest first.
+  const { data, error, count } = await q
+    .order("publish_at", { ascending: false, nullsFirst: true })
+    .order("updated_at", { ascending: false })
+    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
+  if (error && page > 1 && pastTheEnd(error)) return getArticlesPage(clientId, { ...opts, page: 1 })
+  if (error) throw new Error(`Could not load articles: ${error.message}`)
+  const total = count ?? 0
+  return { rows: ((data ?? []) as unknown as ArticleDb[]).map(articleOf), total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) }
 }
 
 export async function getArticle(clientId: string, id: string): Promise<ArticleFull | null> {
@@ -570,31 +748,24 @@ export type MediaRow = {
   /** Signed for an hour: the image itself, or a video's preview frame. */
   previewUrl: string | null
   usedIn: number
+  tags: string[]
 }
 
 export async function getMedia(clientId: string): Promise<MediaRow[]> {
   const db = await createSupabaseServerClient()
-  const [{ data, error }, posts, articles] = await Promise.all([
+  const [{ data, error }, usage] = await Promise.all([
     db
       .from("content_media")
-      .select("id, kind, mime, file_name, bytes, width, height, duration_s, alt_text, title, storage_path, thumb_path, created_at, creator:team_members!content_media_created_by_fkey(full_name, email)")
+      .select("id, kind, mime, file_name, bytes, width, height, duration_s, alt_text, title, tags, storage_path, thumb_path, created_at, creator:team_members!content_media_created_by_fkey(full_name, email)")
       .eq("client_id", clientId)
       .order("created_at", { ascending: false })
       .limit(500),
-    db.from("content_posts").select("media_ids, targets:content_post_targets(custom_media_ids)").eq("client_id", clientId).limit(2000),
-    db.from("content_articles").select("featured_media_id").eq("client_id", clientId).not("featured_media_id", "is", null),
+    // How often each file is used, counted in the database (migration 0107).
+    db.rpc("content_media_usage", { p_client_id: clientId }),
   ])
   if (error) throw new Error(`Could not load the media library: ${error.message}`)
   const rows = data ?? []
-
-  const used = new Map<string, number>()
-  const bump = (id: string) => used.set(id, (used.get(id) ?? 0) + 1)
-  for (const p of posts.data ?? []) {
-    const ids = new Set<string>(p.media_ids)
-    for (const t of (p.targets ?? []) as { custom_media_ids: string[] | null }[]) for (const id of t.custom_media_ids ?? []) ids.add(id)
-    ids.forEach(bump)
-  }
-  for (const a of articles.data ?? []) if (a.featured_media_id) bump(a.featured_media_id)
+  const used = new Map<string, number>(Object.entries((usage.data ?? {}) as Record<string, number>).map(([k, v]) => [k, Number(v) || 0]))
 
   const paths = rows.map((m) => (m.kind === "image" ? m.storage_path : m.thumb_path)).filter((p): p is string => Boolean(p))
   const signed = new Map<string, string>()
@@ -617,6 +788,7 @@ export async function getMedia(clientId: string): Promise<MediaRow[]> {
     createdBy: nameOf(m.creator),
     previewUrl: signed.get(m.kind === "image" ? m.storage_path : (m.thumb_path ?? "")) ?? null,
     usedIn: used.get(m.id) ?? 0,
+    tags: m.tags ?? [],
   }))
 }
 
@@ -631,7 +803,7 @@ export async function getMediaRows(clientId: string, ids: string[]): Promise<Med
   const db = await createSupabaseServerClient()
   const { data } = await db
     .from("content_media")
-    .select("id, kind, mime, file_name, bytes, width, height, duration_s, alt_text, title, storage_path, thumb_path, created_at, creator:team_members!content_media_created_by_fkey(full_name, email)")
+    .select("id, kind, mime, file_name, bytes, width, height, duration_s, alt_text, title, tags, storage_path, thumb_path, created_at, creator:team_members!content_media_created_by_fkey(full_name, email)")
     .eq("client_id", clientId)
     .in("id", want)
   const rows = data ?? []
@@ -656,6 +828,7 @@ export async function getMediaRows(clientId: string, ids: string[]): Promise<Med
     createdBy: nameOf(m.creator),
     previewUrl: signed.get(m.kind === "image" ? m.storage_path : (m.thumb_path ?? "")) ?? null,
     usedIn: 0,
+    tags: m.tags ?? [],
   }))
 }
 

@@ -15,7 +15,6 @@ import { ZernioError } from "@/lib/zernio/client"
 import {
   connectWordPressToken,
   createArticle,
-  createPost,
   deleteArticle,
   deletePost as zernioDeletePost,
   editPublished,
@@ -24,15 +23,15 @@ import {
   retryPost as zernioRetryPost,
   unpublishPost,
   updateArticle,
-  updatePost,
   validatePost,
   type ArticleBody,
 } from "@/lib/zernio/content"
 import { issueText } from "@/lib/zernio/content-schemas"
-import { buildPostBody, sendKey, type BodyTarget } from "./body"
-import { checkTarget, slugify, type Issue, type MediaLite, type PostPlatform, type TargetSettings } from "./constants"
+import { sendKey } from "./body"
+import { slugify, type TargetSettings } from "./constants"
 import { cleanArticleHtml, htmlToText } from "./sanitize"
-import { articleStatusOf, pushMediaToZernio, setupWordPress, storeArticle, storePost, zernioProblem } from "./server"
+import { bodyFor, loadPost, localIssues, NEEDS_APPROVAL, sendPostWith } from "./send-post"
+import { articleStatusOf, setupWordPress, storeArticle, storePost, zernioProblem } from "./server"
 import { gitDelete, gitPublishNow, gitSchedule, gitUnpublish, gitUpdate } from "@/features/git-sites/article"
 import { wpcDelete, wpcPublishNow, wpcSchedule, wpcUnpublish, wpcUpdate } from "@/features/wp-connector/article"
 import { getMediaRows, type MediaRow } from "./queries"
@@ -62,6 +61,19 @@ const dbMessage = (e: { message: string; code?: string } | null, fallback: strin
   e && (e.code === "P0001" || e.code === "22023" || e.code === "42501") ? e.message : fallback
 
 const admin = () => createSupabaseAdminClient() as unknown as Db
+
+/** True when a draft may not go out yet (the same rule content_claim_send enforces in the database). */
+async function awaitingApproval(db: Db, kind: "post" | "article", id: string): Promise<boolean> {
+  const { data: item } =
+    kind === "post"
+      ? await db.from("content_posts").select("client_id, status, approval").eq("id", id).maybeSingle()
+      : await db.from("content_articles").select("client_id, status, approval").eq("id", id).maybeSingle()
+  if (!item || !["draft", "cancelled"].includes(item.status)) return false
+  if (item.approval === "pending" || item.approval === "changes_requested") return true
+  if (item.approval === "approved") return false
+  const { data: s } = await db.from("content_settings").select("approval_posts, approval_articles").eq("client_id", item.client_id).maybeSingle()
+  return (kind === "post" ? s?.approval_posts : s?.approval_articles) === "required"
+}
 
 function ready(): string | null {
   if (!hasZernioApiKey()) return NOT_SET_UP
@@ -101,7 +113,9 @@ const cleanSettings = (s: TargetSettings): TargetSettings => {
 export async function savePost(
   clientId: string,
   input: PostInput,
-): Promise<ActionResult<{ id: string; version: number; warning?: string }>> {
+  /** `quiet`: an autosave of a draft. The page isn't refreshed, so typing is never interrupted. */
+  opts: { quiet?: boolean } = {},
+): Promise<ActionResult<{ id: string; version: number; status: string; warning?: string }>> {
   const g = await guard("content.write")
   if ("error" in g) return { ok: false, error: g.error }
   if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
@@ -130,154 +144,14 @@ export async function savePost(
     const sent = await sendPost(g, saved.id, "update")
     refresh()
     if (!sent.ok) {
-      return { ok: true, data: { id: saved.id, version: saved.version, warning: `Saved here, but Zernio still has the old version: ${sent.error}` } }
+      return { ok: true, data: { id: saved.id, version: saved.version, status: saved.status, warning: `Saved here, but Zernio still has the old version: ${sent.error}` } }
     }
-  } else refresh()
-  return { ok: true, data: { id: saved.id, version: saved.version } }
+  } else if (!opts.quiet) refresh()
+  return { ok: true, data: { id: saved.id, version: saved.version, status: saved.status } }
 }
 
-type LoadedPost = {
-  id: string
-  client_id: string
-  content: string
-  media_ids: string[]
-  status: string
-  scheduled_for: string | null
-  timezone: string | null
-  zernio_post_id: string | null
-  version: number
-  targets: {
-    zernio_account_id: string
-    platform: string
-    custom_content: string | null
-    custom_media_ids: string[] | null
-    settings: unknown
-    account: { status: string; can_post: boolean | null } | null
-  }[]
-}
-
-/** The post as the signed-in person can see it (RLS), with its accounts. */
-async function loadPost(db: Db, postId: string): Promise<LoadedPost | null> {
-  const { data } = await db
-    .from("content_posts")
-    .select(
-      "id, client_id, content, media_ids, status, scheduled_for, timezone, zernio_post_id, version, targets:content_post_targets(zernio_account_id, platform, custom_content, custom_media_ids, settings, account:social_accounts(status, can_post))",
-    )
-    .eq("id", postId)
-    .maybeSingle()
-  return (data as unknown as LoadedPost) ?? null
-}
-
-async function localIssues(db: Db, post: LoadedPost): Promise<string[]> {
-  const ids = [...new Set([...post.media_ids, ...post.targets.flatMap((t) => t.custom_media_ids ?? [])])]
-  const { data: media } = ids.length
-    ? await db.from("content_media").select("id, kind, mime, alt_text").in("id", ids)
-    : { data: [] as { id: string; kind: MediaLite["kind"]; mime: string; alt_text: string | null }[] }
-  const byId = new Map((media ?? []).map((m) => [m.id, { id: m.id, kind: m.kind, mime: m.mime, altText: m.alt_text }]))
-  const problems: string[] = []
-  if (!post.targets.length) problems.push("Pick at least one account.")
-  for (const t of post.targets) {
-    const label = t.platform
-    if (t.account?.status !== "connected") problems.push(`${label}: the account needs reconnecting in Connections.`)
-    const items = (t.custom_media_ids ?? post.media_ids).map((id) => byId.get(id)).filter((m): m is MediaLite => Boolean(m))
-    const issues: Issue[] = checkTarget(t.platform as PostPlatform, t.custom_content ?? post.content, items, (t.settings ?? {}) as TargetSettings)
-    for (const i of issues) if (i.level === "error") problems.push(`${label}: ${i.message}`)
-  }
-  return problems
-}
-
-async function bodyFor(post: LoadedPost, scheduledFor: string | null) {
-  const ids = [...post.media_ids, ...post.targets.flatMap((t) => t.custom_media_ids ?? [])]
-  const media = await pushMediaToZernio(admin(), ids)
-  const targets: BodyTarget[] = post.targets.map((t) => ({
-    zernioAccountId: t.zernio_account_id,
-    platform: t.platform as PostPlatform,
-    customContent: t.custom_content,
-    customMediaIds: t.custom_media_ids,
-    settings: (t.settings ?? {}) as TargetSettings,
-  }))
-  return buildPostBody({
-    postId: post.id,
-    clientId: post.client_id,
-    content: post.content,
-    mediaIds: post.media_ids,
-    targets,
-    media,
-    timezone: post.timezone ?? "America/Phoenix",
-    scheduledFor,
-  })
-}
-
-/**
- * Sends a post to Zernio: "schedule" (at its time), "now" (publish now) or "update"
- * (a scheduled post's edit). One send at a time per post (content_claim_send).
- */
-async function sendPost(g: Ctx, postId: string, mode: "schedule" | "now" | "update"): Promise<ActionResult<{ status: string }>> {
-  const problem = ready()
-  if (problem) return { ok: false, error: problem }
-  const post = await loadPost(g.db, postId)
-  if (!post) return { ok: false, error: "Unknown post." }
-
-  if (mode === "update" && post.status !== "scheduled") return { ok: false, error: "Only a scheduled post can be updated." }
-  if (mode !== "update" && !["draft", "scheduled", "failed"].includes(post.status)) {
-    return { ok: false, error: "This post has already gone out." }
-  }
-  if (mode === "schedule" || mode === "update") {
-    if (!post.scheduled_for) return { ok: false, error: "Pick a date and time first." }
-    if (Date.parse(post.scheduled_for) < Date.now() + 2 * 60 * 1000) return { ok: false, error: "Pick a time at least 2 minutes from now, or publish now." }
-  }
-  const problems = await localIssues(g.db, post)
-  if (problems.length) return { ok: false, error: problems.slice(0, 4).join(" ") }
-
-  const db = admin()
-  const { data: claim } = await db.rpc("content_claim_send", { p_kind: "post", p_id: postId })
-  const c = claim as { ok: boolean; version: number | null } | null
-  if (!c?.ok || !c.version) return { ok: false, error: "This post is being sent right now. Give it a moment." }
-  const version = c.version
-  const actor = g.member.id
-
-  try {
-    const body = await bodyFor(post, mode === "now" ? null : post.scheduled_for)
-    // Zernio's own check first (free): a refusal stops here with its words, nothing half-sent.
-    const check = await validatePost(body).catch((e) => {
-      console.warn("[content] Zernio validation unavailable, sending anyway", e instanceof Error ? e.message : e)
-      return null
-    })
-    const refused = (check?.errors ?? []).map(issueText).filter(Boolean)
-    if (refused.length) {
-      const message = `Zernio found ${refused.length === 1 ? "a problem" : "problems"}: ${refused.slice(0, 4).join(" · ")}`
-      await storePost(db, postId, null, { release: true, error: message.slice(0, 1000), actor })
-      refresh()
-      return { ok: false, error: message }
-    }
-    let result
-    if (mode === "update" && post.zernio_post_id) {
-      result = await updatePost(post.zernio_post_id, body, sendKey("post", postId, version, "update"))
-    } else {
-      // Publishing a post that was scheduled: take the scheduled one down first.
-      if (post.zernio_post_id && post.status === "scheduled") await zernioDeletePost(post.zernio_post_id)
-      result = await createPost(body, sendKey("post", postId, version, mode))
-    }
-    await storePost(db, postId, result, {
-      release: true,
-      sent_version: version,
-      force: true,
-      actor,
-      ...(mode === "now" ? { scheduled_for: null } : {}),
-      ...(mode === "now" && !result.status ? { status: "publishing" } : {}),
-    })
-    refresh()
-    return { ok: true, data: { status: result.status ?? "scheduled" } }
-  } catch (error) {
-    const message = zernioProblem(error)
-    // A failed publish-now is a failed post; a refused schedule leaves the draft as it was.
-    const failed = mode === "now" && !(error instanceof ZernioError && error.status >= 400 && error.status < 500)
-    await storePost(db, postId, null, { release: true, error: message, actor, ...(failed ? { status: "failed", force: true } : {}) })
-    console.error("[content] sending a post failed", postId, error)
-    refresh()
-    return { ok: false, error: message }
-  }
-}
+/** Sends a post as the signed-in person (see send-post.ts). */
+const sendPost = (g: Ctx, postId: string, mode: "schedule" | "now" | "update") => sendPostWith(g.db, g.member.id, postId, mode, refresh)
 
 export async function schedulePost(postId: string, mode: "schedule" | "now"): Promise<ActionResult<{ status: string }>> {
   const g = await guard("content.write")
@@ -682,6 +556,7 @@ export async function publishArticle(
 ): Promise<ActionResult<{ status: string; url: string | null }>> {
   const g = await guard("content.write")
   if ("error" in g) return { ok: false, error: g.error }
+  if (isUuid(articleId) && (await awaitingApproval(g.db, "article", articleId))) return { ok: false, error: NEEDS_APPROVAL }
   const kind = await siteKindOf(g.db, articleId)
   if (kind === "git") {
     const r = mode === "schedule" ? await gitSchedule(g.db, g.member.id, articleId) : await gitPublishNow(g.db, g.member.id, articleId, opts.force)

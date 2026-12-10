@@ -3,6 +3,8 @@ import { Suspense } from "react"
 
 import { LeadMakerMark } from "@/components/brand/leadmaker-mark"
 import { Skeleton } from "@/components/ui/skeleton"
+import { PortalContentSection } from "@/features/content/components/portal-content"
+import { getPortalContent } from "@/features/content/portal"
 import { PortalView } from "@/features/requests/components/portal/portal-view"
 import { getPortal } from "@/features/requests/portal"
 import { agencyToday } from "@/lib/dates"
@@ -33,7 +35,8 @@ export default function PortalPage({ params }: PageProps<"/c/[token]">) {
 
 async function Portal({ params }: { params: PageProps<"/c/[token]">["params"] }) {
   const { token } = await params
-  const data = await getPortal(token)
+  // Requests, and content waiting for the client's approval (both checked by the token in the database).
+  const [data, content] = await Promise.all([getPortal(token), getPortalContent(token)])
 
   if (!data) {
     return (
@@ -46,7 +49,15 @@ async function Portal({ params }: { params: PageProps<"/c/[token]">["params"] })
     )
   }
 
-  return <PortalView token={token} data={data} today={agencyToday()} />
+  const hasContent = Boolean(content && content.posts.length + content.articles.length > 0)
+  return (
+    <div className="flex flex-col gap-10">
+      {hasContent && <PortalContentSection token={token} data={content!} />}
+      {/* With content to approve and no open requests, the requests list would only say "all caught up" twice. */}
+      {(!hasContent || data.requests.length > 0) && <PortalView token={token} data={data} today={agencyToday()} />}
+      {hasContent && data.requests.length === 0 && <h1 className="sr-only">{data.clientName}</h1>}
+    </div>
+  )
 }
 
 function PortalSkeleton() {

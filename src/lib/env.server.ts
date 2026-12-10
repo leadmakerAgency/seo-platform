@@ -224,3 +224,11 @@ export function reviewLinkBase(appOrigin: string): string {
   if (host && /^[a-z0-9.-]+$/.test(host)) return `https://${host}`
   return appOrigin.replace(/\/+$/, "")
 }
+
+/**
+ * Content: unused images inside article bodies are only listed (a dry run) unless this is "on".
+ * Then the daily content job removes them (docs/plans/content-upgrade/00-plan.md, feature 9).
+ */
+export function contentInlineCleanupOn(): boolean {
+  return process.env.CONTENT_INLINE_CLEANUP === "on"
+}

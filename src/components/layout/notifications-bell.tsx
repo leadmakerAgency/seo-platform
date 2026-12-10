@@ -60,6 +60,18 @@ function describe(n: NotificationItem) {
       ? `Your article for ${n.client?.name ?? "a client"} is live on the website`
       : `Your scheduled post for ${n.client?.name ?? "a client"} is live`
   }
+  if (n.kind === "content_approved") {
+    return `${n.client?.name ?? "A client"} approved ${n.contentArticleId ? "an article" : "a post"}`
+  }
+  if (n.kind === "content_changes") {
+    return `${n.client?.name ?? "A client"} asked for changes to ${n.contentArticleId ? "an article" : "a post"}`
+  }
+  if (n.kind === "content_overdue") {
+    return `A post for ${n.client?.name ?? "a client"} was held: the client hasn't approved it and its time has come`
+  }
+  if (n.kind === "content_comment") {
+    return `${who} left a note on ${n.contentArticleId ? "an article" : "a post"} for ${n.client?.name ?? "a client"}`
+  }
   if (n.kind === "site_connection_problem") {
     return `${n.client?.name ?? "A client"}'s website connection needs attention`
   }
@@ -113,7 +125,15 @@ function hrefFor(n: NotificationItem) {
   }
   if (n.kind === "site_connection_problem" && n.client) return clientHref(n.client.slug, "connections")
   if (n.kind === "rank_scan_finished" && n.client) return `${clientHref(n.client.slug, "rankings")}?tab=now`
-  if ((n.kind === "content_failed" || n.kind === "content_published") && n.client) {
+  if (
+    (n.kind === "content_failed" ||
+      n.kind === "content_published" ||
+      n.kind === "content_approved" ||
+      n.kind === "content_changes" ||
+      n.kind === "content_overdue" ||
+      n.kind === "content_comment") &&
+    n.client
+  ) {
     const base = clientHref(n.client.slug, "content")
     if (n.contentArticleId) return `${base}/articles/${n.contentArticleId}`
     return n.contentPostId ? `${base}/posts/${n.contentPostId}` : `${base}?tab=posts`

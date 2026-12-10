@@ -1,6 +1,9 @@
 import "server-only"
 
-import { request, ZernioError } from "./client"
+import { z } from "zod"
+
+import { request as send, ZernioError } from "./client"
+import { isAllowedContentCall, PAID_PLATFORMS } from "./content-guard"
 import {
   articleFields,
   blogFields,
@@ -20,6 +23,23 @@ import {
  * Zernio calls for the Content page: posts, media, blogs (docs/plans/content/02-zernio-api.md).
  * Writes never retry automatically; the Idempotency-Key makes a manual retry safe.
  */
+
+/**
+ * Every call below goes through this: only paths on the Content allow-list (all included in
+ * Zernio's per-account price) are sent. See content-guard.ts.
+ */
+const request: typeof send = (method, path, ...rest) => {
+  if (!isAllowedContentCall(method, path)) {
+    throw new Error(`Content may not call Zernio ${method} ${path}: it is not on the free allow-list.`)
+  }
+  return send(method, path, ...rest)
+}
+
+/** A post body must never name a platform Zernio charges per post for (X). */
+function assertFreePlatforms(body: { platforms?: { platform: string }[] }) {
+  const paid = (body.platforms ?? []).find((p) => PAID_PLATFORMS.has(p.platform))
+  if (paid) throw new Error("Posting to X isn't available here: X charges for every post.")
+}
 
 const PUBLISH_TIMEOUT_MS = 60_000
 const enc = encodeURIComponent
@@ -52,6 +72,7 @@ export type ZernioPostBody = {
 }
 
 export function createPost(body: ZernioPostBody, idempotencyKey: string): Promise<ZernioPost> {
+  assertFreePlatforms(body)
   return request("POST", "/posts", zPostEnvelope, {
     body,
     idempotencyKey,
@@ -60,6 +81,7 @@ export function createPost(body: ZernioPostBody, idempotencyKey: string): Promis
 }
 
 export function updatePost(id: string, body: Partial<ZernioPostBody>, idempotencyKey: string): Promise<ZernioPost> {
+  assertFreePlatforms(body)
   return request("PUT", `/posts/${enc(id)}`, zPostEnvelope, { body, idempotencyKey })
 }
 
@@ -182,4 +204,34 @@ export async function findArticleByHandle(accountId: string, blogId: string, han
   const list = await request("GET", articlesPath(accountId, blogId), zArticlesList, { query: { handle, limit: 5 } })
   const hit = list.map(articleFields).find((a) => a.id)
   return hit ?? null
+}
+
+// ---------------------------------------------------------------------------
+// Post results and best times (docs/plans/content-upgrade/00-plan.md, features 7 and 13)
+// Included in Zernio's per-account price. X is never read: it bills every read.
+// ---------------------------------------------------------------------------
+
+const zLoose = z.looseObject({})
+
+/** A platform list without X, or null when nothing is left to ask for. */
+const freePlatforms = (platforms: string[]) => {
+  const list = [...new Set(platforms)].filter((p) => !PAID_PLATFORMS.has(p) && p !== "googlebusiness")
+  return list.length ? list.join(",") : null
+}
+
+/**
+ * The results of one post, as Zernio returns them (parsed loosely by the caller: the exact
+ * shape is confirmed in the phase 0 check). Null when no platform of the post can be read for free.
+ */
+export async function getPostAnalytics(zernioPostId: string, platforms: string[]): Promise<Record<string, unknown> | null> {
+  const platform = freePlatforms(platforms)
+  if (!platform) return null
+  return (await request("GET", "/analytics", zLoose, { query: { postId: zernioPostId, platform } })) as Record<string, unknown>
+}
+
+/** Best posting slots for a client's profile: day of week (0 = Monday) and hour, both UTC. */
+export async function getBestTimes(profileId: string, platforms: string[]): Promise<Record<string, unknown> | null> {
+  const platform = freePlatforms(platforms)
+  if (!platform) return null
+  return (await request("GET", "/analytics/best-time", zLoose, { query: { profileId, platform } })) as Record<string, unknown>
 }

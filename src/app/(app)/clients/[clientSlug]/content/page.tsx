@@ -14,16 +14,8 @@ import type { Db } from "@/features/connections/sync"
 import { ConfirmProvider } from "@/features/content/components/confirm"
 import { MediaLibrary } from "@/features/content/components/media-library"
 import { SettingsForm } from "@/features/content/components/settings-form"
-import {
-  ArticlesList,
-  Calendar,
-  calendarRange,
-  PostsList,
-  postTitle,
-  ProgressStrip,
-  type CalendarItem,
-  type Href,
-} from "@/features/content/components/views"
+import { PlanBoard, type PlanItem } from "@/features/content/components/plan-board"
+import { ArticlesList, calendarRange, PostsList, postTitle, ProgressStrip, shiftAnchor, type Href } from "@/features/content/components/views"
 import {
   POST_FILTERS,
   statusesFor,
@@ -31,19 +23,29 @@ import {
   TABS,
   type ContentTab,
   type PostFilter,
+  type PostPlatform,
 } from "@/features/content/constants"
 import {
   getArticles,
+  getArticlesPage,
   getContentBase,
+  getKeywordChoices,
   getMedia,
   getPosts,
+  getPostsPage,
   needsReconcile,
+  type ArticleRow,
+  type Page,
+  type PostRow,
 } from "@/features/content/queries"
 import { reconcileContent } from "@/features/content/server"
-import { utcToZoned } from "@/features/content/time"
+import { formatInZone, utcToZoned } from "@/features/content/time"
+import { SettingsUpgrade } from "@/features/content/components/settings-upgrade"
+import { getContentTeam, getIdeas, getIdeasBetween, getLabels, getReachByPost, getSnippets, type Idea } from "@/features/content/upgrade-queries"
+import { agencyMonth } from "@/lib/dates"
 import { OverviewRefresher } from "@/features/overview/components/overview-refresher"
 import { getCurrentMember } from "@/lib/auth"
-import { hasZernioApiKey } from "@/lib/env.server"
+import { hasAnthropicKey, hasZernioApiKey } from "@/lib/env.server"
 import { formatNumber } from "@/lib/format"
 import { clientHref, findClientSection } from "@/lib/navigation"
 import { can } from "@/lib/roles"
@@ -78,10 +80,14 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   const q = {
     tab: (TABS as readonly string[]).includes(one(search.tab) ?? "") ? (one(search.tab) as ContentTab) : "calendar",
     status: (POST_FILTERS as readonly string[]).includes(one(search.status) ?? "") ? (one(search.status) as PostFilter) : "all",
-    view: one(search.view) === "week" ? ("week" as const) : ("month" as const),
+    view: one(search.view) === "week" ? ("week" as const) : one(search.view) === "list" ? ("list" as const) : ("month" as const),
     d: /^\d{4}-\d{2}-\d{2}$/.test(one(search.d) ?? "") ? one(search.d)! : null,
     post: one(search.post),
     date: /^\d{4}-\d{2}-\d{2}$/.test(one(search.date) ?? "") ? one(search.date) : null,
+    // Lists: search words, one platform, the page number.
+    q: (one(search.q) ?? "").trim().slice(0, 80) || null,
+    platform: one(search.platform),
+    page: Math.min(10_000, Math.max(1, Number.parseInt(one(search.page) ?? "1", 10) || 1)),
   }
   // Old links (?post=…) open the post's own page now.
   if (q.post) redirect(`${base}/posts/${encodeURIComponent(q.post)}${q.date ? `?date=${q.date}` : ""}`)
@@ -89,7 +95,18 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   // Links keep the tab and filters. A post (or a new post on a day) has its own page.
   const href: Href = (patch) => {
     if (patch.post) return `${base}/posts/${patch.post}${patch.date ? `?date=${patch.date}` : ""}`
-    const merged: Record<string, string | null> = { tab: q.tab, status: q.status, view: q.view, d: q.d, post: null, date: null, ...patch }
+    const merged: Record<string, string | null> = {
+      tab: q.tab,
+      status: q.status,
+      view: q.view,
+      d: q.d,
+      q: q.q,
+      platform: q.platform,
+      page: q.page > 1 ? String(q.page) : null,
+      post: null,
+      date: null,
+      ...patch,
+    }
     if (merged.tab === "calendar") merged.tab = null
     if (merged.status === "all") merged.status = null
     if (merged.view === "month") merged.view = null
@@ -118,38 +135,112 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     })
   }
 
-  const range = calendarRange(q.view, anchor)
-  const [posts, articles, media] = await Promise.all([
-    q.tab === "calendar"
-      ? getPosts(client.id, { from: addDayIso(range.from, -1), to: addDayIso(range.to, 1), limit: 500 })
-      : q.tab === "posts"
-        ? getPosts(client.id, { statuses: statusesFor(q.status) })
-        : Promise.resolve([]),
-    q.tab === "calendar"
-      ? getArticles(client.id, { from: addDayIso(range.from, -1), to: addDayIso(range.to, 1) })
-      : q.tab === "articles"
-        ? getArticles(client.id)
-        : Promise.resolve([]),
+  // The Plan tab: a month as a list against the targets, or the calendar (month or week).
+  const range = calendarRange(q.view === "week" ? "week" : "month", anchor)
+  const planMonth = `${anchor.slice(0, 7)}-01`
+  const onPlan = q.tab === "calendar"
+  // The platform filter only offers platforms this client has.
+  const platforms = [...new Set(data.accounts.map((a) => a.platform as PostPlatform))]
+  const platform = platforms.includes(q.platform as PostPlatform) ? (q.platform as PostPlatform) : null
+  const emptyPosts: Page<PostRow> = { rows: [], total: 0, page: 1, pages: 1 }
+  const emptyArticles: Page<ArticleRow> = { rows: [], total: 0, page: 1, pages: 1 }
+  const [posts, articles, postList, articleList, media, ideas, labels, team, keywords, snippets] = await Promise.all([
+    q.tab === "calendar" ? getPosts(client.id, { from: addDayIso(range.from, -1), to: addDayIso(range.to, 1), limit: 500 }) : Promise.resolve([]),
+    q.tab === "calendar" ? getArticles(client.id, { from: addDayIso(range.from, -1), to: addDayIso(range.to, 1) }) : Promise.resolve([]),
+    q.tab === "posts" ? getPostsPage(client.id, { statuses: statusesFor(q.status), q: q.q, platform, page: q.page }) : Promise.resolve(emptyPosts),
+    q.tab === "articles" ? getArticlesPage(client.id, { statuses: statusesFor(q.status), q: q.q, page: q.page }) : Promise.resolve(emptyArticles),
     q.tab === "media" ? getMedia(client.id) : Promise.resolve([]),
+    // The list shows the whole month's ideas (dated or not); the calendar only the dated ones it has room for.
+    onPlan ? (q.view === "list" ? getIdeas(client.id, planMonth) : getIdeasBetween(client.id, range.from, range.to)) : Promise.resolve([] as Idea[]),
+    onPlan || q.tab === "posts" || q.tab === "settings" ? getLabels(client.id) : Promise.resolve([]),
+    onPlan || q.tab === "posts" ? getContentTeam() : Promise.resolve([]),
+    onPlan && q.view === "list" ? getKeywordChoices(client.id) : Promise.resolve([]),
+    q.tab === "settings" ? getSnippets(client.id) : Promise.resolve([]),
   ])
-  const sending = posts.some((p) => p.status === "publishing")
+  const reach = q.tab === "posts" ? Object.fromEntries(await getReachByPost(postList.rows.filter((p) => p.status === "published" || p.status === "partial").map((p) => p.id))) : {}
+  const sending = [...posts, ...postList.rows].some((p) => p.status === "publishing")
   const editorHref = (id: string) => `${base}/articles/${id}`
 
-  const calendarItems: CalendarItem[] =
-    q.tab === "calendar"
-      ? [
-          ...posts.flatMap<CalendarItem>((p) => {
-            const when = p.scheduledFor ?? p.publishedAt
-            return when
-              ? [{ id: p.id, kind: "post", when, title: postTitle(p), status: p.status, platforms: p.targets.map((t) => t.platform), href: href({ post: p.id }) }]
-              : []
-          }),
-          ...articles.flatMap<CalendarItem>((a) => {
-            const when = a.publishAt ?? a.publishedAt
-            return when ? [{ id: a.id, kind: "article", when, title: a.title || "Untitled article", status: a.status, platforms: [], href: editorHref(a.id) }] : []
-          }),
-        ]
-      : []
+  const clock = (iso: string) => formatInZone(iso, tz, { month: undefined, day: undefined })
+  const planItems: PlanItem[] = onPlan
+    ? [
+        ...posts.flatMap<PlanItem>((p) => {
+          const when = p.scheduledFor ?? p.publishedAt
+          if (!when) return []
+          const platforms = p.targets.map((t) => t.platform)
+          return [
+            {
+              kind: "post",
+              id: p.id,
+              day: utcToZoned(when, tz).date,
+              time: clock(when),
+              title: postTitle(p),
+              status: p.status,
+              approval: p.approval,
+              platforms,
+              slot: platforms.includes("googlebusiness") ? "gbp_post" : "social_post",
+              labelId: p.labelId,
+              assigneeId: p.assigneeId,
+              href: href({ post: p.id }),
+              movable: p.status === "draft" || p.status === "cancelled" || p.status === "scheduled",
+              note: p.approval === "changes_requested" ? p.approvalNote : p.lastError,
+            },
+          ]
+        }),
+        ...articles.flatMap<PlanItem>((a) => {
+          const when = a.publishAt ?? a.publishedAt
+          if (!when) return []
+          return [
+            {
+              kind: "article",
+              id: a.id,
+              day: utcToZoned(when, tz).date,
+              time: clock(when),
+              title: a.title || "Untitled article",
+              status: a.status,
+              approval: a.approval,
+              platforms: [],
+              slot: "article",
+              labelId: a.labelId,
+              assigneeId: a.assigneeId,
+              href: editorHref(a.id),
+              movable: a.status === "draft",
+              note: a.approval === "changes_requested" ? a.approvalNote : a.lastError,
+            },
+          ]
+        }),
+        ...ideas
+          .filter((i) => !i.postId && !i.articleId)
+          .map<PlanItem>((i) => ({
+            kind: "idea",
+            id: i.id,
+            day: i.plannedOn,
+            time: null,
+            title: i.title,
+            status: "idea",
+            approval: "none",
+            platforms: [],
+            slot: i.kind,
+            labelId: i.labelId,
+            assigneeId: i.assigneeId,
+            href: null,
+            movable: true,
+            note: [i.keyword ? `Keyword: ${i.keyword}` : null, i.note].filter(Boolean).join("\n") || null,
+          })),
+      ]
+    : []
+  // Published this month: the Overview's own numbers for the current month, the list's for others.
+  const thisMonth = planMonth === agencyMonth()
+  const planDone = {
+    article: thisMonth ? data.progress.articles : planItems.filter((i) => i.kind === "article" && i.status === "published").length,
+    gbp_post: thisMonth ? data.progress.gbpPosts : planItems.filter((i) => i.slot === "gbp_post" && i.status === "published").length,
+  }
+  const planView = q.view
+  const stepView = planView === "week" ? "week" : "month"
+  const planTitle =
+    planView === "week"
+      ? `${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${range.days[0]}T00:00:00Z`))} – ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${range.days[6]}T00:00:00Z`))}`
+      : new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${planMonth}T00:00:00Z`))
 
   const nothingConnected =
     data.accounts.length === 0 && data.wordpress.length === 0 && data.gitSites.length === 0 && data.connectorSites.length === 0
@@ -204,7 +295,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           return (
             <Link
               key={t}
-              href={href({ tab: t, status: null, view: null, d: null })}
+              href={href({ tab: t, status: null, view: null, d: null, q: null, platform: null, page: null })}
               scroll={false}
               aria-current={active ? "page" : undefined}
               className={cn(
@@ -223,11 +314,62 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
         })}
       </nav>
 
-      {q.tab === "calendar" && <Calendar view={q.view} anchor={anchor} today={today} items={calendarItems} tz={tz} href={href} canWrite={canWrite} />}
-      {q.tab === "posts" && <PostsList posts={posts} filter={q.status} counts={{}} tz={tz} href={href} canWrite={canWrite} />}
+      {q.tab === "calendar" && (
+        <PlanBoard
+          clientId={client.id}
+          view={planView}
+          title={planTitle}
+          days={range.days}
+          month={planMonth}
+          today={today}
+          items={planItems}
+          labels={labels}
+          team={team}
+          keywords={keywords}
+          targets={{ article: data.progress.articlesTarget, gbp_post: data.progress.gbpTarget }}
+          done={planDone}
+          approvalPosts={data.settings.approvalPosts}
+          approvalArticles={data.settings.approvalArticles}
+          canWrite={canWrite}
+          nav={{
+            prev: href({ d: shiftAnchor(stepView, anchor, -1) }),
+            next: href({ d: shiftAnchor(stepView, anchor, 1) }),
+            today: href({ d: null }),
+            list: href({ view: "list" }),
+            month: href({ view: null }),
+            week: href({ view: "week" }),
+          }}
+          newPostHref={`${base}/posts/new`}
+          newArticleHref={editorHref("new")}
+        />
+      )}
+      {q.tab === "posts" && (
+        <PostsList
+          list={postList}
+          filter={q.status}
+          counts={data.counts.posts}
+          q={q.q}
+          platform={platform}
+          platforms={platforms}
+          basePath={base}
+          tz={tz}
+          href={href}
+          canWrite={canWrite}
+          clientId={client.id}
+          labels={labels}
+          team={team}
+          reach={reach}
+          approvalMode={data.settings.approvalPosts}
+        />
+      )}
       {q.tab === "articles" && (
         <ArticlesList
-          articles={articles}
+          list={articleList}
+          filter={q.status}
+          counts={data.counts.articles}
+          q={q.q}
+          basePath={base}
+          href={href}
           tz={tz}
           editorHref={editorHref}
           canWrite={canWrite}
@@ -247,6 +389,18 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           connectorSites={data.connectorSites}
           canEdit={canSettings}
           connectionsHref={clientHref(client.slug, "connections")}
+        />
+      )}
+      {q.tab === "settings" && (
+        <SettingsUpgrade
+          clientId={client.id}
+          settings={data.settings}
+          labels={labels}
+          snippets={snippets}
+          canEdit={canSettings}
+          canWrite={canWrite}
+          aiReady={hasAnthropicKey()}
+          clientSite={data.clientSite}
         />
       )}
 

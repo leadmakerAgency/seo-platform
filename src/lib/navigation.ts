@@ -59,6 +59,15 @@ export const AGENCY_NAV: AgencyNavItem[] = [
       "All manual work in one list. One task can cover many clients, ticked off one client at a time.",
   },
   {
+    id: "content",
+    title: "Content",
+    href: "/content",
+    icon: NotebookPen,
+    roles: ["admin", "manager", "writer", "viewer"],
+    comingSoon: false,
+    summary: "This month's articles and posts for every client: what is done, what is on the way and what waits on a client.",
+  },
+  {
     id: "backlink-catalog",
     title: "Backlink catalog",
     href: "/backlink-catalog",

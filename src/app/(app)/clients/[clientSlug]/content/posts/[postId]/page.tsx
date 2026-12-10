@@ -10,11 +10,14 @@ import { PageHeader } from "@/components/layout/page-header"
 import { Skeleton } from "@/components/ui/skeleton"
 import { getClientBySlug } from "@/features/clients/queries"
 import { ConfirmProvider } from "@/features/content/components/confirm"
+import { ItemPanels } from "@/features/content/components/item-panels"
 import { PostWorkspace } from "@/features/content/components/post-editor"
 import { postTitle } from "@/features/content/components/views"
 import { EDITABLE_STATUSES, STATUS_META } from "@/features/content/constants"
 import { getContentBase, getEvents, getMedia, getPost } from "@/features/content/queries"
 import { zoneLabel } from "@/features/content/time"
+import { getComments, getContentTeam, getLabels, getMetrics, getSnippets, getVersions } from "@/features/content/upgrade-queries"
+import { hasAnthropicKey } from "@/lib/env.server"
 import { OverviewRefresher } from "@/features/overview/components/overview-refresher"
 import { getCurrentMember } from "@/lib/auth"
 import { clientHref, findClientSection } from "@/lib/navigation"
@@ -45,13 +48,21 @@ async function Body({ params, searchParams }: Pick<Props, "params" | "searchPara
   const canWrite = can(member.role, "content.write")
   if (isNew && !canWrite) notFound()
 
-  const [post, base, media, events] = await Promise.all([
+  const [post, base, media, events, labels, team, snippets, comments, versions, metrics] = await Promise.all([
     isNew ? Promise.resolve(null) : getPost(client.id, postId),
     getContentBase(client.id),
     getMedia(client.id),
     isNew ? Promise.resolve([]) : getEvents("post", postId),
+    getLabels(client.id),
+    getContentTeam(),
+    getSnippets(client.id),
+    isNew ? Promise.resolve([]) : getComments("post", postId),
+    isNew ? Promise.resolve([]) : getVersions("post", postId),
+    isNew ? Promise.resolve(new Map()) : getMetrics([postId]),
   ])
   if (!isNew && !post) notFound()
+  const nowIso = new Date().toISOString()
+  const canSkip = can(member.role, "content.approve_skip")
 
   const contentHref = clientHref(client.slug, "content")
   const rawDate = Array.isArray(search.date) ? search.date[0] : search.date
@@ -85,7 +96,38 @@ async function Body({ params, searchParams }: Pick<Props, "params" | "searchPara
         settings={base.settings}
         canWrite={canWrite}
         events={events}
+        snippets={snippets}
+        aiReady={hasAnthropicKey()}
+        canSkip={canSkip}
       />
+      {post && (
+        <ItemPanels
+          kind="post"
+          clientId={client.id}
+          id={post.id}
+          tz={base.settings.timezone}
+          isDraft={post.status === "draft" || post.status === "cancelled"}
+          canWrite={canWrite}
+          canSkip={canSkip}
+          labels={labels}
+          team={team}
+          labelId={post.labelId}
+          assigneeId={post.assigneeId}
+          approvalMode={base.settings.approvalPosts}
+          approval={post.approval}
+          approvalBy={post.approvalBy}
+          approvalNote={post.approvalNote}
+          approvalDecidedAt={post.approvalDecidedAt}
+          when={post.scheduledFor}
+          comments={comments}
+          versions={versions}
+          results={post.targets
+            .filter((t) => t.status === "published")
+            .map((t) => ({ id: t.id, name: t.accountName ?? t.platform, platform: t.platform, metrics: metrics.get(t.id) ?? null }))}
+          inSeries={Boolean(post.seriesId)}
+          nowIso={nowIso}
+        />
+      )}
       {post?.status === "publishing" && <OverviewRefresher every={8_000} />}
     </ConfirmProvider>
   )

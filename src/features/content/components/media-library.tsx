@@ -9,7 +9,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { ChipsInput } from "@/components/common/chips-input"
 import { deleteMedia, updateMedia } from "../actions"
+import { setMediaTags } from "../upgrade-actions"
 import type { MediaRow } from "../queries"
 import { useConfirm } from "./confirm"
 import { ACCEPT_ATTR, useMediaUpload } from "./use-media-upload"
@@ -81,12 +83,29 @@ const FILTERS = [
   { value: "image", label: "Images" },
   { value: "video", label: "Videos" },
   { value: "document", label: "PDFs" },
+  { value: "unused", label: "Not used" },
+  { value: "noalt", label: "No alt text" },
 ] as const
 
 export function MediaLibrary({ clientId, media, canWrite }: { clientId: string; media: MediaRow[]; canWrite: boolean }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>("all")
   const [selected, setSelected] = useState<string | null>(null)
-  const list = useMemo(() => (filter === "all" ? media : media.filter((m) => m.kind === filter)), [media, filter])
+  const [query, setQuery] = useState("")
+  const [tag, setTag] = useState<string | null>(null)
+  const allTags = useMemo(() => [...new Set(media.flatMap((m) => m.tags))].sort(), [media])
+  const list = useMemo(() => {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    return media
+      .filter((m) =>
+        filter === "all" ? true : filter === "unused" ? m.usedIn === 0 : filter === "noalt" ? m.kind === "image" && !m.altText : m.kind === filter,
+      )
+      .filter((m) => !tag || m.tags.includes(tag))
+      .filter((m) => {
+        if (!words.length) return true
+        const hay = `${m.title ?? ""} ${m.fileName} ${m.altText ?? ""} ${m.tags.join(" ")}`.toLowerCase()
+        return words.every((w) => hay.includes(w))
+      })
+  }, [media, filter, query, tag])
   const current = media.find((m) => m.id === selected) ?? null
 
   return (
@@ -109,8 +128,32 @@ export function MediaLibrary({ clientId, media, canWrite }: { clientId: string; 
             </button>
           ))}
         </div>
-        {canWrite && <UploadButton clientId={clientId} variant="default" label="Upload files" />}
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {media.length > 8 && (
+            <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, alt text or tag" aria-label="Search files" className="h-8 w-full sm:w-[240px]" />
+          )}
+          {canWrite && <UploadButton clientId={clientId} variant="default" label="Upload files" />}
+        </div>
       </div>
+      {allTags.length > 0 && (
+        <div role="radiogroup" aria-label="Tag" className="flex flex-wrap gap-1">
+          {allTags.map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="radio"
+              aria-checked={tag === t}
+              onClick={() => setTag(tag === t ? null : t)}
+              className={cn(
+                "h-6 rounded-md border px-2 text-xs",
+                tag === t ? "border-foreground/40 bg-muted font-medium text-foreground" : "bg-card text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      )}
       <p className="text-xs text-muted-foreground">
         Images up to 20 MB, videos up to 500 MB, PDFs up to 100 MB (LinkedIn only). Files stay here and go to Zernio when
         a post is scheduled.
@@ -118,7 +161,7 @@ export function MediaLibrary({ clientId, media, canWrite }: { clientId: string; 
 
       {list.length === 0 ? (
         <div className="rounded-lg border border-dashed bg-card px-6 py-12 text-center">
-          <p className="text-sm font-medium">{media.length ? "Nothing of this type yet" : "No files yet"}</p>
+          <p className="text-sm font-medium">{media.length ? "Nothing matches" : "No files yet"}</p>
           <p className="mt-1 text-sm text-muted-foreground">Upload the client&apos;s photos, videos and PDFs to use them in posts and articles.</p>
         </div>
       ) : (
@@ -159,6 +202,7 @@ export function MediaLibrary({ clientId, media, canWrite }: { clientId: string; 
 
 function MediaDetails({ clientId, m, canWrite, onDone }: { clientId: string; m: MediaRow; canWrite: boolean; onDone: () => void }) {
   const [alt, setAlt] = useState(m.altText ?? "")
+  const [tags, setTags] = useState<string[]>(m.tags)
   const [title, setTitle] = useState(m.title ?? "")
   const [pending, start] = useTransition()
   const confirm = useConfirm()
@@ -183,6 +227,9 @@ function MediaDetails({ clientId, m, canWrite, onDone }: { clientId: string; m: 
           onSubmit={(e) => {
             e.preventDefault()
             start(async () => {
+              const sameTags = tags.length === m.tags.length && tags.every((t) => m.tags.includes(t))
+              const saved = sameTags ? null : await setMediaTags(m.id, tags)
+              if (saved && !saved.ok) return void toast.error(saved.error)
               const r = await updateMedia(clientId, m.id, { altText: alt, title })
               if (r.ok) toast.success("Saved")
               else toast.error(r.error)
@@ -200,6 +247,11 @@ function MediaDetails({ clientId, m, canWrite, onDone }: { clientId: string; m: 
               <p className="text-xs text-muted-foreground">Read by screen readers; sent with posts that allow it.</p>
             </div>
           )}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`tags-${m.id}`}>Tags</Label>
+            <ChipsInput id={`tags-${m.id}`} values={tags} onChange={setTags} placeholder="team, before-after, summer…" max={20} maxLength={30} />
+            <p className="text-xs text-muted-foreground">To find the file again. Press Enter after each one.</p>
+          </div>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" disabled={pending}>
               Save

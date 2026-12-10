@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 
+import { cleanInlineImages, publishApprovedPosts, refreshBestTimes, sendApprovalReminders, syncPostMetrics } from "@/features/content/jobs"
 import { checkGitDeploy } from "@/features/git-sites/deploy"
 import { runGitSend } from "@/features/git-sites/publish"
 import { checkGitConnection } from "@/features/git-sites/server"
@@ -104,8 +105,35 @@ export async function POST(request: Request) {
     out.wpSynced = wp.synced
   }
 
+  // 6. Content upgrade (docs/plans/content-upgrade/): approved posts whose time has come are
+  //    published, clients who haven't answered get one reminder, and once an hour the results of
+  //    recent posts and (weekly per client) the best posting times are read from Zernio.
+  const upgrade = { approved: 0, approvedFailed: 0, reminders: 0, results: 0, bestTimes: 0, unusedImages: 0 }
+  if (left() > 20_000) {
+    const r = await publishApprovedPosts(db, left).catch((error) => {
+      console.error("[content] approved posts failed", error)
+      return { published: 0, failed: 0 }
+    })
+    upgrade.approved = r.published
+    upgrade.approvedFailed = r.failed
+  }
+  const minute = new Date().getUTCMinutes()
+  if (minute < 5 && left() > 12_000) {
+    upgrade.reminders = await sendApprovalReminders(db, new URL(request.url).origin, left).catch(() => 0)
+    const m = await syncPostMetrics(db, { left }).catch((error) => {
+      console.error("[content] results sync failed", error)
+      return { posts: 0, stored: 0, stopped: null }
+    })
+    upgrade.results = m.stored
+    if (left() > 10_000) upgrade.bestTimes = await refreshBestTimes(db, { left }).catch(() => 0)
+    // Once a day: images inside article bodies that nothing uses (listed; removed only when switched on).
+    if (new Date().getUTCHours() === 9 && left() > 10_000) {
+      upgrade.unusedImages = (await cleanInlineImages(db, { left }).catch(() => ({ unused: 0, removed: 0, dryRun: true }))).unused
+    }
+  }
+
   // Old one-time connect states.
   await db.from("git_connect_attempts").delete().lt("expires_at", new Date(Date.now() - 7 * 24 * 3600_000).toISOString())
 
-  return NextResponse.json({ ok: true, ...out, ms: Date.now() - started })
+  return NextResponse.json({ ok: true, ...out, ...upgrade, ms: Date.now() - started })
 }

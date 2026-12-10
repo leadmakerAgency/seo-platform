@@ -10,7 +10,7 @@ export type PostPlatform = Exclude<SocialPlatform, "wordpress" | "googlesearchco
 export const TABS = ["calendar", "posts", "articles", "media", "settings"] as const
 export type ContentTab = (typeof TABS)[number]
 export const TAB_LABEL: Record<ContentTab, string> = {
-  calendar: "Calendar",
+  calendar: "Plan",
   posts: "Posts",
   articles: "Articles",
   media: "Media",
@@ -88,7 +88,7 @@ export const PLATFORM_RULES: Record<PostPlatform, PlatformRule> = {
   instagram: { limit: 2200, fold: 125, images: 20, videos: 20, documents: 0, noMix: false, needsMedia: true, needsVideo: false, hint: "Needs an image or video. A single video becomes a Reel." },
   linkedin: { limit: 3000, fold: 210, images: 20, videos: 1, documents: 1, noMix: true, needsMedia: false, needsVideo: false, hint: "Up to 20 images, one video or one PDF." },
   youtube: { limit: 5000, fold: 150, images: 0, videos: 1, documents: 0, noMix: true, needsMedia: true, needsVideo: true, hint: "Needs exactly one video and a title. The text is the description." },
-  twitter: { limit: 280, fold: 280, images: 4, videos: 1, documents: 0, noMix: true, needsMedia: false, needsVideo: false, hint: "Up to 4 images or one video. Posting costs from the Zernio balance." },
+  twitter: { limit: 280, fold: 280, images: 4, videos: 1, documents: 0, noMix: true, needsMedia: false, needsVideo: false, hint: "Not available: X charges for every post." },
   tiktok: { limit: 2200, fold: 150, images: 35, videos: 1, documents: 0, noMix: true, needsMedia: true, needsVideo: false, hint: "Needs a video or photos." },
   pinterest: { limit: 500, fold: 100, images: 1, videos: 1, documents: 0, noMix: true, needsMedia: true, needsVideo: false, hint: "Needs one image or video, and a board." },
   threads: { limit: 500, fold: 500, images: 20, videos: 20, documents: 0, noMix: false, needsMedia: false, needsVideo: false, hint: "Up to 20 images or videos." },
@@ -122,15 +122,36 @@ export type TargetSettings = {
   privacy?: string
   allowComments?: boolean
   consent?: boolean
+  /** Google Business Profile: a plain update, an offer or an event. */
+  topicType?: "STANDARD" | "OFFER" | "EVENT"
+  /** Offers and events: the title and when they run (YYYY-MM-DD, optional HH:mm). */
+  eventTitle?: string
+  startDate?: string
+  endDate?: string
+  startTime?: string
+  endTime?: string
+  /** Offers. */
+  couponCode?: string
+  redeemUrl?: string
+  terms?: string
+  /** A comment posted under the post right after it goes out (where the platform has one). */
+  firstComment?: string
 }
 
-export type MediaLite = { id: string; kind: MediaKind; mime: string; altText: string | null }
+const FIRST_COMMENT: ReadonlySet<string> = new Set(["instagram", "facebook", "linkedin", "youtube", "threads"])
+export const takesFirstComment = (platform: string) => FIRST_COMMENT.has(platform)
+
+export type MediaLite = { id: string; kind: MediaKind; mime: string; altText: string | null; width?: number | null; height?: number | null }
+
+/**
+ * Platforms Content never posts to: Zernio charges per post there (X), and Content only uses what
+ * the per-account price includes (docs/plans/content-upgrade/00-plan.md, section 1a).
+ */
+export const BLOCKED_PLATFORMS: ReadonlySet<string> = new Set(["twitter"])
 
 export type Issue = { level: "error" | "warning"; message: string }
 
 export const textLength = (s: string) => [...s].length
-
-const hasLink = (s: string) => /https?:\/\/\S+/i.test(s)
 
 /** Problems with one account's version of a post, before anything is sent. */
 export function checkTarget(
@@ -165,15 +186,41 @@ export function checkTarget(
   if (platform === "youtube" && (settings.title?.length ?? 0) > 100) issues.push({ level: "error", message: "YouTube titles are 100 characters at most." })
   if (platform === "pinterest" && !settings.boardId?.trim()) issues.push({ level: "error", message: "Pick the board this Pin goes to." })
   if (platform === "pinterest" && settings.link && !/^https:\/\//.test(settings.link)) issues.push({ level: "error", message: "The Pin link must start with https://." })
-  if (platform === "googlebusiness" && settings.ctaType && settings.ctaType !== "CALL" && !/^https:\/\//.test(settings.ctaUrl ?? "")) {
+  if (platform === "googlebusiness" && settings.topicType !== "OFFER" && settings.ctaType && settings.ctaType !== "CALL" && !/^https:\/\//.test(settings.ctaUrl ?? "")) {
     issues.push({ level: "error", message: "The button needs a link starting with https://." })
   }
   if (platform === "tiktok" && !settings.consent) issues.push({ level: "error", message: "Tick the TikTok consent box." })
   if (platform === "instagram" && settings.contentType === "story" && media.length !== 1) {
     issues.push({ level: "error", message: "A story is one image or one video." })
   }
-  if (platform === "twitter") {
-    issues.push({ level: "warning", message: hasLink(text) ? "Posting to X with a link costs $0.20 from the Zernio balance." : "Posting to X costs $0.015 from the Zernio balance." })
+  if (platform === "googlebusiness" && (settings.topicType === "OFFER" || settings.topicType === "EVENT")) {
+    const what = settings.topicType === "OFFER" ? "offer" : "event"
+    const day = /^\d{4}-\d{2}-\d{2}$/
+    if (!settings.eventTitle?.trim()) issues.push({ level: "error", message: `Give the ${what} a title.` })
+    else if (settings.eventTitle.trim().length > 58) issues.push({ level: "error", message: `Keep the ${what} title to 58 characters.` })
+    if (!day.test(settings.startDate ?? "") || !day.test(settings.endDate ?? "")) {
+      issues.push({ level: "error", message: `Pick the first and last day of the ${what}.` })
+    } else if (settings.endDate! < settings.startDate!) {
+      issues.push({ level: "error", message: "The last day is before the first day." })
+    }
+    if (settings.redeemUrl && !/^https:\/\//.test(settings.redeemUrl)) issues.push({ level: "error", message: "The offer link must start with https://." })
+    if ((settings.terms?.length ?? 0) > 5000) issues.push({ level: "error", message: "Keep the terms under 5,000 characters." })
+  }
+  if (settings.firstComment?.trim()) {
+    if (!takesFirstComment(platform)) issues.push({ level: "warning", message: "This platform has no first comment; it is left out." })
+    else if (textLength(settings.firstComment) > 2000) issues.push({ level: "error", message: "Keep the first comment under 2,000 characters." })
+  }
+  if (platform === "googlebusiness") {
+    const pics = media.filter((m) => m.kind === "image")
+    if (pics.some((m) => m.mime !== "image/jpeg" && m.mime !== "image/png")) {
+      issues.push({ level: "error", message: "Google only takes JPEG or PNG images." })
+    }
+    if (pics.some((m) => m.width && m.height && (m.width < 400 || m.height < 300))) {
+      issues.push({ level: "error", message: "Google needs an image of at least 400 × 300 pixels." })
+    }
+  }
+  if (BLOCKED_PLATFORMS.has(platform)) {
+    issues.push({ level: "error", message: "Posting to X isn't available: X charges for every post. Remove this account from the post." })
   }
   return issues
 }

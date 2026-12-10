@@ -20,7 +20,7 @@ import {
 } from "@/components/icons"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import { PlatformLogo } from "@/components/brand/platform-icons"
@@ -54,6 +54,7 @@ import {
   EDITABLE_STATUSES,
   PLATFORM_RULES,
   TARGET_META,
+  takesFirstComment,
   textLength,
   TIKTOK_PRIVACY,
   type Issue,
@@ -62,10 +63,17 @@ import {
 } from "../constants"
 import type { ContentAccount, ContentEvent, ContentSettings, MediaRow, PostRow } from "../queries"
 import { formatInZone, utcToZoned, zonedToUtc, zoneLabel } from "../time"
+import { requestApproval } from "../upgrade-actions"
+import { APPROVAL_META, GBP_TOPICS } from "../upgrade-constants"
+import type { Snippet } from "../upgrade-queries"
+import { BestTimes, ComposerTools } from "./composer-tools"
 import { useConfirm } from "./confirm"
 import { MediaThumb, UploadButton } from "./media-library"
 
 type TargetDraft = { customContent: string | null; customMediaIds: string[] | null; settings: TargetSettings }
+
+/** A draft is saved by itself this long after the last change. */
+const AUTOSAVE_MS = 15_000
 
 
 
@@ -88,6 +96,12 @@ type Common = {
   settings: ContentSettings
   canWrite: boolean
   events: ContentEvent[]
+  /** Saved text for this client and the agency. */
+  snippets?: Snippet[]
+  /** AI drafting is set up on this server. */
+  aiReady?: boolean
+  /** Admins and account managers: may publish without the client's approval. */
+  canSkip?: boolean
 }
 
 /** The post page: the writer for drafts and scheduled posts, the results for sent ones. */
@@ -112,6 +126,8 @@ function Writer({
   settings,
   canWrite,
   events,
+  snippets = [],
+  aiReady = false,
 }: Common & { post: PostRow | null; initialDate: string | null; accounts: ContentAccount[] }) {
   const router = useRouter()
   // A page refresh restarts this editor once its address changed after the first save, and would
@@ -130,6 +146,9 @@ function Writer({
   const startWhen = post?.scheduledFor ? utcToZoned(post.scheduledFor, tz) : { date: initialDate ?? "", time: initialDate ? "09:00" : "" }
 
   const [postId, setPostId] = useState<string | null>(post?.id ?? null)
+  // The saved post's ID, read at save time: a save that waited for an autosave must update the
+  // post that autosave created, not insert a second one (its closure may predate the ID).
+  const idRef = useRef<string | null>(post?.id ?? null)
   const [label, setLabel] = useState(post?.title ?? "")
   const [content, setContent] = useState(post?.content ?? "")
   const [mediaIds, setMediaIds] = useState<string[]>(post?.mediaIds ?? [])
@@ -160,12 +179,28 @@ function Writer({
     }
   }, [])
   const scheduled = post?.status === "scheduled"
+  // Client approval (docs/plans/content-upgrade/): with "Always", a draft can't be scheduled or
+  // published until the client (or an admin in their place) approved it.
+  const approval = post?.approval ?? "none"
+  const approvalOn = settings.approvalPosts !== "off"
+  const mustApprove = !scheduled && settings.approvalPosts === "required" && approval !== "approved"
   const behind = scheduled && post && post.sentVersion !== null && post.version > post.sentVersion
 
   const byId = useMemo(() => new Map(media.map((m) => [m.id, m])), [media])
   const selected = accounts.filter((a) => chosen.includes(a.id))
   const draftOf = (id: string): TargetDraft => drafts[id] ?? { customContent: null, customMediaIds: null, settings: {} }
   const setDraft = (id: string, patch: Partial<TargetDraft>) => setDrafts((d) => ({ ...d, [id]: { ...draftOf(id), ...patch } }))
+
+  /** AI gave each platform its own text: every picked account of that platform gets it. */
+  const applyVariants = (texts: Partial<Record<PostPlatform, string>>) =>
+    setDrafts((d) => {
+      const next = { ...d }
+      for (const a of selected) {
+        const text = texts[a.platform as PostPlatform]
+        if (text) next[a.id] = { ...(next[a.id] ?? { customContent: null, customMediaIds: null, settings: {} }), customContent: text }
+      }
+      return next
+    })
 
   const toggle = (a: ContentAccount) => {
     setChosen((c) => (c.includes(a.id) ? c.filter((x) => x !== a.id) : [...c, a.id]))
@@ -189,8 +224,7 @@ function Writer({
   const scheduledFor = date && time ? zonedToUtc(date, time, tz) : null
   const tooSoon = scheduledFor && now ? Date.parse(scheduledFor) < now + 2 * 60 * 1000 : false
 
-  const input = (): PostInput => ({
-    id: postId,
+  const input = (): Omit<PostInput, "id"> => ({
     title: label.trim() || null,
     content,
     mediaIds,
@@ -199,21 +233,83 @@ function Writer({
     targets: selected.map((a) => ({ socialAccountId: a.id, ...draftOf(a.id) })),
   })
 
-  /** Saves; a new post gets its own address without reloading the page. */
-  const save = async (quiet = false): Promise<string | null> => {
-    const r = await savePost(clientId, input())
-    if (!r.ok) {
-      toast.error(r.error)
-      return null
+  // What is on screen against what was last saved. `latest` lets a save that starts later (the
+  // autosave timer, a save queued behind another) read the newest text, not an old closure's.
+  const current = input()
+  const snapshot = JSON.stringify(current)
+  const [savedSnapshot, setSavedSnapshot] = useState(snapshot)
+  const [autoState, setAutoState] = useState<"idle" | "saving" | "error">("idle")
+  const dirty = snapshot !== savedSnapshot
+  const latest = useRef({ input: current, snapshot, dirty })
+  useEffect(() => {
+    latest.current = { input: current, snapshot, dirty }
+  })
+  const saving = useRef<Promise<string | null> | null>(null)
+
+  /**
+   * Saves; a new post gets its own address without reloading the page. `auto` is the quiet
+   * autosave of a draft: no toast, no page refresh, so typing is never interrupted.
+   */
+  const save = useCallback(
+    async (quiet = false, auto = false): Promise<string | null> => {
+      if (saving.current) await saving.current
+      const run = (async () => {
+        const sent = latest.current
+        if (auto) setAutoState("saving")
+        const r = await savePost(clientId, { ...sent.input, id: idRef.current }, { quiet: auto })
+        if (!r.ok) {
+          if (auto) setAutoState("error")
+          else toast.error(r.error)
+          return null
+        }
+        setAutoState("idle")
+        setSavedSnapshot(sent.snapshot)
+        if (r.data.warning) toast.warning(r.data.warning)
+        else if (!quiet) toast.success(r.data.status === "scheduled" ? "Changes saved and sent to Zernio" : "Draft saved")
+        if (!idRef.current) {
+          idRef.current = r.data.id
+          setPostId(r.data.id)
+          window.history.replaceState(null, "", `${contentHref}/posts/${r.data.id}`)
+        }
+        return r.data.id
+      })()
+      saving.current = run
+      try {
+        return await run
+      } finally {
+        saving.current = null
+      }
+    },
+    [clientId, contentHref],
+  )
+
+  // Drafts save themselves while there is something to save. A scheduled post never does: saving
+  // one sends the change to Zernio, which must stay a deliberate click.
+  const autosaves = canWrite && !scheduled
+  const worthSaving = content.trim().length > 0 || mediaIds.length > 0 || label.trim().length > 0
+  useEffect(() => {
+    if (!autosaves || !dirty || !worthSaving) return
+    const t = window.setTimeout(() => {
+      if (!saving.current) void save(true, true)
+    }, AUTOSAVE_MS)
+    return () => window.clearTimeout(t)
+  }, [autosaves, dirty, worthSaving, snapshot, save])
+
+  // Closing the tab or reloading with unsaved changes asks first.
+  useEffect(() => {
+    if (!canWrite || !dirty) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [canWrite, dirty])
+
+  // Leaving through a link inside the app: a draft's last changes are saved on the way out.
+  useEffect(() => {
+    if (!autosaves) return
+    return () => {
+      if (latest.current.dirty && idRef.current && !saving.current) void save(true, true)
     }
-    if (r.data.warning) toast.warning(r.data.warning)
-    else if (!quiet) toast.success(scheduled ? "Changes saved and sent to Zernio" : "Draft saved")
-    if (!postId) {
-      setPostId(r.data.id)
-      window.history.replaceState(null, "", `${contentHref}/posts/${r.data.id}`)
-    }
-    return r.data.id
-  }
+  }, [autosaves, save])
 
   // Every question is asked before the work starts, never inside a transition.
   const run = async (kind: NonNullable<typeof busy>, work: () => Promise<void>) => {
@@ -356,6 +452,18 @@ function Writer({
                 disabled={!canWrite}
                 className="min-h-[220px] text-[15px] leading-6"
               />
+              {canWrite && (
+                <ComposerTools
+                  clientId={clientId}
+                  aiReady={aiReady}
+                  snippets={snippets}
+                  platforms={[...new Set(selected.map((a) => a.platform as PostPlatform))]}
+                  content={content}
+                  onReplace={setContent}
+                  onInsert={(text) => setContent((c) => (c.trim() ? `${c.trimEnd()}\n\n${text}` : text))}
+                  onVariants={applyVariants}
+                />
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
                   {selected.length === 0 && <span className="text-muted-foreground">{formatNumber(textLength(content))} characters</span>}
@@ -450,6 +558,28 @@ function Writer({
             {zoneLabel(tz)}
             {tooSoon && <span className="text-warning"> · pick a time at least 2 minutes ahead</span>}
           </p>
+          {canWrite && !scheduled && (
+            <BestTimes
+              times={settings.bestTimes}
+              today={now ? utcToZoned(new Date(now).toISOString(), tz).date : ""}
+              onPick={(d, t) => {
+                setDate(d)
+                setTime(t)
+              }}
+            />
+          )}
+          {approval !== "none" && !scheduled && (
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              <StatusTag tone={APPROVAL_META[approval].tone}>{APPROVAL_META[approval].label}</StatusTag>
+              <span className="text-xs text-muted-foreground">
+                {approval === "pending"
+                  ? "The client has it. See Client approval below."
+                  : approval === "approved"
+                    ? "Goes out by itself at its time. Editing asks the client again."
+                    : "See what the client wrote in Client approval below."}
+              </span>
+            </p>
+          )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="post-label">Internal name (optional)</Label>
             <Input id="post-label" value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} placeholder="Shown on the calendar" disabled={disabled} />
@@ -500,14 +630,52 @@ function Writer({
                 </>
               ) : (
                 <>
-                  <Button disabled={disabled || blocking || !scheduledFor || tooSoon} onClick={() => send("schedule")}>
-                    <CalendarClock />
-                    {busy === "schedule" ? "Scheduling…" : "Schedule"}
-                  </Button>
-                  <Button variant="outline" disabled={disabled || blocking} onClick={() => send("now")}>
-                    <Send />
-                    {busy === "now" ? "Publishing…" : "Publish now"}
-                  </Button>
+                  {approvalOn && approval !== "approved" && approval !== "pending" && (
+                    <Button
+                      variant={mustApprove ? "default" : "outline"}
+                      disabled={disabled || blocking || !scheduledFor || tooSoon}
+                      onClick={async () => {
+                        const yes = await confirm({
+                          title: "Send to the client for approval?",
+                          description: `The client gets an email from LeadMaker with their private link. If they approve, it goes out by itself on ${scheduledFor ? formatInZone(scheduledFor, tz, { weekday: "short" }) : "its date"}.`,
+                          action: "Send for approval",
+                        })
+                        if (!yes) return
+                        await run("schedule", async () => {
+                          const id = await save(true)
+                          if (!id) return
+                          const r = await requestApproval(clientId, { posts: [id] })
+                          if (!r.ok) return void toast.error(r.error, { duration: 12_000 })
+                          if (r.data.note) toast.warning(r.data.note, { duration: 15_000 })
+                          else toast.success(r.data.emailed ? "Sent. The client got an email with their link." : "Waiting on the client.")
+                          router.push(`${contentHref}/posts/${id}`)
+                          startTransition(() => router.refresh())
+                        })
+                      }}
+                    >
+                      <Send />
+                      {busy === "schedule" ? "Sending…" : approval === "changes_requested" ? "Send to the client again" : "Send for approval"}
+                    </Button>
+                  )}
+                  {!mustApprove && (
+                    <>
+                      <Button variant={approvalOn && approval !== "approved" ? "outline" : "default"} disabled={disabled || blocking || !scheduledFor || tooSoon} onClick={() => send("schedule")}>
+                        <CalendarClock />
+                        {busy === "schedule" ? "Scheduling…" : "Schedule"}
+                      </Button>
+                      <Button variant="outline" disabled={disabled || blocking} onClick={() => send("now")}>
+                        <Send />
+                        {busy === "now" ? "Publishing…" : "Publish now"}
+                      </Button>
+                    </>
+                  )}
+                  {mustApprove && (
+                    <p className="text-xs text-muted-foreground">
+                      {approval === "pending"
+                        ? "Waiting on the client. It goes out by itself once they approve."
+                        : "This client approves everything first, so there is no Schedule or Publish button until they do."}
+                    </p>
+                  )}
                   <Button variant="ghost" disabled={disabled} onClick={() => run("save", async () => void (await save()))}>
                     {busy === "save" ? "Saving…" : "Save draft"}
                   </Button>
@@ -518,6 +686,21 @@ function Writer({
                   {selected.length === 0 ? "Pick at least one account." : `Fix ${errorCount} ${errorCount === 1 ? "problem" : "problems"} below first.`}
                 </p>
               )}
+              <p className={cn("text-xs", autoState === "error" ? "text-danger" : "text-muted-foreground")} aria-live="polite">
+                {autoState === "saving"
+                  ? "Saving…"
+                  : autoState === "error"
+                    ? "Couldn't save by itself. Click Save draft to try again."
+                    : dirty
+                      ? scheduled
+                        ? "Changes not saved yet. Save changes to send them to Zernio."
+                        : worthSaving
+                          ? "Unsaved changes. Drafts save by themselves."
+                          : ""
+                      : postId
+                        ? "All changes saved."
+                        : ""}
+              </p>
             </div>
           )}
         </Card>
@@ -843,6 +1026,62 @@ function AccountPanel({
         </>
       )}
       {p === "googlebusiness" && (
+        <Field label="Kind of post">
+          <Select value={s.topicType ?? "STANDARD"} onValueChange={(v) => set({ topicType: v === "STANDARD" ? undefined : (v as TargetSettings["topicType"]) })} disabled={!canWrite}>
+            <SelectTrigger className="w-[220px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {GBP_TOPICS.map((t) => (
+                <SelectItem key={t.value} value={t.value}>
+                  {t.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
+      {p === "googlebusiness" && (s.topicType === "OFFER" || s.topicType === "EVENT") && (
+        <>
+          <Field label={s.topicType === "OFFER" ? "Offer title" : "Event title"} hint="Up to 58 characters, shown in bold above the text.">
+            <Input value={s.eventTitle ?? ""} maxLength={58} disabled={!canWrite} onChange={(e) => set({ eventTitle: e.target.value })} placeholder={s.topicType === "OFFER" ? "20% off pool opening" : "Open house"} />
+          </Field>
+          <div className="flex flex-wrap gap-3">
+            <Field label="First day">
+              <Input type="date" value={s.startDate ?? ""} disabled={!canWrite} onChange={(e) => set({ startDate: e.target.value || undefined })} className="w-[160px]" />
+            </Field>
+            <Field label="Last day">
+              <Input type="date" value={s.endDate ?? ""} min={s.startDate} disabled={!canWrite} onChange={(e) => set({ endDate: e.target.value || undefined })} className="w-[160px]" />
+            </Field>
+            {s.topicType === "EVENT" && (
+              <>
+                <Field label="Starts (optional)">
+                  <Input type="time" value={s.startTime ?? ""} disabled={!canWrite} onChange={(e) => set({ startTime: e.target.value || undefined })} className="w-[120px]" />
+                </Field>
+                <Field label="Ends (optional)">
+                  <Input type="time" value={s.endTime ?? ""} disabled={!canWrite} onChange={(e) => set({ endTime: e.target.value || undefined })} className="w-[120px]" />
+                </Field>
+              </>
+            )}
+          </div>
+          {s.topicType === "OFFER" && (
+            <>
+              <div className="flex flex-wrap gap-3">
+                <Field label="Coupon code (optional)">
+                  <Input value={s.couponCode ?? ""} maxLength={58} disabled={!canWrite} onChange={(e) => set({ couponCode: e.target.value })} className="w-[200px]" />
+                </Field>
+                <Field label="Link to redeem (optional)">
+                  <Input value={s.redeemUrl ?? ""} inputMode="url" placeholder="https://" disabled={!canWrite} onChange={(e) => set({ redeemUrl: e.target.value })} className="w-[260px]" />
+                </Field>
+              </div>
+              <Field label="Terms (optional)">
+                <Textarea value={s.terms ?? ""} rows={2} maxLength={5000} disabled={!canWrite} onChange={(e) => set({ terms: e.target.value })} />
+              </Field>
+            </>
+          )}
+        </>
+      )}
+      {p === "googlebusiness" && s.topicType !== "OFFER" && (
         <>
           <Field label="Button">
             <Select value={s.ctaType ?? "none"} onValueChange={(v) => set({ ctaType: v === "none" ? undefined : v })} disabled={!canWrite}>
@@ -865,6 +1104,11 @@ function AccountPanel({
             </Field>
           )}
         </>
+      )}
+      {takesFirstComment(p) && (
+        <Field label="First comment (optional)" hint="Posted under the post right after it goes out. Handy for hashtags or a link.">
+          <Textarea value={s.firstComment ?? ""} rows={2} maxLength={2000} disabled={!canWrite} onChange={(e) => set({ firstComment: e.target.value })} />
+        </Field>
       )}
       {p === "tiktok" && (
         <>
@@ -1145,6 +1389,12 @@ const EVENT_WORDS: Record<string, string> = {
   unpublished: "took it down",
   deleted_on_platform: "it was removed on the platform",
   draft: "moved it back to draft",
+  approval_requested: "sent it to the client for approval",
+  approval_withdrawn: "took it back from the client",
+  approval_skipped: "approved it without the client",
+  approval_overdue: "the client hadn't answered when its time came",
+  approved: "the client approved it",
+  changes_requested: "the client asked for changes",
 }
 
 export function History({ events }: { events: ContentEvent[] }) {
@@ -1153,7 +1403,18 @@ export function History({ events }: { events: ContentEvent[] }) {
     <ol className="flex flex-col gap-1.5 border-l pl-4 text-sm">
       {events.map((e) => (
         <li key={e.id}>
-          <span className="font-medium">{e.actor ?? (["published", "failed", "partial"].includes(e.kind) ? "Zernio" : "Someone")}</span>{" "}
+          <span className="font-medium">
+            {e.actor ??
+              (["published", "failed", "partial"].includes(e.kind)
+                ? "Zernio"
+                : ["approved", "changes_requested"].includes(e.kind)
+                  ? typeof e.detail.by === "string" && e.detail.by
+                    ? e.detail.by
+                    : "The client"
+                  : ["approval_overdue", "approval_skipped"].includes(e.kind)
+                    ? "LeadMaker"
+                    : "Someone")}
+          </span>{" "}
           <span className="text-muted-foreground">{EVENT_WORDS[e.kind] ?? e.kind}</span>
           {typeof e.detail.error === "string" && e.detail.error && <span className="text-danger">: {e.detail.error}</span>}
           <span className="ml-2 text-xs text-muted-foreground">{formatRelative(e.at, now)}</span>

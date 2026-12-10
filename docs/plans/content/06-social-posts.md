@@ -30,7 +30,7 @@ Its own page: `/content/posts/new` (plus `?date=` from a calendar day) or `/cont
 
 | Platform | Text | Files |
 |---|---|---|
-| X | 280; costs from the Zernio balance ($0.015, $0.20 with a link) | ≤ 4 images or 1 video |
+| X | Not offered since the content upgrade: Zernio charges per post there ($0.015, $0.20 with a link) | – |
 | Instagram | 2,200 | Needs media; Story = exactly one |
 | LinkedIn | 3,000 | ≤ 20 images, 1 video or 1 PDF |
 | Facebook | 63,206 | ≤ 10 images or 1 video |
