@@ -591,6 +591,36 @@ Plan: `docs/plans/client-delete.md`. Migrations `0098` (notification kinds) and 
   cascade; cost logs keep an empty client). A failure → `client_purge_failed` (retried after 20
   hours, `client_delete_failed` notification). The team history keeps `client.deleted`.
 
+## Costs (admins)
+
+Plan: `docs/plans/pricing/00-plan.md`. Migrations `0108` (notification kinds), `0109`, `0110`.
+
+- **Ledgers:** `dfs_calls` (DataForSEO's own charge per call), `ai_calls` (Claude, priced by
+  `PRICES`/`CACHE_READ` in `src/lib/ai/claude.ts`), `backlink_submissions.cost_usd` (paid links,
+  by `submitted_on`), `vendor_costs` (Zernio per client, product and month) and `fixed_costs`
+  (bills typed in on the page, each optionally split evenly across onboarding and active
+  clients). `client_ref` on both call ledgers is the client id kept after a delete (`client_id`
+  goes null); triggers fill it and `dfs_calls.feature` (from `ref` via `private.dfs_feature_for`).
+  Free polls (`tasks_ready`, $0) get no feature and are left out.
+- **Months** are agency months (Phoenix time, `private.month_range`); Zernio's are UTC months
+  because Zernio bills UTC days.
+- **Reads:** `costs_month(month)` (per client, Shared, fixed split, totals and last month),
+  `costs_history(n)`, `costs_client_month(client, month)` (areas, Zernio products and accounts,
+  paid links, top runs, latest 200 calls), `costs_client_total` (Overview link), `costs_budgets()`
+  (each budget measured by the same functions the budget guards use). All admin-only.
+- **Zernio:** `readZernioCosts` (`features/costs/zernio.ts`) runs from the hourly `zernio-sync`
+  job at most every 20 hours (or "Refresh Zernio costs"): `GET /v1/usage` snapshot (accounts,
+  credit, X spend, cents) and `GET /v1/usage?range=custom&groupBy=profile` (USD, groups by
+  `externalId` = our client id). `zernio_costs_store` replaces the month's rows (unknown ids
+  become Shared) and the snapshot in `dfs_settings`; failures land in `zernio_costs_error`.
+  On the 1st to 3rd, last month is read again.
+- **Warnings** (`cost_alerts_run`, hourly, deduped per month in `cost_alerts`): a client over $5
+  and twice its 3-month average (`cost_spike`), any X spend (`cost_x_spend`), DataForSEO or
+  Claude on pace to pass its budget after day 3 (`cost_over_budget`).
+- **Page:** `/costs` (tiles with the month's pace, by-client table that adds up, 6-month chart,
+  budgets and balances, fixed bills) and `/costs/[clientId]` (works for deleted clients). CSV
+  export is built in the browser.
+
 ## Next widgets for the Dashboard (when their modules exist)
 
 - Columns in the client list: change in 30 days (Google top 10 is built).

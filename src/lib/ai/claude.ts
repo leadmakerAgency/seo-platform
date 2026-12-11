@@ -28,7 +28,12 @@ export const CLAUDE_MODEL = "claude-haiku-5-5"
  */
 export const WEB_SEARCH_TOOL = "web_search_20250305" as const
 
-/** $ per million tokens (input, output) for prompts up to 100K tokens. Cache reads 10%, writes 125%. */
+/**
+ * $ per million tokens (input, output) for prompts up to 100K tokens. Cache writes cost 125% of
+ * input; cache reads 10% of input unless CACHE_READ lists the model's own price.
+ * Checked against Anthropic's prices on 11 December 2026. A model missing here is priced as Haiku
+ * and the Costs page warns about it (hasClaudePrice).
+ */
 const PRICES: Record<string, [number, number]> = {
   "claude-haiku-5-5": [0.1, 0.5],
   "claude-opus-5-5": [4, 20],
@@ -36,6 +41,19 @@ const PRICES: Record<string, [number, number]> = {
   "claude-opus-4-8": [5, 25],
   "claude-sonnet-5-5": [2, 10],
   "claude-sonnet-5": [2, 10],
+  "claude-fable-5-2": [8, 40],
+}
+
+/** $ per million cache-read tokens, where it isn't 10% of the input price. */
+const CACHE_READ: Record<string, number> = {
+  "claude-opus-5-5": 0.2,
+  "claude-sonnet-5-5": 0.1,
+  "claude-fable-5-2": 0.2,
+}
+
+/** True when `model` has a known price (the Costs page lists models that don't). */
+export function hasClaudePrice(model: string): boolean {
+  return model in PRICES
 }
 
 export class ClaudeError extends Error {
@@ -86,8 +104,9 @@ export type CallUsage = {
 
 function priceOf(model: string, u: Omit<CallUsage, "model" | "cost">, searchPrice: number) {
   const [pin, pout] = PRICES[model] ?? PRICES[CLAUDE_MODEL]
+  const pread = CACHE_READ[model] ?? pin * 0.1
   return (
-    (u.inputTokens * pin + u.cacheRead * pin * 0.1 + u.cacheWrite * pin * 1.25 + u.outputTokens * pout) / 1_000_000 +
+    (u.inputTokens * pin + u.cacheRead * pread + u.cacheWrite * pin * 1.25 + u.outputTokens * pout) / 1_000_000 +
     u.webSearches * searchPrice
   )
 }

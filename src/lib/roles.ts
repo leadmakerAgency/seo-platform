@@ -65,6 +65,7 @@ const PERMISSIONS = {
   "vault.reveal": ["admin", "manager", "va", "writer"],
   "integrations.manage": ["admin"],
   "team.manage": ["admin"],
+  "costs.view": ["admin"],
 } as const satisfies Record<string, readonly AppRole[]>
 
 export type Permission = keyof typeof PERMISSIONS
@@ -111,6 +112,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
     "Open stored client logins (VAs and writers: clients in their tasks; every view is logged)",
   "integrations.manage": "Set up Zernio webhooks and hourly account checks",
   "team.manage": "Invite people and change roles",
+  "costs.view": "See what each client costs us (DataForSEO, Claude, Zernio, paid links, fixed bills) and set fixed bills",
 }
 
 export function can(role: AppRole, permission: Permission): boolean {

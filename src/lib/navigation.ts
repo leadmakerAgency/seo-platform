@@ -15,6 +15,7 @@ import {
   Radar,
   Star,
   Users,
+  Wallet,
 } from "@/components/icons"
 
 import type { AppRole } from "@/lib/roles"
@@ -85,6 +86,15 @@ export const AGENCY_NAV: AgencyNavItem[] = [
     roles: ["admin"],
     comingSoon: false,
     summary: "Invite team members, set their roles and see the activity log.",
+  },
+  {
+    id: "costs",
+    title: "Costs",
+    href: "/costs",
+    icon: Wallet,
+    roles: ["admin"],
+    comingSoon: false,
+    summary: "What each client costs us each month: DataForSEO, Claude, Zernio, paid links and fixed bills.",
   },
 ]
 

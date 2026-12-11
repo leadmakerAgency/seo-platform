@@ -96,6 +96,15 @@ function describe(n: NotificationItem) {
   if (n.kind === "review_feedback") {
     return `A customer of ${n.client?.name ?? "a client"} left private feedback`
   }
+  if (n.kind === "cost_spike") {
+    return `${n.client?.name ?? "A client"} cost more than twice its usual amount this month`
+  }
+  if (n.kind === "cost_x_spend") {
+    return "X (Twitter) posts are costing money in Zernio this month"
+  }
+  if (n.kind === "cost_over_budget") {
+    return "Spending is on track to go over this month's budget"
+  }
   if (n.kind === "request_answered") {
     const r = n.request
     if (!r) return "A client answered a request"
@@ -117,6 +126,7 @@ function hrefFor(n: NotificationItem) {
   if (n.kind === "research_finished" && n.client)
     return `${clientHref(n.client.slug, "rankings")}?tab=research`
   if (n.kind === "dfs_low_balance") return "/dashboard"
+  if (n.kind === "cost_spike" || n.kind === "cost_x_spend" || n.kind === "cost_over_budget") return "/costs"
   if ((n.kind === "backlinks_found" || n.kind === "backlinks_failed") && n.client) {
     return `${clientHref(n.client.slug, "backlinks")}?tab=review`
   }

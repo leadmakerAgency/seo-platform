@@ -138,6 +138,7 @@ export type Database = {
           cache_read_tokens: number
           cache_write_tokens: number
           client_id: string | null
+          client_ref: string | null
           cost_usd: number
           created_at: string
           error: string | null
@@ -158,6 +159,7 @@ export type Database = {
           cache_read_tokens?: number
           cache_write_tokens?: number
           client_id?: string | null
+          client_ref?: string | null
           cost_usd?: number
           created_at?: string
           error?: string | null
@@ -177,6 +179,7 @@ export type Database = {
           cache_read_tokens?: number
           cache_write_tokens?: number
           client_id?: string | null
+          client_ref?: string | null
           cost_usd?: number
           created_at?: string
           error?: string | null
@@ -4584,6 +4587,28 @@ export type Database = {
           },
         ]
       }
+      cost_alerts: {
+        Row: {
+          key: string
+          kind: string
+          month: string
+          sent_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          key: string
+          kind: string
+          month: string
+          sent_at?: string
+        }
+        Update: {
+          key?: string
+          kind?: string
+          month?: string
+          sent_at?: string
+        }
+        Relationships: []
+      }
       deleted_clients: {
         Row: {
           attempts: number
@@ -4670,10 +4695,12 @@ export type Database = {
         Row: {
           api: Database["public"]["Enums"]["dfs_api"]
           client_id: string | null
+          client_ref: string | null
           cost_usd: number
           created_at: string
           endpoint: string
           error: string | null
+          feature: string | null
           http_status: number | null
           id: number
           items: number
@@ -4686,10 +4713,12 @@ export type Database = {
         Insert: {
           api: Database["public"]["Enums"]["dfs_api"]
           client_id?: string | null
+          client_ref?: string | null
           cost_usd?: number
           created_at?: string
           endpoint: string
           error?: string | null
+          feature?: string | null
           http_status?: number | null
           id?: never
           items?: number
@@ -4701,10 +4730,12 @@ export type Database = {
         Update: {
           api?: Database["public"]["Enums"]["dfs_api"]
           client_id?: string | null
+          client_ref?: string | null
           cost_usd?: number
           created_at?: string
           endpoint?: string
           error?: string | null
+          feature?: string | null
           http_status?: number | null
           id?: never
           items?: number
@@ -4791,6 +4822,13 @@ export type Database = {
           updated_at: string
           updated_by: string | null
           web_search_price_usd: number
+          zernio_accounts: number | null
+          zernio_costs_at: string | null
+          zernio_costs_error: string | null
+          zernio_credit_usd: number | null
+          zernio_month_usd: number | null
+          zernio_x_limit_usd: number | null
+          zernio_x_spend_usd: number | null
         }
         ComputedFields: never
         Insert: {
@@ -4829,6 +4867,13 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           web_search_price_usd?: number
+          zernio_accounts?: number | null
+          zernio_costs_at?: string | null
+          zernio_costs_error?: string | null
+          zernio_credit_usd?: number | null
+          zernio_month_usd?: number | null
+          zernio_x_limit_usd?: number | null
+          zernio_x_spend_usd?: number | null
         }
         Update: {
           ai_gap_max_sites?: number
@@ -4866,6 +4911,13 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           web_search_price_usd?: number
+          zernio_accounts?: number | null
+          zernio_costs_at?: string | null
+          zernio_costs_error?: string | null
+          zernio_credit_usd?: number | null
+          zernio_month_usd?: number | null
+          zernio_x_limit_usd?: number | null
+          zernio_x_spend_usd?: number | null
         }
         Relationships: [
           {
@@ -5006,6 +5058,46 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      fixed_costs: {
+        Row: {
+          amount_usd: number
+          created_at: string
+          created_by: string | null
+          ends_month: string | null
+          id: string
+          name: string
+          note: string | null
+          split: string
+          starts_month: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_usd: number
+          created_at?: string
+          created_by?: string | null
+          ends_month?: string | null
+          id?: string
+          name: string
+          note?: string | null
+          split?: string
+          starts_month: string
+          updated_at?: string
+        }
+        Update: {
+          amount_usd?: number
+          created_at?: string
+          created_by?: string | null
+          ends_month?: string | null
+          id?: string
+          name?: string
+          note?: string | null
+          split?: string
+          starts_month?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       git_connect_attempts: {
         Row: {
@@ -7547,6 +7639,37 @@ export type Database = {
         }
         Relationships: []
       }
+      vendor_costs: {
+        Row: {
+          amount_usd: number
+          client_ref: string | null
+          id: number
+          month: string
+          product: string
+          read_at: string
+          vendor: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_usd?: number
+          client_ref?: string | null
+          id?: never
+          month: string
+          product: string
+          read_at?: string
+          vendor: string
+        }
+        Update: {
+          amount_usd?: number
+          client_ref?: string | null
+          id?: never
+          month?: string
+          product?: string
+          read_at?: string
+          vendor?: string
+        }
+        Relationships: []
+      }
       work_items: {
         Row: {
           client_id: string
@@ -8517,6 +8640,18 @@ export type Database = {
         Args: { p_client_id: string; p_month: string }
         Returns: Json
       }
+      cost_alerts_run: { Args: Record<PropertyKey, never>; Returns: number }
+      costs_budgets: { Args: Record<PropertyKey, never>; Returns: Json }
+      costs_client_month: {
+        Args: { p_client: string; p_month: string }
+        Returns: Json
+      }
+      costs_client_total: {
+        Args: { p_client: string; p_month: string }
+        Returns: number
+      }
+      costs_history: { Args: { p_months?: number }; Returns: Json }
+      costs_month: { Args: { p_month: string }; Returns: Json }
       create_client: {
         Args: { p: Json; p_link_token?: string; p_slug: string }
         Returns: Json
@@ -9422,7 +9557,6 @@ export type Database = {
           waiting: number
         }[]
       }
-      tmp_migration_sql: { Args: { p_name: string }; Returns: string }
       track_candidate: {
         Args: {
           p_client_id: string
@@ -9493,6 +9627,11 @@ export type Database = {
       wp_store_article_result: {
         Args: { p: Json; p_article_id: string }
         Returns: Json
+      }
+      zernio_costs_failed: { Args: { p_error: string }; Returns: undefined }
+      zernio_costs_store: {
+        Args: { p_month: string; p_rows: Json; p_snapshot: Json }
+        Returns: number
       }
       zernio_cron_status: { Args: Record<PropertyKey, never>; Returns: Json }
       zernio_store_article_result: {
@@ -9673,6 +9812,9 @@ export type Database = {
         | "content_changes"
         | "content_overdue"
         | "content_comment"
+        | "cost_spike"
+        | "cost_x_spend"
+        | "cost_over_budget"
       onboarding_link_status: "active" | "revoked" | "expired"
       onboarding_status:
         | "not_started"
@@ -10081,6 +10223,9 @@ export const Constants = {
         "content_changes",
         "content_overdue",
         "content_comment",
+        "cost_spike",
+        "cost_x_spend",
+        "cost_over_budget",
       ],
       onboarding_link_status: ["active", "revoked", "expired"],
       onboarding_status: [

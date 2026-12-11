@@ -87,6 +87,14 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   `dfs_finalize_runs`, service role). Never show a not-found position as 0, never mix partial
   checks into trends, and never spend without the budget check in the database. Plan:
   `docs/plans/rankings/`.
+- **Costs** (`/costs`, admins only): every paid call must carry its client and run: DataForSEO
+  through `src/lib/dataforseo/client.ts` with `clientId` and `ref`, Claude through
+  `src/lib/ai/claude.ts` with `clientId`. The `feature` of a DataForSEO call comes from the
+  `dfs_calls_defaults` trigger (by `ref`), and `client_ref` keeps the client after a delete.
+  A new paid run table needs a line in `private.dfs_feature_for`; a new Claude model needs its
+  price in `PRICES` (and `CACHE_READ` when cache reads aren't 10%). Zernio's bill is read daily
+  from `/v1/usage` (`features/costs/zernio.ts`); never call a paid Zernio endpoint for it. Page
+  numbers come only from the `costs_*` functions. Plan: `docs/plans/pricing/00-plan.md`.
 - **Deleting a client** (admins, Overview → ⋯ → Delete client): `request_client_delete` marks
   it (`clients.delete_after`, stage Churned), hides it from everyone but admins and cancels
   scheduled content; `restore_client` undoes it for 7 days; then `purgeDueClients`

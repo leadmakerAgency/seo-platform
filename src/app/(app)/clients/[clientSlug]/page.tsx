@@ -1,4 +1,4 @@
-import { FileText } from "@/components/icons"
+import { FileText, Wallet } from "@/components/icons"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
@@ -9,6 +9,8 @@ import { PageHeader, Section } from "@/components/layout/page-header"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ClientMenu } from "@/features/clients/components/delete-client-dialog"
+import { money } from "@/features/costs/labels"
+import { getClientCostTotal } from "@/features/costs/queries"
 import { getClientBySlug, getTeamMembers } from "@/features/clients/queries"
 import { ActivityFeed } from "@/features/overview/components/activity-feed"
 import { AttentionList } from "@/features/overview/components/attention-list"
@@ -30,7 +32,7 @@ import { getTasksForClient } from "@/features/tasks/queries"
 import { WpInventoryLine } from "@/features/wp-connector/components/inventory-line"
 import { isWpConnectorEnabled } from "@/lib/env.server"
 import { getCurrentMember } from "@/lib/auth"
-import { addMonths, agencyMonth, agencyToday, daysLeftInMonth, parseMonth } from "@/lib/dates"
+import { addMonths, agencyMonth, agencyToday, daysLeftInMonth, formatMonth, parseMonth } from "@/lib/dates"
 import { clientHref, findClientSection } from "@/lib/navigation"
 import { can } from "@/lib/roles"
 
@@ -88,6 +90,11 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
                 Monthly report
               </Link>
             </Button>
+            {can(member.role, "costs.view") && (
+              <Suspense fallback={null}>
+                <CostLink clientId={details.id} month={month} currentMonth={currentMonth} />
+              </Suspense>
+            )}
             {canEdit && <EditClientDialog details={details} owners={owners} />}
             {canDelete && <ClientMenu clientId={details.id} clientName={details.name} />}
           </>
@@ -140,6 +147,21 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
 
       <OverviewRefresher />
     </>
+  )
+}
+
+/** Admins: what this client cost us in the month shown, linking to its Costs page. */
+async function CostLink({ clientId, month, currentMonth }: { clientId: string; month: string; currentMonth: string }) {
+  const total = await getClientCostTotal(clientId, month)
+  if (total === null) return null
+  const q = month === currentMonth ? "" : `?month=${month.slice(0, 7)}`
+  return (
+    <Button asChild variant="ghost" className="text-muted-foreground">
+      <Link href={`/costs/${clientId}${q}`}>
+        <Wallet />
+        <span className="tabular-nums">{money(total)}</span> {month === currentMonth ? "this month" : formatMonth(month)}
+      </Link>
+    </Button>
   )
 }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 
 import { purgeDueClients } from "@/features/clients/purge"
+import { readZernioCosts } from "@/features/costs/zernio"
 import { syncAll, type Db } from "@/features/connections/sync"
 import { retryWebhookEvents } from "@/features/connections/webhooks"
 import { reconcileContent } from "@/features/content/server"
@@ -32,8 +33,18 @@ export async function POST(request: Request) {
     return null
   })
 
+  // Spending warnings for admins (docs/plans/pricing/00-plan.md): each one at most once a month.
+  const { data: costAlerts, error: alertError } = await db.rpc("cost_alerts_run")
+  if (alertError) console.error("[costs] warnings failed", alertError.message)
+
   if (!hasZernioApiKey())
-    return NextResponse.json({ ok: true, deleted, skipped: "ZERNIO_API_KEY is missing" })
+    return NextResponse.json({ ok: true, deleted, costAlerts, skipped: "ZERNIO_API_KEY is missing" })
+
+  // Zernio's bill per client, once a day (free read-outs only).
+  const costs = await readZernioCosts(db).catch((error) => {
+    console.error("[costs] Zernio read failed", error)
+    return null
+  })
 
   const now = new Date().toISOString()
   const totals = await syncAll(db)
@@ -53,5 +64,5 @@ export async function POST(request: Request) {
     .delete()
     .lt("received_at", new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString())
 
-  return NextResponse.json({ ok: true, ...totals, retriedEvents: retried, content, deleted })
+  return NextResponse.json({ ok: true, ...totals, retriedEvents: retried, content, deleted, costAlerts, costs })
 }
