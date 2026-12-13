@@ -28,7 +28,7 @@
   --color-cost-strength: var(--cost-strength);
   --color-cost-ai: var(--cost-ai);
   --color-ring: var(--ring);
-  /* Selected section tab (SectionTabs): dark surface, lavender icon, edge and count */
+  /* Selected section tab (SectionTabs): dark surface, lavender icon and count */
   --color-tab-active: var(--tab-active);
   --color-tab-active-foreground: var(--tab-active-foreground);
   --color-tab-active-caption: var(--tab-active-caption);

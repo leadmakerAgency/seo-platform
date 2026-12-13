@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
  * docs/design-system.md, "Section tabs". A tinted track holds equal cards: an icon standing
  * alone, the name in the heading font with an optional count, and a one-line description once
  * there is room. The selected card is a dark surface (`--tab-active`) with a lavender icon,
- * a lavender top edge and a lavender count chip. Small filters and view toggles inside a panel
+ * and a lavender count chip. Small filters and view toggles inside a panel
  * are not section tabs: they stay the small segmented tabs.
  *
  * A tab is a link (`href`, server-rendered so every section has its own URL) or a button
@@ -120,7 +120,6 @@ export function SectionTabs<K extends string>({
                   "bg-tab-active text-tab-active-foreground shadow-xs",
                   // Inset ring, so it never replaces the focus ring.
                   "dark:inset-ring-1 dark:inset-ring-tab-active-accent/20",
-                  "before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-tab-active-accent",
                 )
               : tab.locked
                 ? "cursor-not-allowed text-muted-foreground opacity-60"
