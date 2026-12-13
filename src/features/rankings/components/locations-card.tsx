@@ -131,15 +131,15 @@ export function LocationsCard({
         </p>
       )}
 
-      {home && (
-        <AddLocationDialog
-          open={adding}
-          onOpenChange={setAdding}
-          clientId={clientId}
-          homeLanguage={home.language}
-          keywordCount={keywords.length}
-        />
-      )}
+      {/* The first location becomes home (add_rank_market), so the dialog must open without one. */}
+      <AddLocationDialog
+        open={adding}
+        onOpenChange={setAdding}
+        clientId={clientId}
+        homeLanguage={home?.language ?? "en"}
+        keywordCount={keywords.length}
+        first={!home}
+      />
     </section>
   )
 }
@@ -481,16 +481,20 @@ function AddLocationDialog({
   clientId,
   homeLanguage,
   keywordCount,
+  first,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   clientId: string
   homeLanguage: string
   keywordCount: number
+  /** No location yet: this one becomes home, and Maps is on by default (local clients). */
+  first: boolean
 }) {
+  const startEngines: Engine[] = first ? ["google", "google_maps", "bing"] : ["google", "bing"]
   const [countryIso, setCountryIso] = useState("")
   const [place, setPlace] = useState<LocationOption | null>(null)
-  const [engines, setEngines] = useState<Engine[]>(["google", "bing"])
+  const [engines, setEngines] = useState<Engine[]>(startEngines)
   const [language, setLanguage] = useState(homeLanguage)
   const [checkAll, setCheckAll] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -499,7 +503,7 @@ function AddLocationDialog({
   const reset = () => {
     setCountryIso("")
     setPlace(null)
-    setEngines(["google", "bing"])
+    setEngines(startEngines)
     setLanguage(homeLanguage)
     setCheckAll(true)
     setError(null)
@@ -518,10 +522,11 @@ function AddLocationDialog({
     >
       <DialogContent className="sm:max-w-[520px]">
         <DialogHeader>
-          <DialogTitle>Add a location</DialogTitle>
+          <DialogTitle>{first ? "Add the home location" : "Add a location"}</DialogTitle>
           <DialogDescription>
-            Check the client&apos;s keywords from another country, or from a city in it. Results and
-            changes are kept apart for each location.
+            {first
+              ? "The country or city where the client wants customers most. All keywords are checked from here, and checks start on the client's weekly day."
+              : "Check the client's keywords from another country, or from a city in it. Results and changes are kept apart for each location."}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
@@ -557,14 +562,20 @@ function AddLocationDialog({
                     : `Rankings are checked, but search volumes and research aren't available in ${languageName(language)} here.`}
                 </FieldDescription>
               </Field>
-              <Label className="flex items-center gap-2 font-normal">
-                <Checkbox checked={checkAll} onCheckedChange={(v) => setCheckAll(Boolean(v))} />
-                Check all {formatNumber(keywordCount)} keywords here
-              </Label>
+              {!first && (
+                <Label className="flex items-center gap-2 font-normal">
+                  <Checkbox checked={checkAll} onCheckedChange={(v) => setCheckAll(Boolean(v))} />
+                  Check all {formatNumber(keywordCount)} keywords here
+                </Label>
+              )}
               <p className="text-[13px] text-muted-foreground">
-                {lookups > 0
-                  ? `Adds about ${engines.length} × ${formatNumber(keywordsHere)} = ${formatNumber(lookups)} lookups a week, about ${formatUsd(monthly)} a month. The first check starts in a few minutes.`
-                  : "No keywords are checked here until you pick some (Choose keywords)."}
+                {first
+                  ? lookups > 0
+                    ? `About ${engines.length} × ${formatNumber(keywordsHere)} = ${formatNumber(lookups)} lookups a week, about ${formatUsd(monthly)} a month. Checks run on the client's weekly day; use Check now for a first look sooner.`
+                    : "Keywords you add on the Keywords tab are checked from here every week."
+                  : lookups > 0
+                    ? `Adds about ${engines.length} × ${formatNumber(keywordsHere)} = ${formatNumber(lookups)} lookups a week, about ${formatUsd(monthly)} a month. The first check starts in a few minutes.`
+                    : "No keywords are checked here until you pick some (Choose keywords)."}
               </p>
             </>
           )}
