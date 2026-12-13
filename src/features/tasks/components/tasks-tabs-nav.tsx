@@ -1,9 +1,56 @@
-import Link from "next/link"
+import { CircleCheck, Clock, Inbox, UserRound, Users, type IconComponent } from "@/components/icons"
 
-import { formatNumber } from "@/lib/format"
-import { cn } from "@/lib/utils"
+import { SectionTabs, type SectionTab } from "@/components/common/section-tabs"
 import type { TaskCounts } from "../queries"
 import type { TaskView } from "../search-params"
+
+type TasksTab = TaskView | "requests"
+
+/** Name, icon and one-line description per Tasks section, for the shared section tabs. */
+export const TASKS_TAB_META: Record<
+  TasksTab,
+  { label: string; short: string; icon: IconComponent; description: string }
+> = {
+  mine: {
+    label: "My tasks",
+    short: "Mine",
+    icon: UserRound,
+    description: "Open tasks assigned to you",
+  },
+  team: { label: "Whole team", short: "Team", icon: Users, description: "Everyone's open tasks" },
+  waiting: {
+    label: "Waiting on client",
+    short: "Waiting",
+    icon: Clock,
+    description: "On hold until the client answers",
+  },
+  done: { label: "Done", short: "Done", icon: CircleCheck, description: "Finished tasks" },
+  requests: {
+    label: "Client requests",
+    short: "Requests",
+    icon: Inbox,
+    description: "What we asked clients for",
+  },
+}
+
+/** One Tasks tab for SectionTabs: a link (`href`) or an in-place filter (`onClick`). */
+export function tasksTab(
+  key: TasksTab,
+  to: { href: string } | { onClick: () => void },
+  count?: number,
+): SectionTab<TasksTab> {
+  const { label, short, icon, description } = TASKS_TAB_META[key]
+  return {
+    key,
+    label,
+    short,
+    icon,
+    description,
+    count,
+    countLabel: key === "requests" ? "open requests" : "open tasks",
+    ...to,
+  }
+}
 
 /**
  * The Tasks tab bar as plain links, for pages next to /tasks (Client requests).
@@ -14,74 +61,21 @@ export function TasksTabsNav({
   counts,
   requestCount,
 }: {
-  active: TaskView | "requests"
+  active: TasksTab
   counts?: TaskCounts
   requestCount: number
 }) {
-  const tabs: { key: TaskView | "requests"; label: string; href: string; count?: number }[] = [
-    { key: "mine", label: "My tasks", href: "/tasks?view=mine", count: counts?.mineOpen },
-    { key: "team", label: "Whole team", href: "/tasks?view=team", count: counts?.teamOpen },
-    {
-      key: "waiting",
-      label: "Waiting on client",
-      href: "/tasks?view=waiting",
-      count: counts?.waiting,
-    },
-    { key: "done", label: "Done", href: "/tasks?view=done" },
-    { key: "requests", label: "Client requests", href: "/tasks/requests", count: requestCount },
-  ]
-
   return (
-    <nav
-      aria-label="Which tasks"
-      className="flex w-fit max-w-full overflow-x-auto rounded-lg border bg-card p-0.5"
-    >
-      {tabs.map((tab) => (
-        <TabLink
-          key={tab.key}
-          href={tab.href}
-          label={tab.label}
-          count={tab.count}
-          active={tab.key === active}
-        />
-      ))}
-    </nav>
-  )
-}
-
-export function TabLink({
-  href,
-  label,
-  count,
-  active,
-}: {
-  href: string
-  label: string
-  count?: number
-  active: boolean
-}) {
-  return (
-    <Link
-      href={href}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "flex h-8 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap transition-colors",
-        active
-          ? "bg-foreground text-background dark:bg-muted dark:text-foreground dark:ring-1 dark:ring-input"
-          : "text-muted-foreground hover:bg-muted hover:text-foreground",
-      )}
-    >
-      {label}
-      {count !== undefined && (
-        <span
-          className={cn(
-            "rounded-sm px-1.5 text-xs tabular-nums",
-            active ? "bg-background/20 dark:bg-background" : "bg-muted",
-          )}
-        >
-          {formatNumber(count)}
-        </span>
-      )}
-    </Link>
+    <SectionTabs
+      label="Which tasks"
+      active={active}
+      tabs={[
+        tasksTab("mine", { href: "/tasks?view=mine" }, counts?.mineOpen),
+        tasksTab("team", { href: "/tasks?view=team" }, counts?.teamOpen),
+        tasksTab("waiting", { href: "/tasks?view=waiting" }, counts?.waiting),
+        tasksTab("done", { href: "/tasks?view=done" }),
+        tasksTab("requests", { href: "/tasks/requests" }, requestCount),
+      ]}
+    />
   )
 }

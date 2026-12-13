@@ -3,7 +3,8 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { Suspense } from "react"
 
-import { Plus } from "@/components/icons"
+import { MessageSquare, Plus, Send, Settings2, Star, type IconComponent } from "@/components/icons"
+import { SectionTabs } from "@/components/common/section-tabs"
 import { AccessGuard } from "@/components/layout/access-guard"
 import { PageHeader } from "@/components/layout/page-header"
 import { StatStripSkeleton } from "@/components/common/stat-strip"
@@ -21,13 +22,19 @@ import { parseReviewsParams, reviewsHref } from "@/features/reviews/search-param
 import { sendingChannels } from "@/features/reviews/send"
 import { getCurrentMember } from "@/lib/auth"
 import { hasZernioApiKey } from "@/lib/env.server"
-import { formatNumber, formatRelative } from "@/lib/format"
+import { formatRelative } from "@/lib/format"
 import { clientHref, findClientSection } from "@/lib/navigation"
 import { requestOrigin } from "@/lib/origin"
 import { can } from "@/lib/roles"
-import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Reviews" }
+
+const TAB_META: Record<Tab, { icon: IconComponent; description: string }> = {
+  reviews: { icon: Star, description: "Google and Facebook reviews, with replies" },
+  requests: { icon: Send, description: "Review requests sent to recent customers" },
+  feedback: { icon: MessageSquare, description: "What unhappy customers told the business" },
+  settings: { icon: Settings2, description: "Review links, messages and replies" },
+}
 
 type Props = PageProps<"/clients/[clientSlug]/reviews">
 
@@ -147,40 +154,18 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           </Notice>
         )}
 
-      <nav
-        aria-label="Reviews sections"
-        className="flex w-fit max-w-full overflow-x-auto rounded-lg border bg-card p-0.5"
-      >
-        {TABS.filter((t) => t !== "settings" || canRequest || canSettings).map((t) => {
-          const active = t === p.tab
-          return (
-            <Link
-              key={t}
-              href={reviewsHref(base, p, { tab: t })}
-              scroll={false}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex h-8 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap transition-colors",
-                active
-                  ? "bg-foreground text-background dark:bg-muted dark:text-foreground dark:ring-1 dark:ring-input"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {TAB_LABEL[t]}
-              {counts[t] !== undefined && (
-                <span
-                  className={cn(
-                    "rounded-sm px-1.5 text-xs tabular-nums",
-                    active ? "bg-background/20 dark:bg-background" : "bg-muted",
-                  )}
-                >
-                  {formatNumber(counts[t]!)}
-                </span>
-              )}
-            </Link>
-          )
-        })}
-      </nav>
+      <SectionTabs
+        label="Reviews sections"
+        active={p.tab}
+        tabs={TABS.filter((t) => t !== "settings" || canRequest || canSettings).map((t) => ({
+          key: t,
+          label: TAB_LABEL[t],
+          ...TAB_META[t],
+          href: reviewsHref(base, p, { tab: t }),
+          count: counts[t],
+          countLabel: t === "reviews" ? "without a reply" : t === "feedback" ? "open" : undefined,
+        }))}
+      />
 
       <Suspense
         key={`${p.tab}-${p.show}-${p.status}-${p.feedback}-${p.limit}`}

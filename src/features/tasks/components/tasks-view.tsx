@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, ListChecks, Search, SearchX, X } from "@/com
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react"
 
+import { SectionTabs } from "@/components/common/section-tabs"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -56,7 +57,7 @@ import {
   TaskMeta,
   TaskStatusBadge,
 } from "./task-bits"
-import { TabLink } from "./tasks-tabs-nav"
+import { tasksTab } from "./tasks-tabs-nav"
 
 const ALL = "all"
 
@@ -172,58 +173,27 @@ export function TasksView({
   const from = total === 0 ? 0 : (params.page - 1) * TASKS_PAGE_SIZE + 1
   const to = Math.min(params.page * TASKS_PAGE_SIZE, total)
 
-  const tabs: { view: TaskView; label: string; count?: number }[] = [
-    { view: "mine", label: "My tasks", count: counts.mineOpen },
-    ...(canSeeTeam ? [{ view: "team" as const, label: "Whole team", count: counts.teamOpen }] : []),
-    { view: "waiting", label: "Waiting on client", count: counts.waiting },
-    { view: "done", label: "Done" },
+  const tabs: { view: TaskView; count?: number }[] = [
+    { view: "mine", count: counts.mineOpen },
+    ...(canSeeTeam ? [{ view: "team" as const, count: counts.teamOpen }] : []),
+    { view: "waiting", count: counts.waiting },
+    { view: "done" },
   ]
 
   return (
     <div className="flex flex-col gap-3">
-      <div
-        role="tablist"
-        aria-label="Which tasks"
-        className="flex w-fit max-w-full overflow-x-auto rounded-lg border bg-card p-0.5"
-      >
-        {tabs.map((tab) => {
-          const active = params.view === tab.view
-          return (
-            <button
-              key={tab.view}
-              role="tab"
-              aria-selected={active}
-              onClick={() => go({ view: tab.view, task: undefined })}
-              className={cn(
-                "flex h-8 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap transition-colors",
-                active
-                  ? "bg-foreground text-background dark:bg-muted dark:text-foreground dark:ring-1 dark:ring-input"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {tab.label}
-              {tab.count !== undefined && (
-                <span
-                  className={cn(
-                    "rounded-sm px-1.5 text-xs tabular-nums",
-                    active ? "bg-background/20 dark:bg-background" : "bg-muted",
-                  )}
-                >
-                  {formatNumber(tab.count)}
-                </span>
-              )}
-            </button>
-          )
-        })}
-        {requestCount !== undefined && (
-          <TabLink
-            href="/tasks/requests"
-            label="Client requests"
-            count={requestCount}
-            active={false}
-          />
-        )}
-      </div>
+      <SectionTabs
+        label="Which tasks"
+        active={params.view}
+        tabs={[
+          ...tabs.map((tab) =>
+            tasksTab(tab.view, { onClick: () => go({ view: tab.view, task: undefined }) }, tab.count),
+          ),
+          ...(requestCount !== undefined
+            ? [tasksTab("requests", { href: "/tasks/requests" }, requestCount)]
+            : []),
+        ]}
+      />
 
       <Toolbar params={params} onChange={go} canSeeTeam={canSeeTeam} members={members} />
 

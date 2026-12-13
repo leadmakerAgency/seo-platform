@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation"
 import { after } from "next/server"
 import { Suspense } from "react"
 
+import { SectionTabs } from "@/components/common/section-tabs"
 import { AccessGuard } from "@/components/layout/access-guard"
 import { PageHeader } from "@/components/layout/page-header"
 import { Button } from "@/components/ui/button"
@@ -12,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { getClientBySlug } from "@/features/clients/queries"
 import type { Db } from "@/features/connections/sync"
 import { ConfirmProvider } from "@/features/content/components/confirm"
+import { CONTENT_TAB_META } from "@/features/content/components/section-tabs"
 import { MediaLibrary } from "@/features/content/components/media-library"
 import { SettingsForm } from "@/features/content/components/settings-form"
 import { PlanBoard, type PlanItem } from "@/features/content/components/plan-board"
@@ -46,11 +48,9 @@ import { agencyMonth } from "@/lib/dates"
 import { OverviewRefresher } from "@/features/overview/components/overview-refresher"
 import { getCurrentMember } from "@/lib/auth"
 import { hasAnthropicKey, hasZernioApiKey } from "@/lib/env.server"
-import { formatNumber } from "@/lib/format"
 import { clientHref, findClientSection } from "@/lib/navigation"
 import { can } from "@/lib/roles"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
-import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Content" }
 
@@ -288,31 +288,18 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
 
       <ProgressStrip progress={data.progress} href={href} />
 
-      <nav aria-label="Content sections" className="flex w-fit max-w-full overflow-x-auto rounded-lg border bg-card p-0.5">
-        {TABS.map((t) => {
-          const active = t === q.tab
-          const count = t === "posts" ? data.progress.scheduledPosts : t === "articles" ? data.progress.scheduledArticles : undefined
-          return (
-            <Link
-              key={t}
-              href={href({ tab: t, status: null, view: null, d: null, q: null, platform: null, page: null })}
-              scroll={false}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex h-8 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap transition-colors",
-                active ? "bg-foreground text-background dark:bg-muted dark:text-foreground dark:ring-1 dark:ring-input" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {TAB_LABEL[t]}
-              {count ? (
-                <span className={cn("rounded-sm px-1.5 text-xs tabular-nums", active ? "bg-background/20 dark:bg-background" : "bg-muted")} title="Scheduled">
-                  {formatNumber(count)}
-                </span>
-              ) : null}
-            </Link>
-          )
-        })}
-      </nav>
+      <SectionTabs
+        label="Content sections"
+        active={q.tab}
+        tabs={TABS.map((t) => ({
+          key: t,
+          label: TAB_LABEL[t],
+          ...CONTENT_TAB_META[t],
+          href: href({ tab: t, status: null, view: null, d: null, q: null, platform: null, page: null }),
+          count: (t === "posts" ? data.progress.scheduledPosts : t === "articles" ? data.progress.scheduledArticles : 0) || undefined,
+          countLabel: "scheduled",
+        }))}
+      />
 
       {q.tab === "calendar" && (
         <PlanBoard

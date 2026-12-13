@@ -3,7 +3,17 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { Suspense } from "react"
 
-import { CircleAlert, Download, Plug } from "@/components/icons"
+import {
+  CircleAlert,
+  Database,
+  Download,
+  FileText,
+  GitCompareArrows,
+  History,
+  Plug,
+  type IconComponent,
+} from "@/components/icons"
+import { SectionTabs } from "@/components/common/section-tabs"
 import { StatStrip, StatStripSkeleton, type StatItem } from "@/components/common/stat-strip"
 import { AccessGuard } from "@/components/layout/access-guard"
 import { PageHeader } from "@/components/layout/page-header"
@@ -64,6 +74,12 @@ const TAB_LABEL: Record<Tab, string> = {
   redirects: "Redirects",
   schema: "Schema",
   history: "History",
+}
+const TAB_META: Record<Tab, { icon: IconComponent; description: string }> = {
+  pages: { icon: FileText, description: "Every page with its title, description and issues" },
+  redirects: { icon: GitCompareArrows, description: "Old links sent on to the right page" },
+  schema: { icon: Database, description: "Business details Google reads from the site" },
+  history: { icon: History, description: "Every change we made, with Undo" },
 }
 
 export default function OnPageSeoPage({ params, searchParams }: Props) {
@@ -292,30 +308,16 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
       )}
       {tabBlocked && site.status === "connected" && <Notice tone="warning">{tabBlocked}</Notice>}
 
-      <nav
-        aria-label="On-page SEO sections"
-        className="flex w-fit max-w-full overflow-x-auto rounded-lg border bg-card p-0.5"
-      >
-        {TABS.map((t) => {
-          const active = t === tab
-          return (
-            <Link
-              key={t}
-              href={href({ tab: t === "pages" ? null : t })}
-              scroll={false}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex h-8 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap transition-colors",
-                active
-                  ? "bg-foreground text-background dark:bg-muted dark:text-foreground dark:ring-1 dark:ring-input"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {TAB_LABEL[t]}
-            </Link>
-          )
-        })}
-      </nav>
+      <SectionTabs
+        label="On-page SEO sections"
+        active={tab}
+        tabs={TABS.map((t) => ({
+          key: t,
+          label: TAB_LABEL[t],
+          ...TAB_META[t],
+          href: href({ tab: t === "pages" ? null : t }),
+        }))}
+      />
 
       {tab === "pages" &&
         ((counts._all ?? 0) === 0 ? (

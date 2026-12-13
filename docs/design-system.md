@@ -218,13 +218,18 @@ run `npm run icons`.
 `input` ring, because a white block on graphite is too loud. Counts sit in a small `rounded-sm` chip. Ink, not violet, so
 the violet stays rare.
 
-**Mode switcher.** The large size of segmented tabs, for a choice that swaps the whole page
-(Backlinks: Standard / Shockwave AI / Manual Search, `features/backlinks/components/mode-tabs.tsx`).
-A `rounded-xl` bordered track in `muted`, equal segments with a 24 px icon standing alone, the
-name in the heading font (15 px semibold) and a one-line caption from `md` up. The active segment
-is solid ink; in dark it is a raised `card` segment with an `input` ring and a 2 px violet top
-edge. Inactive segments are muted text and lift to `card` on hover. Phones: icon over a short
-name. Use it only for page-level modes, never for filters (those are tabs or a `StatStrip`).
+**Section tabs.** The large tabs for sections that each swap the whole page: Rankings,
+Backlinks (modes), AI visibility, Content, On-page SEO, Reviews and Tasks. One component,
+`SectionTabs` (`src/components/common/section-tabs.tsx`); never hand-roll another. A `rounded-xl`
+bordered track in `muted`, equal cards with an icon standing alone, the name in the heading font
+(15 px semibold) with an optional count chip, and a one-line description once there is room
+(container queries; the more tabs, the later each step). The selected card is a dark surface
+(`--tab-active`: navy with a touch of violet in light, deep violet in dark) with a lavender icon,
+a 2 px lavender top edge and a lavender count chip (`--tab-active-accent`); text and caption pass
+AA on it. Inactive cards are muted text and lift to `card` on hover. Phones: icon over a short
+name, the track scrolls sideways when there are many. Each tab gets a plain one-line description.
+Use it only for page sections, never for filters or view toggles inside a panel (those are the
+small segmented tabs or a `StatStrip`).
 
 **Sidebar.** Tinted panel (`--sidebar`), the Shockwave mark and wordmark at the top. Items are
 32 px with the icon in muted ink. The active item: `sidebar-accent` background, ink text,

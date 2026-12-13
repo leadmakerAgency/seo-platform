@@ -28,6 +28,11 @@
   --color-cost-strength: var(--cost-strength);
   --color-cost-ai: var(--cost-ai);
   --color-ring: var(--ring);
+  /* Selected section tab (SectionTabs): dark surface, lavender icon, edge and count */
+  --color-tab-active: var(--tab-active);
+  --color-tab-active-foreground: var(--tab-active-foreground);
+  --color-tab-active-caption: var(--tab-active-caption);
+  --color-tab-active-accent: var(--tab-active-accent);
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
@@ -122,6 +127,13 @@
   --brand: oklch(0.47 0.22 300);
   --brand-soft: oklch(0.952 0.024 300);
 
+  /* Selected section tab: the navy ink with a touch of violet. Text 15:1, caption 9:1,
+     lavender accent 9:1 on it. */
+  --tab-active: oklch(0.255 0.068 284);
+  --tab-active-foreground: oklch(0.985 0.004 286);
+  --tab-active-caption: oklch(0.82 0.03 290);
+  --tab-active-accent: oklch(0.82 0.11 300);
+
   --success: oklch(0.5 0.115 158);
   --success-soft: oklch(0.955 0.035 160);
   --success-dot: oklch(0.63 0.15 155);
@@ -207,6 +219,13 @@
 
   --brand: oklch(0.79 0.12 300);
   --brand-soft: oklch(0.29 0.07 300);
+
+  /* Selected section tab: a deep violet surface (a white block on graphite is too loud).
+     Text 12.8:1, caption 7.9:1, accent 8:1 on it. */
+  --tab-active: oklch(0.3 0.072 296);
+  --tab-active-foreground: oklch(0.97 0.004 300);
+  --tab-active-caption: oklch(0.82 0.03 300);
+  --tab-active-accent: oklch(0.84 0.11 300);
 
   --success: oklch(0.78 0.13 158);
   --success-soft: oklch(0.28 0.05 160);

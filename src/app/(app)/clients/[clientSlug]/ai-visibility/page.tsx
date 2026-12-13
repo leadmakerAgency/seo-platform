@@ -1,9 +1,9 @@
 import { CircleAlert, Loader2 } from "@/components/icons"
 import type { Metadata } from "next"
-import Link from "next/link"
 import { notFound } from "next/navigation"
 import { Suspense } from "react"
 
+import { SectionTabs } from "@/components/common/section-tabs"
 import { StatStripSkeleton } from "@/components/common/stat-strip"
 import { AccessGuard } from "@/components/layout/access-guard"
 import { PageHeader } from "@/components/layout/page-header"
@@ -17,6 +17,7 @@ import { FilterBar } from "@/features/ai-visibility/components/filter-bar"
 import { ExportMenu, RunNowButton } from "@/features/ai-visibility/components/header-actions"
 import { OverviewTab } from "@/features/ai-visibility/components/overview-tab"
 import { PromptsTab } from "@/features/ai-visibility/components/prompts-tab"
+import { AIV_TAB_META } from "@/features/ai-visibility/components/section-tabs"
 import { BudgetForm, SettingsForm } from "@/features/ai-visibility/components/settings-tab"
 import { SetupGate } from "@/features/ai-visibility/components/setup-gate"
 import { SourcesTab } from "@/features/ai-visibility/components/sources-tab"
@@ -32,10 +33,9 @@ import { OverviewRefresher } from "@/features/overview/components/overview-refre
 import { getCurrentMember } from "@/lib/auth"
 import { agencyMonth, agencyToday } from "@/lib/dates"
 import { hasDataForSeo } from "@/lib/env.server"
-import { formatNumber, formatRelative } from "@/lib/format"
+import { formatRelative } from "@/lib/format"
 import { clientHref, findClientSection } from "@/lib/navigation"
 import { can } from "@/lib/roles"
-import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "AI visibility" }
 
@@ -137,25 +137,18 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
       )}
 
       {(setupDone || project) && (
-        <nav aria-label="AI visibility sections" className="flex w-fit max-w-full overflow-x-auto rounded-lg border bg-card p-0.5">
-          {TABS.map((t) => {
-            const locked = !setupDone && DATA_TABS.includes(t)
-            const isActive = t === tab
-            const cls = cn(
-              "flex h-8 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap transition-colors",
-              isActive ? "bg-foreground text-background dark:bg-muted dark:text-foreground dark:ring-1 dark:ring-input" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              locked && "pointer-events-none opacity-50",
-            )
-            return locked ? (
-              <span key={t} className={cls} aria-disabled="true" title="Finish the setup first">{TAB_LABEL[t]}</span>
-            ) : (
-              <Link key={t} href={aivHref(base, p, { tab: t, sheet: null, view: null, q: null })} scroll={false} aria-current={isActive ? "page" : undefined} className={cls}>
-                {TAB_LABEL[t]}
-                {tabCount[t] !== undefined && <span className={cn("rounded-sm px-1.5 text-xs tabular-nums", isActive ? "bg-background/20 dark:bg-background" : "bg-muted")}>{formatNumber(tabCount[t]!)}</span>}
-              </Link>
-            )
-          })}
-        </nav>
+        <SectionTabs
+          label="AI visibility sections"
+          active={tab}
+          tabs={TABS.map((t) => ({
+            key: t,
+            label: TAB_LABEL[t],
+            ...AIV_TAB_META[t],
+            href: aivHref(base, p, { tab: t, sheet: null, view: null, q: null }),
+            count: tabCount[t],
+            locked: !setupDone && DATA_TABS.includes(t) ? "Finish the setup first" : undefined,
+          }))}
+        />
       )}
 
       {setupDone && ["overview", "chats", "sources", "brands"].includes(tab) && project && (
