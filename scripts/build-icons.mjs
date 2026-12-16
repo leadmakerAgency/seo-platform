@@ -133,6 +133,7 @@ const ICONS = {
   Pencil: "Edit2",
   PenLine: "Edit",
   Hand: "PenAdd",
+  Highlighter: "Brush2",
   Eye: "Eye",
   EyeOff: "EyeSlash",
   ExternalLink: "ExportSquare",

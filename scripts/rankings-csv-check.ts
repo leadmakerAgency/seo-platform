@@ -45,6 +45,7 @@ const rank = (p: Partial<EngineRank>): EngineRank => ({
   previous: null,
   start: null,
   url: null,
+  previousUrl: null,
   checkedAt: null,
   history: [],
   localPack: null,

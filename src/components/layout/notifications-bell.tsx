@@ -96,6 +96,12 @@ function describe(n: NotificationItem) {
   if (n.kind === "review_feedback") {
     return `A customer of ${n.client?.name ?? "a client"} left private feedback`
   }
+  if (n.kind === "keyword_dropped") {
+    return `A keyword disappeared from its target page on ${n.client?.name ?? "a client"}'s website`
+  }
+  if (n.kind === "site_unreadable") {
+    return `${n.client?.name ?? "A client"}'s website can't be read, so keywords can't be found on it`
+  }
   if (n.kind === "cost_spike") {
     return `${n.client?.name ?? "A client"} cost more than twice its usual amount this month`
   }
@@ -134,6 +140,8 @@ function hrefFor(n: NotificationItem) {
     return clientHref(n.client.slug, "ai-visibility")
   }
   if (n.kind === "site_connection_problem" && n.client) return clientHref(n.client.slug, "connections")
+  if (n.kind === "keyword_dropped" && n.client) return `${clientHref(n.client.slug, "rankings")}?tab=keywords&show=dropped`
+  if (n.kind === "site_unreadable" && n.client) return `${clientHref(n.client.slug, "rankings")}?tab=site`
   if (n.kind === "rank_scan_finished" && n.client) return `${clientHref(n.client.slug, "rankings")}?tab=now`
   if (
     (n.kind === "content_failed" ||

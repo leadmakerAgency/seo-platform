@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Heading2,
   Heading3,
+  Highlighter,
   ImagePlus,
   Italic,
   Link2,
@@ -29,7 +30,7 @@ import {
 } from "@/components/icons"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react"
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
 
 import { ChipsInput } from "@/components/common/chips-input"
@@ -41,6 +42,8 @@ import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { compileKeywords } from "@/lib/keyword-match/match"
+import { emptyPageText, matchPage, pageWords } from "@/lib/keyword-match/zones"
 import { cn } from "@/lib/utils"
 import {
   deleteArticleDraft,
@@ -54,6 +57,10 @@ import {
   type ArticleInput,
 } from "../actions"
 import { articleChecks, META_MAX, SEO_TITLE_MAX, slugify, STATUS_META, wordsOf } from "../constants"
+import { setKeywordTarget } from "@/features/keyword-placement/actions"
+import { ArticleKeywords, Contains, type OtherTarget } from "@/features/keyword-placement/components/article-keywords"
+import { docZones, jumpToKeyword, KeywordMarks, setKeywordMarks } from "@/features/keyword-placement/components/keyword-marks"
+import { useHighlight } from "@/features/keyword-placement/components/use-highlight"
 import { listWpCategories, type WpCategory } from "@/features/wp-connector/on-page-actions"
 import type { ArticleFull, ConnectorSiteLite, ContentEvent, ContentSettings, GitSiteLite, MediaRow } from "../queries"
 import { formatInZone, utcToZoned, zonedToUtc, zoneLabel } from "../time"
@@ -68,6 +75,9 @@ type Keyword = { id: string; phrase: string }
 
 const AUTOSAVE_MS = 10_000
 
+/** Stands for a focus keyword typed by hand that isn't tracked. */
+const FREE_FOCUS = "focus"
+
 export function ArticleEditor({
   clientId,
   listHref,
@@ -76,6 +86,10 @@ export function ArticleEditor({
   article,
   media,
   keywords,
+  keywordLang = "en",
+  rankingsHref,
+  keywordTargets = {},
+  canSetTargets = false,
   settings,
   hasWordPress,
   gitSites = [],
@@ -91,6 +105,12 @@ export function ArticleEditor({
   article: ArticleFull | null
   media: MediaRow[]
   keywords: Keyword[]
+  /** The language tracked keywords are matched in. */
+  keywordLang?: string
+  rankingsHref: string
+  /** The page each tracked keyword is meant for, by keyword id. */
+  keywordTargets?: Record<string, OtherTarget>
+  canSetTargets?: boolean
   settings: ContentSettings
   hasWordPress: boolean
   /** Connected Git sites (Sveltia / Decap): the other place articles can go. */
@@ -207,6 +227,7 @@ export function ArticleEditor({
       }),
       Image.configure({ inline: false }),
       Placeholder.configure({ placeholder: "Write the article…" }),
+      KeywordMarks,
     ],
     content: article?.bodyHtml ?? "",
     editorProps: { attributes: { class: "article-body min-h-[420px] px-1 py-2", "aria-label": "Article text" } },
@@ -320,8 +341,39 @@ export function ArticleEditor({
     focusKeyword: focus,
     seoTitle,
     metaDescription: meta,
+    lang: keywordLang,
   })
   const words = wordsOf(html)
+
+  // Tracked keywords: the yellow marks (painted by the editor, never saved) and the side panel.
+  const [highlight, setHighlight] = useHighlight()
+  const typedFocus = useDeferredValue(focus.trim())
+  const focusId =
+    keywordId ?? (typedFocus ? (keywords.find((k) => k.phrase.trim().toLowerCase() === typedFocus.toLowerCase())?.id ?? FREE_FOCUS) : null)
+  const target = focusId ? (keywordTargets[focusId] ?? null) : null
+  const isTarget = Boolean(target && id && target.articleId === id)
+  const compiled = useMemo(
+    () => compileKeywords(focusId === FREE_FOCUS ? [...keywords, { id: FREE_FOCUS, phrase: typedFocus }] : keywords, keywordLang),
+    [keywords, focusId, typedFocus, keywordLang],
+  )
+  useEffect(() => {
+    if (editor) setKeywordMarks(editor, { keywords: compiled, focusId, lang: keywordLang, on: highlight })
+  }, [editor, compiled, focusId, keywordLang, highlight])
+  // Counting waits for a quiet moment, so typing stays smooth in long articles.
+  const quietHtml = useDeferredValue(html)
+  const body = useMemo(
+    () => ({ html: quietHtml, page: editor ? docZones(editor.state.doc) : emptyPageText() }),
+    [editor, quietHtml],
+  )
+  const hits = useMemo(
+    () =>
+      matchPage(
+        { ...body.page, h1: title ? [title] : [], seoTitle: seoTitle || null, meta: meta || null },
+        compiled,
+        { path: slug, lang: keywordLang },
+      ),
+    [body, title, seoTitle, meta, slug, compiled, keywordLang],
+  )
   const publishAt = date && time ? zonedToUtc(date, time, tz) : null
   const version = Math.max(article?.version ?? 0, savedVersion ?? 0)
   const changedSinceSent =
@@ -446,9 +498,14 @@ export function ArticleEditor({
           placeholder="Article title"
           className="min-h-0 resize-none border-0 px-1 text-2xl font-semibold tracking-tight shadow-none focus-visible:ring-0 md:text-3xl"
         />
+        {highlight && (
+          <div className="-mt-3 px-1">
+            <Contains keywords={compiled} hits={hits} zone="h1" />
+          </div>
+        )}
 
         <div className="rounded-lg border bg-card">
-          {editor && !readOnly && <Toolbar editor={editor} clientId={clientId} />}
+          {editor && !readOnly && <Toolbar editor={editor} clientId={clientId} highlight={highlight} onHighlight={setHighlight} />}
           <div className="px-4 py-2">
             <EditorContent editor={editor} />
           </div>
@@ -739,7 +796,9 @@ export function ArticleEditor({
 
         <Panel title="Search appearance">
           <SeoField id="seo-title" label="SEO title" value={seoTitle} max={SEO_TITLE_MAX} hardMax={70} disabled={readOnly} onChange={field(setSeoTitle)} placeholder={title} />
+          {highlight && <Contains keywords={compiled} hits={hits} zone="seo_title" />}
           <SeoField id="meta" label="Meta description" value={meta} max={META_MAX} hardMax={170} disabled={readOnly} onChange={field(setMeta)} multiline />
+          {highlight && <Contains keywords={compiled} hits={hits} zone="meta" />}
           <div className="rounded-md border bg-background p-3">
             <p className="truncate text-xs text-muted-foreground">
               {isGit && gitSite?.siteUrl && gitSite.urlPattern
@@ -929,6 +988,33 @@ export function ArticleEditor({
           )}
         </Panel>
 
+        <ArticleKeywords
+          keywords={compiled}
+          tracked={keywords.length}
+          focusId={focusId}
+          hits={hits}
+          words={pageWords(body.page)}
+          on={highlight}
+          onToggle={setHighlight}
+          onJump={(kid) => {
+            const k = compiled.find((c) => c.id === kid)
+            if (editor && k) jumpToKeyword(editor, k, keywordLang)
+          }}
+          otherTarget={isTarget ? null : target}
+          isTarget={isTarget}
+          onMakeTarget={
+            canSetTargets && id && focusId && focusId !== FREE_FOCUS && !target
+              ? () =>
+                  start(async () => {
+                    const r = await setKeywordTarget(focusId, { articleId: id })
+                    if (r.ok) toast.success("Target page saved")
+                    else toast.error(r.error)
+                  })
+              : null
+          }
+          rankingsHref={rankingsHref}
+        />
+
         <Panel title="Before you publish">
           <ul className="flex flex-col gap-1.5 text-sm">
             {checks.map((c) => (
@@ -1064,7 +1150,7 @@ function SeoPasteStep({
 // Toolbar
 // ---------------------------------------------------------------------------
 
-function Toolbar({ editor, clientId }: { editor: Editor; clientId: string }) {
+function Toolbar({ editor, clientId, highlight, onHighlight }: { editor: Editor; clientId: string; highlight: boolean; onHighlight: (on: boolean) => void }) {
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -1117,6 +1203,10 @@ function Toolbar({ editor, clientId }: { editor: Editor; clientId: string }) {
       </Tool>
       <Tool label="Redo" disabled={!state.canRedo} onClick={() => c().redo().run()}>
         <Redo2 />
+      </Tool>
+      <Sep />
+      <Tool label="Highlight tracked keywords" active={highlight} onClick={() => onHighlight(!highlight)}>
+        <Highlighter />
       </Tool>
     </div>
   )

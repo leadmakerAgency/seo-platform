@@ -23,7 +23,7 @@ function onboardingHost(request: NextRequest) {
   const { pathname } = request.nextUrl
   // The LeadMaker Connector's help page and zip are linked from the wizard, and review requests
   // link customers to /r/<token>: public, no session.
-  if (pathname === "/connector" || pathname.startsWith("/downloads/") || REVIEW_PAGE.test(pathname) || REPORT_PAGE.test(pathname)) {
+  if (pathname === "/connector" || pathname === "/bot" || pathname.startsWith("/downloads/") || REVIEW_PAGE.test(pathname) || REPORT_PAGE.test(pathname)) {
     const response = NextResponse.next()
     for (const [key, value] of Object.entries(PRIVATE_HEADERS)) response.headers.set(key, value)
     return response

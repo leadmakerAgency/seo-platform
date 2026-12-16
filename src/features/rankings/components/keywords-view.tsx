@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowDownUp, ArrowUpRight, ChevronDown, ChevronUp, Search, TriangleAlert } from "@/components/icons"
+import { ArrowDownUp, ArrowUpRight, ChevronDown, ChevronUp, Search, Target, TriangleAlert } from "@/components/icons"
 import Link from "next/link"
 import { useMemo, useState } from "react"
 
@@ -8,6 +8,9 @@ import { StatStrip, type StatItem } from "@/components/common/stat-strip"
 import { StatusTag } from "@/components/common/status"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { KeywordPlaces } from "@/features/keyword-placement/components/keyword-places"
+import type { KeywordPlacement, Placement } from "@/features/keyword-placement/types"
+import { ISSUE, issuesOf, onTarget, placeSummary, type PlacementIssue } from "@/features/keyword-placement/warnings"
 import { csvFileName } from "@/lib/csv"
 import { countryShort, displayUrl, formatDate, formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -20,7 +23,7 @@ import { Difficulty, formatUsd, formatVolume, IntentTag, Position } from "./bits
 import { ReplaceKeywordDialog, StopTrackingDialog, type ReplaceOption } from "./keyword-dialogs"
 import { PositionChart } from "./position-chart"
 
-export type KeywordFilter = "all" | "top3" | "top10" | "missing" | "maps3" | "weak"
+export type KeywordFilter = "all" | "top3" | "top10" | "missing" | "maps3" | "weak" | PlacementIssue
 
 /** A warning before removing a keyword the latest ranking scan says is worth keeping. */
 function keepWarning(k: TrackedKeyword): string | null {
@@ -70,6 +73,9 @@ export function KeywordsView({
   clientSlug,
   locations = null,
   notHere = [],
+  clientId,
+  placement,
+  contentHref,
 }: {
   keywords: TrackedKeyword[]
   engines: Engine[]
@@ -87,7 +93,17 @@ export function KeywordsView({
   locations?: LocationsContext | null
   /** Tracked keywords not checked in the location shown. */
   notHere?: TrackedKeyword[]
+  clientId: string
+  /** Where each keyword is on the client's site (docs/plans/keyword-placement). */
+  placement: Placement
+  contentHref: string
 }) {
+  const ready = placement.read > 0
+  const places = useMemo(() => new Map(placement.keywords.map((p) => [p.id, p])), [placement])
+  const issues = useMemo(
+    () => new Map(keywords.map((k) => [k.id, issuesOf(places.get(k.id), ready, k.engines.google)])),
+    [keywords, places, ready],
+  )
   const active = locations?.markets.find((m) => m.id === locations.activeId) ?? null
   // Keeps the picked location in every link of this tab.
   const marketQuery = active && !active.isHome ? `&market=${active.slug}` : ""
@@ -160,6 +176,13 @@ export function KeywordsView({
           return inRange(k.engines.google_maps?.position, 3)
         case "weak":
           return k.weak.length > 0
+        case "dropped":
+        case "target_missing":
+        case "competing":
+        case "other_ranks":
+        case "not_on_site":
+        case "no_target":
+          return issues.get(k.id)?.includes(filter) ?? false
         default:
           return true
       }
@@ -187,14 +210,14 @@ export function KeywordsView({
       if (typeof va === "string" && typeof vb === "string") return va.localeCompare(vb) * sort.dir
       return ((va as number) - (vb as number)) * sort.dir
     })
-  }, [keywords, filter, query, sort])
+  }, [keywords, filter, query, sort, issues])
 
   const open = keywords.find((k) => k.id === openId) ?? null
 
   function header(key: SortKey, label: string, align: "left" | "right" = "right") {
     const active = sort.key === key
     return (
-      <th className={cn("px-3 py-2 font-medium", align === "right" ? "text-right" : "text-left")} aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+      <th key={key} className={cn("px-3 py-2 font-medium", align === "right" ? "text-right" : "text-left")} aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
         <button
           type="button"
           onClick={() =>
@@ -225,6 +248,8 @@ export function KeywordsView({
     <div className="flex flex-col gap-4">
       {keywords.length > 0 && <StatStrip items={stats} label="Filter keywords by position" />}
 
+      <PlacementFilters issues={issues} filter={filter} href={href} />
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="relative w-full max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -253,25 +278,26 @@ export function KeywordsView({
             shown={{
               count: rows.length,
               fileName: csvFileName(clientSlug, `tracked-keywords${csvPlace}-${filter === "all" ? "filtered" : filter}`),
-              get: () => trackedKeywordsCsv(rows, engines, country),
+              get: () => trackedKeywordsCsv(rows, engines, country, places),
             }}
             all={{
               count: keywords.length,
               fileName: csvFileName(clientSlug, `tracked-keywords${csvPlace}`),
-              get: () => trackedKeywordsCsv(keywords, engines, country),
+              get: () => trackedKeywordsCsv(keywords, engines, country, places),
             }}
           />
         </div>
       </div>
 
       <div className="overflow-x-auto rounded-lg border bg-card">
-        <table className="w-full min-w-[760px] text-sm">
+        <table className="w-full min-w-[880px] text-sm">
           <thead className="bg-muted text-xs text-muted-foreground">
             <tr>
               {header("phrase", "Keyword", "left")}
               {engines.map((e) => header(e, ENGINE_META[e].short))}
               {header("volume", "Searches/mo")}
               {header("difficulty", "Difficulty")}
+              <th className="px-3 py-2 text-left font-medium">On the site</th>
               <th className="px-3 py-2 text-left font-medium">Ranking page</th>
             </tr>
           </thead>
@@ -328,6 +354,9 @@ export function KeywordsView({
                 <td className="px-3 py-2 text-right align-top">
                   <Difficulty value={k.difficulty} />
                 </td>
+                <td className="px-3 py-2 align-top">
+                  <OnSite placement={places.get(k.id)} ready={ready} issues={issues.get(k.id) ?? []} onOpen={() => setOpenId(k.id)} />
+                </td>
                 <td className="max-w-[220px] px-3 py-2 align-top">
                   {k.engines.google?.url ? (
                     <a
@@ -346,7 +375,7 @@ export function KeywordsView({
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={engines.length + 4} className="px-3 py-6 text-sm text-muted-foreground">
+                <td colSpan={engines.length + 5} className="px-3 py-6 text-sm text-muted-foreground">
                   No keywords match. <Link href={`${baseHref}?tab=keywords${marketQuery}`} scroll={false} className="text-brand hover:underline">Show all</Link>
                 </td>
               </tr>
@@ -369,11 +398,91 @@ export function KeywordsView({
               suggested={suggested[open.id] ?? null}
               onClose={() => setOpenId(null)}
               locations={locations}
+              places={
+                places.has(open.id) ? (
+                  <KeywordPlaces
+                    key={open.id}
+                    clientId={clientId}
+                    keywordId={open.id}
+                    placement={places.get(open.id)!}
+                    ready={ready}
+                    issues={issues.get(open.id) ?? []}
+                    rankingUrl={open.engines.google?.url ?? null}
+                    canManage={canManage}
+                    contentHref={contentHref}
+                  />
+                ) : null
+              }
             />
           )}
         </SheetContent>
       </Sheet>
     </div>
+  )
+}
+
+/** Which keywords need a place on the site: quiet links, only for what there is. */
+function PlacementFilters({
+  issues,
+  filter,
+  href,
+}: {
+  issues: Map<string, PlacementIssue[]>
+  filter: KeywordFilter
+  href: (f: KeywordFilter) => string
+}) {
+  const all = [...issues.values()].flat()
+  const kinds = (Object.keys(ISSUE) as PlacementIssue[]).map((i) => ({ i, n: all.filter((x) => x === i).length })).filter((x) => x.n > 0)
+  if (!kinds.length) return null
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-[13px]" role="group" aria-label="Filter keywords by their place on the site">
+      <span className="mr-1 text-muted-foreground">On the site:</span>
+      {kinds.map(({ i, n }) => (
+        <Link
+          key={i}
+          href={href(i)}
+          scroll={false}
+          aria-current={filter === i ? "true" : undefined}
+          title={ISSUE[i].help}
+          className={cn(
+            "rounded-full border bg-card px-2.5 py-0.5 hover:bg-muted",
+            filter === i && "border-brand bg-brand-soft text-brand hover:bg-brand-soft",
+          )}
+        >
+          {ISSUE[i].label} <span className="tabular-nums">{n}</span>
+        </Link>
+      ))}
+    </div>
+  )
+}
+
+/** The "On the site" cell: how many pages have the keyword, its target page, and the first problem. */
+function OnSite({
+  placement: p,
+  ready,
+  issues,
+  onOpen,
+}: {
+  placement: KeywordPlacement | undefined
+  ready: boolean
+  issues: PlacementIssue[]
+  onOpen: () => void
+}) {
+  if (!p) return <span className="text-muted-foreground">—</span>
+  const loud = issues.find((i) => i !== "no_target" && i !== "not_on_site")
+  const good = !loud && p.target?.kind === "page" && onTarget(p)
+  return (
+    <button type="button" onClick={onOpen} className="flex flex-col items-start gap-1 text-left outline-none hover:underline focus-visible:underline">
+      <span className={cn("flex items-center gap-1 whitespace-nowrap tabular-nums", p.pages === 0 && "text-muted-foreground")}>
+        {placeSummary(p, ready)}
+        {good && (
+          <span title="On its target page">
+            <Target className="size-3.5 text-success" aria-label="On its target page" />
+          </span>
+        )}
+      </span>
+      {loud && <StatusTag tone={ISSUE[loud].tone}>{ISSUE[loud].label}</StatusTag>}
+    </button>
   )
 }
 
@@ -386,6 +495,7 @@ function KeywordDetails({
   suggested,
   onClose,
   locations,
+  places,
 }: {
   k: TrackedKeyword
   engines: Engine[]
@@ -395,6 +505,8 @@ function KeywordDetails({
   suggested: ReplaceOption | null
   onClose: () => void
   locations: LocationsContext | null
+  /** "Where it appears". */
+  places: React.ReactNode
 }) {
   const google = k.engines.google
   const features = google?.features.filter((f) => f !== "organic") ?? []
@@ -475,6 +587,8 @@ function KeywordDetails({
             )
           })}
         </div>
+
+        {places}
 
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Position by week</h3>

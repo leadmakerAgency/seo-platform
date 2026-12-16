@@ -33,6 +33,7 @@ export function PagesTable({
   siteParam,
   csvName,
   keywords,
+  found = {},
   canEdit,
   editBlocked,
 }: {
@@ -45,6 +46,8 @@ export function PagesTable({
   siteParam: string | null
   csvName: string
   keywords: string[]
+  /** Tracked keywords found on each page, by WordPress id (features/keyword-placement). */
+  found?: Record<number, string[]>
   canEdit: boolean
   editBlocked: string | null
 }) {
@@ -256,6 +259,12 @@ export function PagesTable({
                       {r.noindex ? " · noindex" : ""}
                       {r.url ? ` · ${r.url.replace(/^https?:\/\/[^/]+/, "") || "/"}` : ""}
                     </span>
+                    {found[r.wpId]?.length > 0 && (
+                      <span className="block truncate text-xs text-muted-foreground" title={`Tracked keywords on this page: ${found[r.wpId].join(", ")}`}>
+                        Keywords: {found[r.wpId].slice(0, 3).join(", ")}
+                        {found[r.wpId].length > 3 ? ` +${found[r.wpId].length - 3}` : ""}
+                      </span>
+                    )}
                     <span className="mt-1 block @2xl:hidden">
                       <IssueTags issues={r.issues} max={2} />
                     </span>
@@ -356,7 +365,7 @@ export function PagesTable({
         key={open?.wpId ?? "closed"}
         page={open}
         site={site}
-        keywords={keywords}
+        keywords={open ? [...new Set([...(found[open.wpId] ?? []).filter((k) => keywords.includes(k)), ...keywords])] : keywords}
         canEdit={canEdit}
         editBlocked={editBlocked}
         onOpenChange={(o) => !o && setOpenId(null)}

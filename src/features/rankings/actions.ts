@@ -10,6 +10,7 @@ import { hasDataForSeo } from "@/lib/env.server"
 import type { Json } from "@/lib/supabase/database.types"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
+import { placementSoon } from "@/features/keyword-placement/soon"
 import { processResearchRuns } from "./research"
 import { startRankScansSoon } from "./scan"
 import { candidatesCsv, scanCsv } from "./csv"
@@ -98,7 +99,10 @@ export async function addKeywords(
     })
     if (placeError) console.error("[rankings] could not set keyword locations", placeError.message)
   }
-  if ((r.added ?? []).length) startRunsSoon()
+  if ((r.added ?? []).length) {
+    startRunsSoon()
+    placementSoon(clientId)
+  }
   refresh()
   return { ok: true, data: { added: r.added?.length ?? 0, skipped: r.skipped ?? [] } }
 }
@@ -127,6 +131,7 @@ export async function replaceKeyword(keywordId: string, phrase: string): Promise
   const { error } = await supabase.rpc("replace_keyword", { p_keyword_id: keywordId, p_new_phrase: clean })
   if (error) return { ok: false, error: dbError(error, "Couldn't replace the keyword. Try again.") }
   startRunsSoon()
+  placementSoon()
   refresh()
   return { ok: true }
 }
@@ -146,6 +151,7 @@ export async function trackCandidate(clientId: string, keywordNorm: string, mark
   })
   if (error) return { ok: false, error: dbError(error, "Couldn't track it. Try again.") }
   startRunsSoon()
+  placementSoon(clientId)
   refresh()
   return { ok: true }
 }
@@ -355,6 +361,7 @@ export async function trackScanKeywords(
   }
   const r = (data ?? {}) as { added?: unknown[]; skipped?: unknown[] }
   startRunsSoon()
+  placementSoon(clientId)
   refresh()
   return { ok: true, data: { added: r.added?.length ?? 0, skipped: r.skipped?.length ?? 0 } }
 }

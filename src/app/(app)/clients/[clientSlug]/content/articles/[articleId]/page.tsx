@@ -12,7 +12,8 @@ import { ItemPanels } from "@/features/content/components/item-panels"
 import { getComments, getContentTeam, getLabels, getVersions } from "@/features/content/upgrade-queries"
 import { hasAnthropicKey } from "@/lib/env.server"
 import { ConfirmProvider } from "@/features/content/components/confirm"
-import { getArticle, getContentBase, getEvents, getKeywordChoices, getMedia } from "@/features/content/queries"
+import { getArticle, getContentBase, getEvents, getKeywordChoices, getKeywordLanguage, getMedia } from "@/features/content/queries"
+import { getPlacement } from "@/features/keyword-placement/queries"
 import { getCurrentMember } from "@/lib/auth"
 import { clientHref, findClientSection } from "@/lib/navigation"
 import { can } from "@/lib/roles"
@@ -42,7 +43,7 @@ async function Body({ params }: Pick<Props, "params">) {
   const canWrite = can(member.role, "content.write")
   if (isNew && !canWrite) notFound()
 
-  const [article, base, media, keywords, events, labels, team, comments, versions] = await Promise.all([
+  const [article, base, media, keywords, events, labels, team, comments, versions, keywordLang, placement] = await Promise.all([
     isNew ? Promise.resolve(null) : getArticle(client.id, articleId),
     getContentBase(client.id),
     getMedia(client.id),
@@ -52,7 +53,20 @@ async function Body({ params }: Pick<Props, "params">) {
     getContentTeam(),
     isNew ? Promise.resolve([]) : getComments("article", articleId),
     isNew ? Promise.resolve([]) : getVersions("article", articleId),
+    getKeywordLanguage(client.id),
+    getPlacement(client.id),
   ])
+  const keywordTargets = Object.fromEntries(
+    placement.keywords.flatMap(({ id, target: t }) =>
+      t
+        ? [[id, {
+            label: t.title,
+            href: t.kind === "article" ? `${clientHref(client.slug, "content")}/articles/${t.article_id}` : t.url,
+            articleId: t.article_id,
+          }]]
+        : [],
+    ),
+  )
   const nowIso = new Date().toISOString()
   if (!isNew && !article) notFound()
   const list = clientHref(client.slug, "content")
@@ -74,6 +88,10 @@ async function Body({ params }: Pick<Props, "params">) {
         article={article}
         media={media}
         keywords={keywords}
+        keywordLang={keywordLang}
+        rankingsHref={clientHref(client.slug, "rankings")}
+        keywordTargets={keywordTargets}
+        canSetTargets={can(member.role, "rankings.manage")}
         settings={base.settings}
         hasWordPress={base.wordpress.length > 0}
         gitSites={base.gitSites}

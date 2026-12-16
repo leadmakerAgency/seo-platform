@@ -251,6 +251,15 @@ or 560 px (portal). The wording stays LeadMaker's.
 
 ---
 
+### Keyword marks
+
+Tracked keywords in text are marked like a highlighter pen: `.kw-mark` (light yellow,
+`--keyword`), `.kw-mark-focus` (stronger, `--keyword-focus`) for the main keyword, and
+`.kw-mark-close` (dotted underline, `--keyword-line`) for close matches. Text keeps its normal
+colour (above 7:1 in both themes). A mark always has a title naming the keyword, and a list
+beside the text says the same, so colour is never the only sign. Yellow means "keyword" only:
+warnings keep the `warning` tone.
+
 ## 6. Rules for new code
 
 - Use tokens (`bg-card`, `text-muted-foreground`, `text-brand`, `bg-warning-soft`...), never

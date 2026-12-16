@@ -88,6 +88,14 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   `dfs_finalize_runs`, service role). Never show a not-found position as 0, never mix partial
   checks into trends, and never spend without the budget check in the database. Plan:
   `docs/plans/rankings/`.
+- **Keyword placement** (Rankings → Keywords "On the site" and the On the site tab, article editor
+  marks): one matcher for everything, `src/lib/keyword-match/` (browser and server; change its
+  rules only with a test in `tests/`, run `npm test`). The yellow marks are ProseMirror decorations
+  (`keyword-marks.ts`): never make them a Tiptap mark or node, they must not reach `body_html`.
+  Client pages are read only through `features/keyword-placement/fetch.ts` (own site only, private
+  addresses refused, robots.txt, one request a second) and their text is untrusted: show it as
+  text, never as HTML. Results are written only by the job functions of `0113`; a keyword's target
+  page only by `set_keyword_target`. Plan: `docs/plans/keyword-placement/00-plan.md`.
 - **Costs** (`/costs`, admins only): every paid call must carry its client and run: DataForSEO
   through `src/lib/dataforseo/client.ts` with `clientId` and `ref`, Claude through
   `src/lib/ai/claude.ts` with `clientId`. The `feature` of a DataForSEO call comes from the

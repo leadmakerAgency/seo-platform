@@ -238,6 +238,10 @@ export function describeActivity(entry: ActivityLike): string {
       return `stopped tracking the keyword “${str(m.phrase)}”${str(m.reason) ? ` (${str(m.reason)})` : ""}`
     case "keyword.replaced":
       return `replaced the keyword “${str(m.from)}” with “${str(m.to)}”`
+    case "keyword.target_set":
+      return `set the target page of “${str(m.phrase)}” to ${str(m.to)}`
+    case "keyword.target_cleared":
+      return `cleared the target page of “${str(m.phrase)}”`
     case "keyword.research_finished":
       return `ran keyword research${str(m.place) ? ` for ${place(m.place)}` : ""}: ${num(m.saved) || 0} keywords scored${Number(m.new) ? `, ${num(m.new)} new` : ""}`
     case "rank.check_requested":

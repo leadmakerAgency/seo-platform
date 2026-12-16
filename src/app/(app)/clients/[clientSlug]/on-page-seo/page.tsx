@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/layout/page-header"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { getClientBySlug } from "@/features/clients/queries"
+import { getKeywordsByWpPage } from "@/features/keyword-placement/queries"
 import { HistoryList } from "@/features/wp-connector/components/on-page/history-list"
 import { PagesTable } from "@/features/wp-connector/components/on-page/pages-table"
 import { RedirectsPanel } from "@/features/wp-connector/components/on-page/redirects-panel"
@@ -174,7 +175,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     page: Math.max(1, Math.min(500, Number.parseInt(one(search.page) ?? "1", 10) || 1)),
   }
 
-  const [counts, data, changes, keywords, redirects, schema] = await Promise.all([
+  const [counts, data, changes, keywords, redirects, schema, found] = await Promise.all([
     getIssueCounts(site.id),
     tab === "pages" ? getOnPageRows(site.id, filter) : Promise.resolve(null),
     tab === "history" ? getOnPageChanges(site.id, { limit: 200 }) : Promise.resolve(null),
@@ -183,6 +184,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     tab === "schema"
       ? getSchemaView({ id: client.id, name: client.name }, site.id, site.homeUrl)
       : Promise.resolve(null),
+    tab === "pages" ? getKeywordsByWpPage(client.id, site.id) : Promise.resolve({}),
   ])
 
   const href = (over: Record<string, string | null>) => {
@@ -349,6 +351,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
                 siteParam={sites.length > 1 ? site.id : null}
                 csvName={`${client.slug}-on-page-seo`}
                 keywords={keywords}
+                found={found}
                 canEdit={canEdit}
                 editBlocked={editBlocked}
               />

@@ -32,6 +32,7 @@ import { slugify, type TargetSettings } from "./constants"
 import { cleanArticleHtml, htmlToText } from "./sanitize"
 import { bodyFor, loadPost, localIssues, NEEDS_APPROVAL, sendPostWith } from "./send-post"
 import { articleStatusOf, setupWordPress, storeArticle, storePost, zernioProblem } from "./server"
+import { placementSoon } from "@/features/keyword-placement/soon"
 import { gitDelete, gitPublishNow, gitSchedule, gitUnpublish, gitUpdate } from "@/features/git-sites/article"
 import { wpcDelete, wpcPublishNow, wpcSchedule, wpcUnpublish, wpcUpdate } from "@/features/wp-connector/article"
 import { getMediaRows, type MediaRow } from "./queries"
@@ -472,6 +473,7 @@ export async function saveArticle(
     } as unknown as Json,
   })
   if (error) return { ok: false, error: dbMessage(error, "Couldn't save the article. Try again.") }
+  placementSoon(clientId)
   return { ok: true, data: data as { id: string; version: number; status: string } }
 }
 

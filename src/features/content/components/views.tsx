@@ -285,6 +285,7 @@ export function ArticlesList({
   gitSites = [],
   connectorSites = [],
   connectionsHref,
+  keywordCounts = {},
 }: {
   list: Page<ArticleRow>
   filter: PostFilter
@@ -299,6 +300,8 @@ export function ArticlesList({
   gitSites?: GitSiteLite[]
   connectorSites?: ConnectorSiteLite[]
   connectionsHref: string
+  /** Tracked keywords found in each article, by article id. */
+  keywordCounts?: Record<string, number>
 }) {
   const sites = [
     ...connectorSites.map((w) => w.label),
@@ -394,7 +397,14 @@ export function ArticlesList({
                       {several && <span className="block truncate text-xs text-muted-foreground">{labelOf(a)}</span>}
                       {a.lastError && <span className="block truncate text-xs text-danger">{a.lastError}</span>}
                     </td>
-                    <td className="max-w-[180px] truncate px-3 py-2.5 text-muted-foreground">{a.focusKeyword ?? "–"}</td>
+                    <td className="max-w-[180px] px-3 py-2.5 text-muted-foreground">
+                      <span className="block truncate">{a.focusKeyword ?? "–"}</span>
+                      {keywordCounts[a.id] > 0 && (
+                        <span className="block text-xs" title="Tracked keywords found in the article">
+                          {keywordCounts[a.id]} tracked {keywordCounts[a.id] === 1 ? "keyword" : "keywords"}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{formatNumber(a.wordCount)}</td>
                     <td className="px-3 py-2.5">
                       <span className="flex flex-wrap items-center gap-1.5">

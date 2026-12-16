@@ -1,3 +1,4 @@
+import type { KeywordPlacement } from "@/features/keyword-placement/types"
 import { toCsv } from "@/lib/csv"
 import { countryShort } from "@/lib/format"
 import { difficultyWord, ENGINE_META, INTENT_META, intentOf, NOT_FOUND, SOURCE_LABELS, type Engine } from "./constants"
@@ -42,7 +43,13 @@ const KEYWORD_SOURCE: Record<string, string> = {
 }
 
 /** Rankings → Keywords (tracked keywords), one block of columns per engine the client tracks. */
-export function trackedKeywordsCsv(rows: TrackedKeyword[], engines: Engine[], country: string | null): string {
+export function trackedKeywordsCsv(
+  rows: TrackedKeyword[],
+  engines: Engine[],
+  country: string | null,
+  /** Where each keyword is on the site (left out when that isn't known). */
+  places?: Map<string, KeywordPlacement>,
+): string {
   const head = ["Keyword", "Service", "Score", "Weak because", "Ranking scan"]
   for (const e of engines) {
     const l = ENGINE_META[e].label
@@ -51,6 +58,7 @@ export function trackedKeywordsCsv(rows: TrackedKeyword[], engines: Engine[], co
     if (e === "google") head.push("In AI Overview")
   }
   head.push("City searches / month", nationalHeader(country), "Difficulty", "Intent", "CPC (USD)", "Last checked", "Added on", "Added from")
+  if (places) head.push("Pages with it", "Drafts with it", "Target page", "In the target page's SEO title")
 
   const lines = rows.map((k) => {
     const out: unknown[] = [k.phrase, k.topic ?? "", k.score, k.weak.join("; "), verdictLabel(k.scan?.verdict)]
@@ -77,6 +85,11 @@ export function trackedKeywordsCsv(rows: TrackedKeyword[], engines: Engine[], co
       day(k.addedAt),
       KEYWORD_SOURCE[k.source] ?? k.source,
     )
+    if (places) {
+      const p = places.get(k.id)
+      const t = p?.target
+      out.push(p?.pages ?? "", p?.drafts ?? "", t ? (t.url ?? t.title) : "", t ? (t.hit?.zones.seo_title?.exact ?? 0) > 0 : "")
+    }
     return out
   })
   return toCsv(head, lines)

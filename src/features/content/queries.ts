@@ -728,6 +728,19 @@ export async function getKeywordChoices(clientId: string) {
   return (data ?? []).map((k) => ({ id: k.id, phrase: k.phrase }))
 }
 
+/** The language keywords are matched in: the home search location's. */
+export async function getKeywordLanguage(clientId: string): Promise<string> {
+  const db = await createSupabaseServerClient()
+  const { data } = await db
+    .from("rank_markets")
+    .select("language_code")
+    .eq("client_id", clientId)
+    .eq("is_home", true)
+    .is("archived_at", null)
+    .maybeSingle()
+  return data?.language_code ?? "en"
+}
+
 // ---------------------------------------------------------------------------
 // Media
 // ---------------------------------------------------------------------------

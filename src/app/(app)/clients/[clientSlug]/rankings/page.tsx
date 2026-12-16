@@ -11,6 +11,10 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { getClientBySlug } from "@/features/clients/queries"
+import { PAGE_FILTERS, SitePagesView, type PageFilter } from "@/features/keyword-placement/components/site-pages-view"
+import { SiteScanSettings } from "@/features/keyword-placement/components/site-scan-settings"
+import { getPlacement, getSiteScan } from "@/features/keyword-placement/queries"
+import { ISSUE, type PlacementIssue } from "@/features/keyword-placement/warnings"
 import { OverviewRefresher } from "@/features/overview/components/overview-refresher"
 import { formatCheckDay } from "@/features/rankings/components/bits"
 import { AddKeywordsDialog, CheckNowButton } from "@/features/rankings/components/keyword-dialogs"
@@ -37,7 +41,7 @@ import { suggestSwaps } from "@/features/rankings/scoring"
 import { ensureRankSettings } from "@/features/rankings/setup"
 import { getCurrentMember } from "@/lib/auth"
 import type { Db } from "@/lib/dataforseo/client"
-import { hasDataForSeo } from "@/lib/env.server"
+import { hasDataForSeo, isWpConnectorEnabled } from "@/lib/env.server"
 import { countryName, formatNumber } from "@/lib/format"
 import { clientHref, findClientSection } from "@/lib/navigation"
 import { can } from "@/lib/roles"
@@ -53,7 +57,7 @@ const VERDICT_PARAMS: Verdict[] = ["keep", "quick_win", "brand", "watch", "skip"
 const SOURCE_PARAMS: (ScanSource | "several")[] = ["dataforseo", "search_console", "google_business", "several"]
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
-const FILTERS: KeywordFilter[] = ["all", "top3", "top10", "missing", "maps3", "weak"]
+const FILTERS: KeywordFilter[] = ["all", "top3", "top10", "missing", "maps3", "weak", ...(Object.keys(ISSUE) as PlacementIssue[])]
 
 export default function RankingsPage({ params, searchParams }: Props) {
   return (
@@ -90,7 +94,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
 
   const rawTab = one(search.tab)
   const tab: Tab =
-    rawTab === "research" ? "research" : rawTab === "now" ? "now" : rawTab === "settings" && canManage ? "settings" : "keywords"
+    rawTab === "research" ? "research" : rawTab === "now" ? "now" : rawTab === "site" ? "site" : rawTab === "settings" && canManage ? "settings" : "keywords"
   const rawFilter = one(search.show) as KeywordFilter | undefined
   const filter: KeywordFilter = rawFilter && FILTERS.includes(rawFilter) ? rawFilter : "all"
   const showDismissed = tab === "research" && one(search.dismissed) === "1"
@@ -99,7 +103,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   // home by default); Settings lists them all.
   const md = await getMarkets(client.id)
   const home = md.markets.find((m) => m.isHome) ?? null
-  const perMarket = tab !== "settings"
+  const perMarket = tab !== "settings" && tab !== "site"
   const rawMarket = perMarket ? one(search.market) : undefined
   const market = (rawMarket && md.markets.find((m) => m.slug === rawMarket)) || home
   const several = md.markets.length > 1
@@ -112,11 +116,13 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   // The picked location's own name ("Phoenix", "United States"), for "searches a month in …".
   const marketPlace = market ? placeShort(market.locationName) : null
 
-  const [data, research, budget, dismissed] = await Promise.all([
+  const [data, research, budget, dismissed, placement, siteScan] = await Promise.all([
     getRankingsData(client.id, marketPlace, market, here),
     getResearchData(client.id, market?.id ?? null),
     tab === "settings" && isAdmin ? getBudgetStatus() : Promise.resolve(null),
     showDismissed ? getDismissed(client.id, market?.id ?? null) : Promise.resolve(null),
+    getPlacement(client.id),
+    tab === "site" || tab === "settings" ? getSiteScan(client.id) : Promise.resolve(null),
   ])
 
   const base = clientHref(client.slug, "rankings")
@@ -132,7 +138,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
 
   // Rankings → Ranking now (and its settings section).
   const { data: site } =
-    tab === "now" || tab === "settings"
+    tab === "now" || tab === "settings" || tab === "site"
       ? await (await createSupabaseServerClient()).from("clients").select("website").eq("id", client.id).maybeSingle()
       : { data: null }
   const scanOverview =
@@ -236,6 +242,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   const tabs: { id: Tab; count?: number }[] = [
     { id: "keywords", count: data.keywords.length + data.notHere.length },
     { id: "now" },
+    { id: "site" },
     { id: "research", count: swaps.length || undefined },
     ...(canManage ? [{ id: "settings" as const }] : []),
   ]
@@ -312,7 +319,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
       )}
 
       <RankingsSectionTabs base={base} active={tab} tabs={tabs} keep={marketQuery} />
-      {tab !== "settings" && locations && <MarketSwitcher ctx={locations} baseHref={base} tab={tab} />}
+      {perMarket && locations && <MarketSwitcher ctx={locations} baseHref={base} tab={tab} />}
 
       {tab === "keywords" &&
         (data.keywords.length === 0 && data.notHere.length === 0 ? (
@@ -354,8 +361,26 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
             clientSlug={client.slug}
             locations={locations}
             notHere={data.notHere}
+            clientId={client.id}
+            placement={placement}
+            contentHref={clientHref(client.slug, "content")}
           />
         ))}
+
+      {tab === "site" && siteScan && (
+        <SitePagesView
+          clientId={client.id}
+          scan={siteScan}
+          keywords={[...data.keywords, ...data.notHere].map((k) => ({ id: k.id, phrase: k.phrase }))}
+          lang={home?.language ?? "en"}
+          canManage={canManage}
+          hasWebsite={Boolean(site?.website)}
+          filter={PAGE_FILTERS.includes(one(search.show) as PageFilter) ? (one(search.show) as PageFilter) : "all"}
+          baseHref={base}
+          contentHref={clientHref(client.slug, "content")}
+          onPageHref={isWpConnectorEnabled() || isAdmin ? clientHref(client.slug, "on-page-seo") : null}
+        />
+      )}
 
       {tab === "now" && scanOverview && (
         <ScanView
@@ -419,12 +444,13 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
                 connectionsHref={connectionsHref}
               />
             )}
+            <SiteScanSettings clientId={client.id} settings={siteScan?.settings ?? null} />
           </div>
         ) : (
           <Notice tone="warning">The settings couldn&apos;t be created. Reload the page to try again.</Notice>
         ))}
 
-      {(data.openRun || researchRunning || scanOverview?.open) && <OverviewRefresher every={15_000} />}
+      {(data.openRun || researchRunning || scanOverview?.open || (tab === "site" && (siteScan?.run?.state === "queued" || siteScan?.run?.state === "reading"))) && <OverviewRefresher every={15_000} />}
     </>
   )
 }

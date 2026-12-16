@@ -5316,6 +5316,102 @@ export type Database = {
           },
         ]
       }
+      keyword_article_hits: {
+        Row: {
+          article_id: string
+          client_id: string
+          close: number
+          early: boolean
+          exact: number
+          keyword_id: string
+          level: string
+          matched_at: string
+          quotes: Json
+          zones: Json
+        }
+        ComputedFields: never
+        Insert: {
+          article_id: string
+          client_id: string
+          close?: number
+          early?: boolean
+          exact?: number
+          keyword_id: string
+          level: string
+          matched_at?: string
+          quotes?: Json
+          zones?: Json
+        }
+        Update: {
+          article_id?: string
+          client_id?: string
+          close?: number
+          early?: boolean
+          exact?: number
+          keyword_id?: string
+          level?: string
+          matched_at?: string
+          quotes?: Json
+          zones?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "keyword_article_hits_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: false
+            referencedRelation: "content_articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_article_hits_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_article_hits_keyword_id_fkey"
+            columns: ["keyword_id"]
+            isOneToOne: false
+            referencedRelation: "keywords"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      keyword_article_queue: {
+        Row: {
+          article_id: string
+          client_id: string
+          queued_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          article_id: string
+          client_id: string
+          queued_at?: string
+        }
+        Update: {
+          article_id?: string
+          client_id?: string
+          queued_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "keyword_article_queue_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: true
+            referencedRelation: "content_articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_article_queue_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       keyword_candidates: {
         Row: {
           client_id: string
@@ -5536,6 +5632,134 @@ export type Database = {
         }
         Relationships: []
       }
+      keyword_page_hits: {
+        Row: {
+          client_id: string
+          close: number
+          early: boolean
+          exact: number
+          first_seen_at: string
+          keyword_id: string
+          level: string
+          matched_at: string
+          page_id: string
+          quotes: Json
+          zones: Json
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          close?: number
+          early?: boolean
+          exact?: number
+          first_seen_at?: string
+          keyword_id: string
+          level: string
+          matched_at?: string
+          page_id: string
+          quotes?: Json
+          zones?: Json
+        }
+        Update: {
+          client_id?: string
+          close?: number
+          early?: boolean
+          exact?: number
+          first_seen_at?: string
+          keyword_id?: string
+          level?: string
+          matched_at?: string
+          page_id?: string
+          quotes?: Json
+          zones?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "keyword_page_hits_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_page_hits_keyword_id_fkey"
+            columns: ["keyword_id"]
+            isOneToOne: false
+            referencedRelation: "keywords"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_page_hits_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: false
+            referencedRelation: "site_pages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      keyword_placement_events: {
+        Row: {
+          actor_id: string | null
+          client_id: string
+          created_at: string
+          id: number
+          keyword_id: string
+          kind: string
+          meta: Json
+          page_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          client_id: string
+          created_at?: string
+          id?: never
+          keyword_id: string
+          kind: string
+          meta?: Json
+          page_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          client_id?: string
+          created_at?: string
+          id?: never
+          keyword_id?: string
+          kind?: string
+          meta?: Json
+          page_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "keyword_placement_events_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_placement_events_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_placement_events_keyword_id_fkey"
+            columns: ["keyword_id"]
+            isOneToOne: false
+            referencedRelation: "keywords"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_placement_events_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: false
+            referencedRelation: "site_pages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       keyword_ranks: {
         Row: {
           check_id: string
@@ -5700,6 +5924,12 @@ export type Database = {
           phrase: string
           replaced_by: string | null
           source: Database["public"]["Enums"]["keyword_source"]
+          target_article_id: string | null
+          target_page_id: string | null
+          target_set_at: string | null
+          target_set_by: string | null
+          target_url: string | null
+          target_url_key: string | null
           topic: string | null
           tracked: boolean
         }
@@ -5717,6 +5947,12 @@ export type Database = {
           phrase: string
           replaced_by?: string | null
           source?: Database["public"]["Enums"]["keyword_source"]
+          target_article_id?: string | null
+          target_page_id?: string | null
+          target_set_at?: string | null
+          target_set_by?: string | null
+          target_url?: string | null
+          target_url_key?: string | null
           topic?: string | null
           tracked?: boolean
         }
@@ -5733,6 +5969,12 @@ export type Database = {
           phrase?: string
           replaced_by?: string | null
           source?: Database["public"]["Enums"]["keyword_source"]
+          target_article_id?: string | null
+          target_page_id?: string | null
+          target_set_at?: string | null
+          target_set_by?: string | null
+          target_url?: string | null
+          target_url_key?: string | null
           topic?: string | null
           tracked?: boolean
         }
@@ -5763,6 +6005,27 @@ export type Database = {
             columns: ["replaced_by"]
             isOneToOne: false
             referencedRelation: "keywords"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keywords_target_article_id_fkey"
+            columns: ["target_article_id"]
+            isOneToOne: false
+            referencedRelation: "content_articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keywords_target_page_id_fkey"
+            columns: ["target_page_id"]
+            isOneToOne: false
+            referencedRelation: "site_pages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keywords_target_set_by_fkey"
+            columns: ["target_set_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
             referencedColumns: ["id"]
           },
         ]
@@ -7214,6 +7477,311 @@ export type Database = {
           },
         ]
       }
+      site_page_texts: {
+        Row: {
+          client_id: string
+          links: Json
+          page_id: string
+          updated_at: string
+          zones: Json
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          links?: Json
+          page_id: string
+          updated_at?: string
+          zones: Json
+        }
+        Update: {
+          client_id?: string
+          links?: Json
+          page_id?: string
+          updated_at?: string
+          zones?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_page_texts_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "site_page_texts_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: true
+            referencedRelation: "site_pages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      site_pages: {
+        Row: {
+          article_id: string | null
+          canonical_url: string | null
+          client_id: string
+          cut: boolean
+          etag: string | null
+          failures: number
+          fingerprint: string | null
+          first_seen_at: string
+          gone_at: string | null
+          h1: string | null
+          hidden_at: string | null
+          http_status: number | null
+          id: string
+          kind: string
+          lang: string | null
+          last_changed_at: string | null
+          last_modified: string | null
+          last_read_at: string | null
+          meta_description: string | null
+          next_read_at: string | null
+          noindex: boolean
+          path: string
+          priority: number
+          seo_title: string | null
+          sources: string[]
+          state: string
+          url: string
+          url_key: string
+          via: string | null
+          words: number | null
+          wp_connection_id: string | null
+          wp_id: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          article_id?: string | null
+          canonical_url?: string | null
+          client_id: string
+          cut?: boolean
+          etag?: string | null
+          failures?: number
+          fingerprint?: string | null
+          first_seen_at?: string
+          gone_at?: string | null
+          h1?: string | null
+          hidden_at?: string | null
+          http_status?: number | null
+          id?: string
+          kind?: string
+          lang?: string | null
+          last_changed_at?: string | null
+          last_modified?: string | null
+          last_read_at?: string | null
+          meta_description?: string | null
+          next_read_at?: string | null
+          noindex?: boolean
+          path?: string
+          priority?: number
+          seo_title?: string | null
+          sources?: string[]
+          state?: string
+          url: string
+          url_key: string
+          via?: string | null
+          words?: number | null
+          wp_connection_id?: string | null
+          wp_id?: number | null
+        }
+        Update: {
+          article_id?: string | null
+          canonical_url?: string | null
+          client_id?: string
+          cut?: boolean
+          etag?: string | null
+          failures?: number
+          fingerprint?: string | null
+          first_seen_at?: string
+          gone_at?: string | null
+          h1?: string | null
+          hidden_at?: string | null
+          http_status?: number | null
+          id?: string
+          kind?: string
+          lang?: string | null
+          last_changed_at?: string | null
+          last_modified?: string | null
+          last_read_at?: string | null
+          meta_description?: string | null
+          next_read_at?: string | null
+          noindex?: boolean
+          path?: string
+          priority?: number
+          seo_title?: string | null
+          sources?: string[]
+          state?: string
+          url?: string
+          url_key?: string
+          via?: string | null
+          words?: number | null
+          wp_connection_id?: string | null
+          wp_id?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_pages_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: false
+            referencedRelation: "content_articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "site_pages_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "site_pages_wp_connection_id_fkey"
+            columns: ["wp_connection_id"]
+            isOneToOne: false
+            referencedRelation: "wp_connections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      site_scan_runs: {
+        Row: {
+          attempts: number
+          changed: number
+          client_id: string
+          created_at: string
+          error: string | null
+          failed: number
+          finished_at: string | null
+          found: number
+          id: string
+          read: number
+          requested_by: string | null
+          state: string
+          trigger: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          changed?: number
+          client_id: string
+          created_at?: string
+          error?: string | null
+          failed?: number
+          finished_at?: string | null
+          found?: number
+          id?: string
+          read?: number
+          requested_by?: string | null
+          state?: string
+          trigger: string
+        }
+        Update: {
+          attempts?: number
+          changed?: number
+          client_id?: string
+          created_at?: string
+          error?: string | null
+          failed?: number
+          finished_at?: string | null
+          found?: number
+          id?: string
+          read?: number
+          requested_by?: string | null
+          state?: string
+          trigger?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_scan_runs_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "site_scan_runs_requested_by_fkey"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      site_scan_settings: {
+        Row: {
+          client_id: string
+          enabled: boolean
+          extra_sitemaps: string[]
+          last_scan_at: string | null
+          left_out: number
+          lock_id: string | null
+          locked_at: string | null
+          next_scan_at: string | null
+          page_limit: number
+          problem: string | null
+          problem_notified_at: string | null
+          rematch_at: string | null
+          rematch_lock_at: string | null
+          skip_patterns: string[]
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          enabled?: boolean
+          extra_sitemaps?: string[]
+          last_scan_at?: string | null
+          left_out?: number
+          lock_id?: string | null
+          locked_at?: string | null
+          next_scan_at?: string | null
+          page_limit?: number
+          problem?: string | null
+          problem_notified_at?: string | null
+          rematch_at?: string | null
+          rematch_lock_at?: string | null
+          skip_patterns?: string[]
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          client_id?: string
+          enabled?: boolean
+          extra_sitemaps?: string[]
+          last_scan_at?: string | null
+          left_out?: number
+          lock_id?: string | null
+          locked_at?: string | null
+          next_scan_at?: string | null
+          page_limit?: number
+          problem?: string | null
+          problem_notified_at?: string | null
+          rematch_at?: string | null
+          rematch_lock_at?: string | null
+          skip_patterns?: string[]
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_scan_settings_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: true
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "site_scan_settings_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       social_accounts: {
         Row: {
           avatar_url: string | null
@@ -8413,6 +8981,15 @@ export type Database = {
         }
         Returns: string
       }
+      add_site_page: {
+        Args: {
+          p_client_id: string
+          p_path: string
+          p_url: string
+          p_url_key: string
+        }
+        Returns: string
+      }
       ai_search_quota: { Args: { p_client_id: string }; Returns: Json }
       aiv_brand_insight: {
         Args: {
@@ -8986,9 +9563,17 @@ export type Database = {
         Args: { p_handled: boolean; p_id: string; p_note: string }
         Returns: undefined
       }
+      hide_site_page: {
+        Args: { p_hidden: boolean; p_page_id: string }
+        Returns: undefined
+      }
       hit_rate_limit: {
         Args: { p_key: string; p_limit: number; p_window_seconds: number }
         Returns: boolean
+      }
+      keyword_article_store: {
+        Args: { p_article_id: string; p_hits: Json; p_queued_at?: string }
+        Returns: undefined
       }
       keyword_first_ranks: {
         Args: { p_client_id: string; p_market_id?: string }
@@ -9000,6 +9585,12 @@ export type Database = {
           market_id: string
         }[]
       }
+      keyword_placement: { Args: { p_client_id: string }; Returns: Json }
+      keyword_placement_summary: {
+        Args: { p_client_id: string }
+        Returns: Json
+      }
+      keyword_places: { Args: { p_keyword_id: string }; Returns: Json }
       link_content_idea: {
         Args: { p_id: string; p_item: string; p_kind: string }
         Returns: undefined
@@ -9281,6 +9872,7 @@ export type Database = {
         Args: { p_client_id: string; p_month: string }
         Returns: string
       }
+      request_site_scan: { Args: { p_client_id: string }; Returns: string }
       request_strength_check: {
         Args: { p_client_id: string; p_force?: boolean; p_ids?: string[] }
         Returns: Json
@@ -9452,6 +10044,10 @@ export type Database = {
         Args: { p: Json; p_client_id: string }
         Returns: undefined
       }
+      save_site_scan_settings: {
+        Args: { p: Json; p_client_id: string }
+        Returns: undefined
+      }
       send_aiv_source_to_backlinks: {
         Args: { p: Json; p_client_id: string }
         Returns: Json
@@ -9499,6 +10095,16 @@ export type Database = {
         }
         Returns: number
       }
+      set_keyword_target: {
+        Args: {
+          p_article_id?: string
+          p_keyword_id: string
+          p_page_id?: string
+          p_url?: string
+          p_url_key?: string
+        }
+        Returns: undefined
+      }
       set_review_intake: {
         Args: { p_client_id: string; p_on: boolean }
         Returns: string
@@ -9508,6 +10114,48 @@ export type Database = {
         Returns: number
       }
       setup_required: { Args: Record<PropertyKey, never>; Returns: boolean }
+      site_page_detail: { Args: { p_page_id: string }; Returns: Json }
+      site_page_store: {
+        Args: {
+          p: Json
+          p_hits?: Json
+          p_links?: Json
+          p_page_id: string
+          p_zones?: Json
+        }
+        Returns: undefined
+      }
+      site_pages_list: { Args: { p_client_id: string }; Returns: Json }
+      site_rematch_claim: { Args: { p_client_id?: string }; Returns: Json }
+      site_rematch_done: {
+        Args: { p_client_id: string; p_rematch_at: string }
+        Returns: undefined
+      }
+      site_rematch_store: {
+        Args: { p_client_id: string; p_items: Json }
+        Returns: undefined
+      }
+      site_scan_claim: { Args: { p_client_id?: string }; Returns: Json }
+      site_scan_found: {
+        Args: {
+          p_client_id: string
+          p_left_out: number
+          p_pages: Json
+          p_remove: string[]
+          p_run_id: string
+        }
+        Returns: number
+      }
+      site_scan_release: {
+        Args: {
+          p?: Json
+          p_client_id: string
+          p_done: boolean
+          p_lock: string
+          p_run_id: string
+        }
+        Returns: undefined
+      }
       skip_content_approval: {
         Args: { p_id: string; p_kind: string }
         Returns: undefined
@@ -9605,6 +10253,10 @@ export type Database = {
       }
       verify_reports_cron_token: { Args: { p_token: string }; Returns: boolean }
       verify_reviews_cron_token: { Args: { p_token: string }; Returns: boolean }
+      verify_site_scan_cron_token: {
+        Args: { p_token: string }
+        Returns: boolean
+      }
       verify_zernio_cron_token: { Args: { p_token: string }; Returns: boolean }
       withdraw_content_approval: {
         Args: { p_id: string; p_kind: string }
@@ -9815,6 +10467,8 @@ export type Database = {
         | "cost_spike"
         | "cost_x_spend"
         | "cost_over_budget"
+        | "keyword_dropped"
+        | "site_unreadable"
       onboarding_link_status: "active" | "revoked" | "expired"
       onboarding_status:
         | "not_started"
@@ -10226,6 +10880,8 @@ export const Constants = {
         "cost_spike",
         "cost_x_spend",
         "cost_over_budget",
+        "keyword_dropped",
+        "site_unreadable",
       ],
       onboarding_link_status: ["active", "revoked", "expired"],
       onboarding_status: [

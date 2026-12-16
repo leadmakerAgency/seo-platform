@@ -591,6 +591,37 @@ Plan: `docs/plans/client-delete.md`. Migrations `0098` (notification kinds) and 
   cascade; cost logs keep an empty client). A failure → `client_purge_failed` (retried after 20
   hours, `client_delete_failed` notification). The team history keeps `client.deleted`.
 
+## Keyword placement (where each keyword appears)
+
+Plan: `docs/plans/keyword-placement/00-plan.md`. Migrations `0111` (notification kinds), `0112`
+(tables), `0113` (functions, token), `0114` (schedule). Free: plain web requests only.
+
+- **Matcher** (`src/lib/keyword-match/`, pure, browser and server): `match.ts` finds **exact**
+  (words together, in order; case, accents, plurals, hyphens ignored) and **close** (all important
+  words in one sentence, with -ing/-ed forms) matches; `zones.ts` counts them per place (address,
+  SEO title, main heading, headings, text, meta, image text, links pointing here); `html.ts` turns
+  a page into those zones without menus, headers and footers. Language = the home search location's.
+  Tests: `npm test` (Node's runner; `tests/register.mjs` resolves `@/` and drops `server-only`).
+- **Article editor:** `KeywordMarks` paints decorations over the text (never saved or published);
+  the side panel counts with the same matcher. `content_articles` writes queue the article
+  (`keyword_article_queue`), matched after the save into `keyword_article_hits`.
+- **The job** (`features/keyword-placement/scan.ts`; `/api/cron/site-scan` every 10 minutes, and
+  `placementSoon()` right after a change): 1. queued articles; 2. clients whose keywords changed are
+  matched again from stored text (`site_scan_settings.rematch_at`, set by triggers on `keywords` and
+  `rank_markets`); 3. clients with pages due. A scan (`site_scan_runs`) first finds pages (sitemaps,
+  links, `wp_pages`, published articles, ranking URLs, added by hand; at most `page_limit`), then
+  reads each due page (`site_pages.next_read_at`) and stores its text (`site_page_texts`) and
+  matches (`keyword_page_hits`). Unchanged pages answer 304. One client is held by `lock_id` for 3
+  minutes after its last sign of life, so a stopped worker never blocks it.
+- **One row per real page:** `urlKey` folds scheme, "www.", trailing slash and tracking parameters;
+  a redirect or canonical to a listed page marks the row `moved`. A page is `gone` after two
+  not-founds. Blocked or JavaScript-only pages fall back to the Connector's `content.get`.
+- **Target page:** `keywords.target_page_id` / `target_article_id` / `target_url` (one at most), set
+  by `set_keyword_target`; a replacement keyword inherits it. Warnings are computed in
+  `warnings.ts`; only a keyword leaving its target page (`keyword_dropped`) and an unreadable site
+  (`site_unreadable`) notify (owner and managers, else admins).
+- **LeadMakerBot:** the reader's name; `/bot` (public, also on the onboarding host) explains it.
+
 ## Costs (admins)
 
 Plan: `docs/plans/pricing/00-plan.md`. Migrations `0108` (notification kinds), `0109`, `0110`.

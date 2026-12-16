@@ -15,6 +15,8 @@ export type EngineRank = {
   previous: number | null
   start: number | null
   url: string | null
+  /** The page that ranked at the check before. */
+  previousUrl: string | null
   checkedAt: string | null
   history: RankPoint[]
   localPack: number | null
@@ -195,6 +197,7 @@ export async function getRankingsData(
             previous: rows[1]?.r.position ?? null,
             start: start.get(`${k.id}:${engine}`) ?? null,
             url: latest.r.url,
+            previousUrl: rows[1]?.r.url ?? null,
             checkedAt: latest.check.checked_at,
             history: rows
               .map((x) => ({ at: x.check.checked_at!, position: x.r.position, full: x.check.scope === "full" }))

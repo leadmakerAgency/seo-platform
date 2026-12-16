@@ -1,5 +1,6 @@
 import type { Tone } from "@/components/common/status"
 import type { SocialPlatform } from "@/features/connections/constants"
+import { compileKeywords, findKeywords } from "@/lib/keyword-match/match"
 import type { Database } from "@/lib/supabase/database.types"
 
 export type ContentStatus = Database["public"]["Enums"]["content_status"]
@@ -257,17 +258,19 @@ export function articleChecks(a: {
   focusKeyword: string | null
   seoTitle: string | null
   metaDescription: string | null
+  /** The language the focus keyword is matched in. */
+  lang?: string | null
 }): { ok: boolean; label: string }[] {
   const words = wordsOf(a.bodyHtml)
-  const kw = a.focusKeyword?.trim().toLowerCase()
-  const firstPara = (/<p[^>]*>([\s\S]*?)<\/p>/i.exec(a.bodyHtml)?.[1] ?? "").replace(/<[^>]*>/g, "").toLowerCase()
+  const kw = compileKeywords([{ id: "focus", phrase: a.focusKeyword ?? "" }], a.lang)
+  const firstPara = (/<p[^>]*>([\s\S]*?)<\/p>/i.exec(a.bodyHtml)?.[1] ?? "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
   const imgs = [...a.bodyHtml.matchAll(/<img\b[^>]*>/gi)].map((m) => m[0])
   const meta = a.metaDescription?.trim().length ?? 0
   return [
     { ok: a.title.trim().length > 0, label: "Has a title" },
     { ok: words >= 300, label: `300 words or more (${words} now)` },
     { ok: a.featured, label: "Has a featured image" },
-    { ok: Boolean(kw && (a.title.toLowerCase().includes(kw) || firstPara.includes(kw))), label: "Focus keyword in the title or first paragraph" },
+    { ok: [a.title, firstPara].some((t) => findKeywords(t, kw, a.lang).length > 0), label: "Focus keyword in the title or first paragraph" },
     { ok: (a.seoTitle?.trim().length ?? 0) > 0 && (a.seoTitle?.length ?? 0) <= SEO_TITLE_MAX, label: `SEO title of ${SEO_TITLE_MAX} characters or fewer` },
     { ok: meta >= 70 && meta <= META_MAX, label: `Meta description of 70 to ${META_MAX} characters` },
     { ok: imgs.every((i) => /\balt\s*=\s*"[^"]+"/i.test(i)), label: "Every image has alt text" },

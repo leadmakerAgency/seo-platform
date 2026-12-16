@@ -81,7 +81,7 @@ function privateV6(ip: string) {
   return mapped ? privateV4(mapped[1]) : false
 }
 
-async function safeHost(host: string): Promise<"ok" | "unsafe" | "unresolvable"> {
+export async function safeHost(host: string): Promise<"ok" | "unsafe" | "unresolvable"> {
   const h = host.replace(/^\[|\]$/g, "")
   if (/^(localhost|.*\.local|.*\.internal|metadata\.google\.internal)$/i.test(h)) return "unsafe"
   const literal = isIP(h)

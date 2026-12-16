@@ -27,6 +27,8 @@ const PUBLIC_PATHS = [
   "/downloads",
   // The LeadMaker Connector help page, linked from the plugin and the onboarding page.
   "/connector",
+  // Who LeadMakerBot is, for the owners of the sites it reads (named in its user agent).
+  "/bot",
 ]
 /**
  * Server-to-server endpoints that verify their own signature or token. "/api/wp" is the
