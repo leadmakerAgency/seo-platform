@@ -27,14 +27,16 @@ export type GitHubErrorCode =
   | "server"
 
 export class GitHubError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code: GitHubErrorCode,
-    readonly retryAfterSec: number | null = null,
-  ) {
+  readonly status: number
+  readonly code: GitHubErrorCode
+  readonly retryAfterSec: number | null
+
+  constructor(message: string, status: number, code: GitHubErrorCode, retryAfterSec: number | null = null) {
     super(message)
     this.name = "GitHubError"
+    this.status = status
+    this.code = code
+    this.retryAfterSec = retryAfterSec
   }
 }
 
@@ -241,6 +243,43 @@ export class GitHub {
     const treeSha = str(rec(commit.tree).sha)
     if (!treeSha) throw new GitHubError("GitHub returned a commit without a tree.", 500, "server")
     return { commitSha, treeSha }
+  }
+
+  /** The commit a branch points at: one small request ("has it moved?"). Throws when we can't see it. */
+  async getRef(owner: string, repo: string, branch: string): Promise<string> {
+    const ref = rec(await this.request("GET", `/repos/${owner}/${repo}/git/ref/heads/${encodePath(branch)}`))
+    const sha = str(rec(ref.object).sha)
+    if (!sha) throw new GitHubError("Branch not found on GitHub.", 404, "not_found")
+    return sha
+  }
+
+  /**
+   * The last commit that touched a path, with what it did to that file ("removed", "renamed" with
+   * its old name…). Null when no commit on the branch knows the path.
+   */
+  async lastCommitFor(
+    owner: string,
+    repo: string,
+    branch: string,
+    path: string,
+  ): Promise<{ sha: string; author: string | null; date: string | null; file: { status: string; filename: string; previous: string | null } | null } | null> {
+    const list = arr(
+      await this.request("GET", `/repos/${owner}/${repo}/commits?sha=${encodeURIComponent(branch)}&path=${encodeURIComponent(path)}&per_page=1`),
+    )
+    const sha = str(rec(list[0]).sha)
+    if (!sha) return null
+    const c = rec(await this.request("GET", `/repos/${owner}/${repo}/commits/${sha}`))
+    const author = rec(rec(c.commit).author)
+    const files = arr(c.files).map((f) => {
+      const x = rec(f)
+      return { status: str(x.status) ?? "", filename: str(x.filename) ?? "", previous: str(x.previous_filename) }
+    })
+    return {
+      sha,
+      author: str(rec(c.author).login) ?? str(author.name),
+      date: str(author.date),
+      file: files.find((f) => f.previous === path) ?? files.find((f) => f.filename === path) ?? null,
+    }
   }
 
   /** A file's bytes and blob sha, or null when it doesn't exist. */

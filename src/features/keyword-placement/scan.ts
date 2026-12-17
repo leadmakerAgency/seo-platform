@@ -2,6 +2,7 @@ import "server-only"
 
 import { createHash } from "node:crypto"
 
+import { checkArticleSite } from "@/features/content/site-sync/check"
 import { callConnection } from "@/features/wp-connector/server"
 import type { Db } from "@/lib/dataforseo/client"
 import { readArticle, readHtml } from "@/lib/keyword-match/html"
@@ -383,6 +384,7 @@ type PageRow = {
   last_read_at: string | null
   wp_connection_id: string | null
   wp_id: number | null
+  article_id: string | null
 }
 
 type ReadOutcome = "read" | "changed" | "failed" | "blocked"
@@ -433,6 +435,8 @@ async function readPage(
     // Twice in a row before a page counts as gone; a page never read is gone right away.
     const gone = row.failures >= 1 || !row.last_read_at
     await store({ state: gone ? "gone" : "error", http_status: r.status, failures: row.failures + 1, next_read_at: gone ? null : inHours(1) })
+    // One of our articles: its own site check says whether it was removed (docs/plans/site-sync).
+    if (row.article_id) await checkArticleSite(db, row.article_id).catch((e) => console.error("[keyword-placement] article check failed", e))
     return "failed"
   }
   if (r.kind === "away") {
@@ -550,7 +554,7 @@ async function runSite(db: Db, left: () => number, clientId?: string): Promise<b
     while (left() > 12_000) {
       const { data: rows } = await db
         .from("site_pages")
-        .select("id, url, url_key, path, fingerprint, etag, last_modified, failures, last_read_at, wp_connection_id, wp_id")
+        .select("id, url, url_key, path, fingerprint, etag, last_modified, failures, last_read_at, wp_connection_id, wp_id, article_id")
         .eq("client_id", claim.client_id).is("hidden_at", null).lte("next_read_at", new Date().toISOString())
         .order("priority").order("next_read_at").order("id").limit(25)
       if (!rows?.length) {

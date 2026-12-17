@@ -3428,6 +3428,7 @@ export type Database = {
           client_id: string
           created_at: string
           created_by: string | null
+          delete_after: string | null
           excerpt: string | null
           featured_media_id: string | null
           focus_keyword: string | null
@@ -3450,11 +3451,21 @@ export type Database = {
           meta_description: string | null
           publish_at: string | null
           published_at: string | null
+          removed_at: string | null
+          removed_by: string | null
+          removed_from: Json | null
+          removed_how: string | null
+          removed_ref: string | null
           sending_at: string | null
           sent_version: number | null
           seo_pasted_at: string | null
           seo_title: string | null
+          site_checked_at: string | null
           site_kind: Database["public"]["Enums"]["content_site_kind"]
+          site_missed_at: string | null
+          site_misses: number
+          site_seen: string | null
+          site_state: string
           slug: string | null
           status: Database["public"]["Enums"]["content_status"]
           tags: string[]
@@ -3490,6 +3501,7 @@ export type Database = {
           client_id: string
           created_at?: string
           created_by?: string | null
+          delete_after?: string | null
           excerpt?: string | null
           featured_media_id?: string | null
           focus_keyword?: string | null
@@ -3512,11 +3524,21 @@ export type Database = {
           meta_description?: string | null
           publish_at?: string | null
           published_at?: string | null
+          removed_at?: string | null
+          removed_by?: string | null
+          removed_from?: Json | null
+          removed_how?: string | null
+          removed_ref?: string | null
           sending_at?: string | null
           sent_version?: number | null
           seo_pasted_at?: string | null
           seo_title?: string | null
+          site_checked_at?: string | null
           site_kind?: Database["public"]["Enums"]["content_site_kind"]
+          site_missed_at?: string | null
+          site_misses?: number
+          site_seen?: string | null
+          site_state?: string
           slug?: string | null
           status?: Database["public"]["Enums"]["content_status"]
           tags?: string[]
@@ -3551,6 +3573,7 @@ export type Database = {
           client_id?: string
           created_at?: string
           created_by?: string | null
+          delete_after?: string | null
           excerpt?: string | null
           featured_media_id?: string | null
           focus_keyword?: string | null
@@ -3573,11 +3596,21 @@ export type Database = {
           meta_description?: string | null
           publish_at?: string | null
           published_at?: string | null
+          removed_at?: string | null
+          removed_by?: string | null
+          removed_from?: Json | null
+          removed_how?: string | null
+          removed_ref?: string | null
           sending_at?: string | null
           sent_version?: number | null
           seo_pasted_at?: string | null
           seo_title?: string | null
+          site_checked_at?: string | null
           site_kind?: Database["public"]["Enums"]["content_site_kind"]
+          site_missed_at?: string | null
+          site_misses?: number
+          site_seen?: string | null
+          site_state?: string
           slug?: string | null
           status?: Database["public"]["Enums"]["content_status"]
           tags?: string[]
@@ -4360,6 +4393,7 @@ export type Database = {
           git_connection_id: string | null
           git_default_author: string | null
           git_default_tags: string[]
+          pending_removals: string[]
           signature: string | null
           site_kind: Database["public"]["Enums"]["content_site_kind"]
           timezone: string
@@ -4390,6 +4424,7 @@ export type Database = {
           git_connection_id?: string | null
           git_default_author?: string | null
           git_default_tags?: string[]
+          pending_removals?: string[]
           signature?: string | null
           site_kind?: Database["public"]["Enums"]["content_site_kind"]
           timezone?: string
@@ -4419,6 +4454,7 @@ export type Database = {
           git_connection_id?: string | null
           git_default_author?: string | null
           git_default_tags?: string[]
+          pending_removals?: string[]
           signature?: string | null
           site_kind?: Database["public"]["Enums"]["content_site_kind"]
           timezone?: string
@@ -5224,9 +5260,12 @@ export type Database = {
           last_error: string | null
           media_folder: string | null
           owner: string
+          pending_removals: string[]
+          posts_checked_at: string | null
           public_folder: string | null
           repo: string
           repo_id: number | null
+          seen_head: string | null
           site_url: string | null
           slug_template: string
           status: Database["public"]["Enums"]["git_connection_status"]
@@ -5257,9 +5296,12 @@ export type Database = {
           last_error?: string | null
           media_folder?: string | null
           owner: string
+          pending_removals?: string[]
+          posts_checked_at?: string | null
           public_folder?: string | null
           repo: string
           repo_id?: number | null
+          seen_head?: string | null
           site_url?: string | null
           slug_template?: string
           status?: Database["public"]["Enums"]["git_connection_status"]
@@ -5289,9 +5331,12 @@ export type Database = {
           last_error?: string | null
           media_folder?: string | null
           owner?: string
+          pending_removals?: string[]
+          posts_checked_at?: string | null
           public_folder?: string | null
           repo?: string
           repo_id?: number | null
+          seen_head?: string | null
           site_url?: string | null
           slug_template?: string
           status?: Database["public"]["Enums"]["git_connection_status"]
@@ -8532,9 +8577,11 @@ export type Database = {
           last_error: string | null
           last_seen_at: string | null
           page_builder: string | null
+          pending_removals: string[]
           permalinks_pretty: boolean
           php_version: string | null
           plugin_version: string | null
+          posts_checked_at: string | null
           rest_url: string | null
           scopes: string[]
           seo_plugin: Database["public"]["Enums"]["wp_seo_plugin"]
@@ -8562,9 +8609,11 @@ export type Database = {
           last_error?: string | null
           last_seen_at?: string | null
           page_builder?: string | null
+          pending_removals?: string[]
           permalinks_pretty?: boolean
           php_version?: string | null
           plugin_version?: string | null
+          posts_checked_at?: string | null
           rest_url?: string | null
           scopes?: string[]
           seo_plugin?: Database["public"]["Enums"]["wp_seo_plugin"]
@@ -8591,9 +8640,11 @@ export type Database = {
           last_error?: string | null
           last_seen_at?: string | null
           page_builder?: string | null
+          pending_removals?: string[]
           permalinks_pretty?: boolean
           php_version?: string | null
           plugin_version?: string | null
+          posts_checked_at?: string | null
           rest_url?: string | null
           scopes?: string[]
           seo_plugin?: Database["public"]["Enums"]["wp_seo_plugin"]
@@ -9199,6 +9250,15 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      content_article_keep: { Args: { p_id: string }; Returns: undefined }
+      content_article_site_result: {
+        Args: { p: Json; p_article_id: string }
+        Returns: string
+      }
+      content_articles_expire: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       content_claim_send: {
         Args: { p_id: string; p_kind: string }
         Returns: Json
@@ -9208,6 +9268,10 @@ export type Database = {
       content_publish_cron_status: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      content_removals_pending: {
+        Args: { p_articles: string[]; p_connection_id: string; p_kind: string }
+        Returns: boolean
       }
       content_store_best_times: {
         Args: { p: Json; p_client_id: string }
@@ -10469,6 +10533,8 @@ export type Database = {
         | "cost_over_budget"
         | "keyword_dropped"
         | "site_unreadable"
+        | "content_removed"
+        | "content_removal_check"
       onboarding_link_status: "active" | "revoked" | "expired"
       onboarding_status:
         | "not_started"
@@ -10882,6 +10948,8 @@ export const Constants = {
         "cost_over_budget",
         "keyword_dropped",
         "site_unreadable",
+        "content_removed",
+        "content_removal_check",
       ],
       onboarding_link_status: ["active", "revoked", "expired"],
       onboarding_status: [

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { PLATFORM_META } from "@/features/connections/constants"
-import { POST_FILTER_LABEL, STATUS_META, type PostFilter, type PostPlatform } from "../constants"
+import { ARTICLE_FILTERS, POST_FILTER_LABEL, REMOVED_LABEL, STATUS_META, type PostFilter, type PostPlatform } from "../constants"
 import type { ApprovalMode, ArticleRow, ConnectorSiteLite, ContentBase, FilterCounts, GitSiteLite, Page, PostRow } from "../queries"
 import { PAGE_SIZE } from "../list"
 import { APPROVAL_META } from "../upgrade-constants"
@@ -16,6 +16,7 @@ import { FilterTabs, ListSearch, Pager } from "./list-tools"
 import { ImportPosts, PostRows } from "./post-rows"
 import { formatInZone } from "../time"
 import { DeployStatus } from "./deploy-status"
+import { expiresIn } from "./site-sync"
 
 /** Builds Content page links that keep the current tab and filters. */
 export type Href = (patch: Record<string, string | null>) => string
@@ -286,6 +287,7 @@ export function ArticlesList({
   connectorSites = [],
   connectionsHref,
   keywordCounts = {},
+  nowIso,
 }: {
   list: Page<ArticleRow>
   filter: PostFilter
@@ -302,6 +304,7 @@ export function ArticlesList({
   connectionsHref: string
   /** Tracked keywords found in each article, by article id. */
   keywordCounts?: Record<string, number>
+  nowIso: string
 }) {
   const sites = [
     ...connectorSites.map((w) => w.label),
@@ -309,6 +312,7 @@ export function ArticlesList({
     ...gitSites.map((g) => g.label),
   ]
   const articles = list.rows
+  const now = new Date(nowIso)
   const several = sites.length > 1
   const labelOf = (a: ArticleRow) =>
     a.siteKind === "git"
@@ -342,7 +346,7 @@ export function ArticlesList({
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <FilterTabs label="Article status" filter={filter} counts={counts} hrefFor={(f) => href({ status: f === "all" ? null : f, page: null })} />
+        <FilterTabs label="Article status" filters={ARTICLE_FILTERS} filter={filter} counts={counts} hrefFor={(f) => href({ status: f === "all" ? null : f, page: null })} />
         <ListSearch
           action={basePath}
           q={q}
@@ -387,7 +391,7 @@ export function ArticlesList({
             <tbody className="divide-y">
               {articles.map((a) => {
                 const meta = STATUS_META[a.status]
-                const when = a.publishedAt ?? a.publishAt
+                const when = a.removedAt ?? a.publishedAt ?? a.publishAt
                 return (
                   <tr key={a.id} className="hover:bg-muted/40">
                     <td className="max-w-[320px] px-4 py-2.5">
@@ -408,12 +412,17 @@ export function ArticlesList({
                     <td className="px-3 py-2.5 text-right tabular-nums">{formatNumber(a.wordCount)}</td>
                     <td className="px-3 py-2.5">
                       <span className="flex flex-wrap items-center gap-1.5">
-                        {a.status === "draft" && a.approval !== "none" ? (
+                        {a.removedHow ? (
+                          <StatusTag tone="warning">{REMOVED_LABEL[a.removedHow]}</StatusTag>
+                        ) : a.status === "draft" && a.approval !== "none" ? (
                           <StatusTag tone={APPROVAL_META[a.approval].tone}>{APPROVAL_META[a.approval].label}</StatusTag>
                         ) : (
                           <StatusTag tone={meta.tone}>{meta.label}</StatusTag>
                         )}
                         {a.siteKind === "git" && a.gitDeployState !== "live" && <DeployStatus article={a} compact />}
+                        {a.status === "published" && a.siteState === "changed" && <StatusTag tone="info">Edited on the site</StatusTag>}
+                        {a.status === "published" && a.siteState === "not_showing" && <StatusTag tone="warning">Not showing on the site</StatusTag>}
+                        {a.deleteAfter && <span className="text-xs text-muted-foreground">{expiresIn(a.deleteAfter, now)}</span>}
                       </span>
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap text-muted-foreground tabular-nums">{when ? formatInZone(when, tz) : "–"}</td>

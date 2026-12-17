@@ -117,7 +117,7 @@ export async function wpcUnpublish(userDb: Db, memberId: string, articleId: stri
 
 export function wpcDelete(userDb: Db, memberId: string, articleId: string) {
   return send(userDb, memberId, articleId, "delete", {
-    allowed: ["published", "failed", "draft", "scheduled"],
+    allowed: ["published", "failed", "draft", "scheduled", "cancelled"],
     notAllowed: "This article can't be removed from the site right now.",
   })
 }

@@ -22,6 +22,7 @@ import {
 import { composePost } from "./frontmatter"
 import { htmlToMarkdown, imageSources, rewriteImages } from "./markdown"
 import { clientFor } from "./server"
+import type { GitHub } from "@/lib/github/app"
 
 /**
  * Publishing a Content article to a Git site (docs/plans/git-cms/06-pipeline.md): one commit
@@ -197,15 +198,20 @@ export async function runGitSend(
     // ---- Delete from site: remove the post file (images stay; other posts may use them).
     if (mode === "delete") {
       if (!a.git_path) return fail("This article isn't on the site.")
-      const res = await gh.commitFiles({
-        owner: c.owner,
-        repo: c.repo,
-        branch: c.branch,
-        files: [],
-        deletes: [a.git_path],
-        message: commitMessage("delete", a.title, a.id, version),
-        author,
-      })
+      // Already deleted there (the branch is read first, so "not found" isn't lost access): done.
+      await gh.getRef(c.owner, c.repo, c.branch)
+      const there = await gh.getFile(c.owner, c.repo, a.git_path, c.branch)
+      const res = there
+        ? await gh.commitFiles({
+            owner: c.owner,
+            repo: c.repo,
+            branch: c.branch,
+            files: [],
+            deletes: [a.git_path],
+            message: commitMessage("delete", a.title, a.id, version),
+            author,
+          })
+        : { commitSha: null }
       await store(admin, articleId, {
         release: true,
         actor,
@@ -242,6 +248,8 @@ export async function runGitSend(
     // ---- Conflicts: edited or deleted on the site since we wrote it; or the address is taken.
     if (a.git_path && a.git_blob_sha && !opts.force) {
       const onSite = await gh.getFile(c.owner, c.repo, a.git_path, c.branch)
+      // Removed or renamed on the site: the article follows it, instead of staying "Published".
+      if (!onSite && a.status === "published") return await followMissing(admin, gh, c, a.id, a.git_path, actor)
       if (!onSite) {
         await store(admin, articleId, { release: true, actor, error: "The post was deleted on the site. Publish it again to bring it back." })
         return { ok: false, error: "The post was deleted on the site since it was published.", conflict: "missing" }
@@ -387,6 +395,23 @@ export async function runGitSend(
       await admin.rpc("git_set_connection_status", { p_id: c.id, p_status: "needs_attention", p_error: message, p: {} })
     }
     return fail(message, a.status === "draft" || a.status === "failed" || mode === "scheduled" ? { status: "failed", force: true } : {})
+  }
+}
+
+/** The post isn't where we put it: takes the claim off and lets the site check settle it. */
+async function followMissing(admin: Db, gh: GitHub, c: Connection, articleId: string, path: string, actor: string | null): Promise<GitSendResult> {
+  await gh.getRef(c.owner, c.repo, c.branch) // Throws when the repo or branch can't be seen.
+  await store(admin, articleId, { release: true, actor })
+  const { checkGitArticles } = await import("@/features/content/site-sync/git")
+  await checkGitArticles(admin, c.id, { force: true })
+  const { data: now } = await admin.from("content_articles").select("removed_at, git_path").eq("id", articleId).maybeSingle()
+  if (now?.removed_at) return { ok: false, error: "This post was deleted on the site, so it can't be updated. You can publish it again." }
+  return {
+    ok: false,
+    error:
+      now && now.git_path !== path
+        ? "This post has a new name on the site. The article follows it now: check it and try again."
+        : "This post isn't where it was put on the site. Try again in a few minutes.",
   }
 }
 

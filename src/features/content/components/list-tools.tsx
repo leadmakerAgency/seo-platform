@@ -20,15 +20,17 @@ export function FilterTabs({
   filter,
   counts,
   hrefFor,
+  filters = POST_FILTERS,
 }: {
   label: string
   filter: PostFilter
   counts: FilterCounts
   hrefFor: (f: PostFilter) => string
+  filters?: readonly PostFilter[]
 }) {
   return (
     <nav aria-label={label} className="flex max-w-full overflow-x-auto rounded-lg border bg-card p-0.5">
-      {POST_FILTERS.map((f) => (
+      {filters.filter((f) => f !== "removed" || counts.removed > 0 || filter === f).map((f) => (
         <Link
           key={f}
           href={hrefFor(f)}

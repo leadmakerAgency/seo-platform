@@ -1,5 +1,6 @@
-import { NextResponse, type NextRequest } from "next/server"
+import { after, NextResponse, type NextRequest } from "next/server"
 
+import { checkGitArticles } from "@/features/content/site-sync/git"
 import type { Db } from "@/lib/dataforseo/client"
 import { isGitHubWebhook } from "@/lib/github/app"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
@@ -8,6 +9,8 @@ import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/
  * GitHub App webhooks (docs/plans/git-cms/03-github-library.md). Signed with
  * GITHUB_APP_WEBHOOK_SECRET (X-Hub-Signature-256). Only the ids are used from the payload:
  * when the app is removed or a repo is taken away, those sites need attention straight away.
+ * A push (the app must be subscribed to "Push") starts a check of that site's articles after the
+ * answer (docs/plans/site-sync); the repo itself is read, nothing in the message is trusted.
  * Everything else is answered 204; the daily health check reads the real state from GitHub.
  */
 export async function POST(request: NextRequest) {
@@ -48,6 +51,24 @@ export async function POST(request: NextRequest) {
         ? "The LeadMaker Publisher app was uninstalled on GitHub. Reconnect the site."
         : "The LeadMaker Publisher app was suspended on GitHub.",
     )
+  } else if (event === "push") {
+    const repoId = Number((body.repository as { id?: unknown } | undefined)?.id)
+    const branch = /^refs\/heads\/(.{1,255})$/.exec(String(body.ref ?? ""))?.[1]
+    if (Number.isSafeInteger(repoId) && repoId > 0 && branch) {
+      const { data } = await admin
+        .from("git_connections")
+        .select("id")
+        .eq("installation_id", installationId)
+        .eq("repo_id", repoId)
+        .eq("branch", branch)
+        .eq("status", "connected")
+        .limit(10)
+      if (data?.length) {
+        after(async () => {
+          for (const c of data) await checkGitArticles(admin, c.id).catch((e) => console.error("[site-sync] push check failed", c.id, e))
+        })
+      }
+    }
   } else if (event === "installation_repositories" && action === "removed") {
     const removed = Array.isArray(body.repositories_removed) ? body.repositories_removed : []
     const repoIds = removed

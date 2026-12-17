@@ -51,7 +51,7 @@ export async function loadTargetChoices(clientId: string): Promise<Result<Target
   const db = await createSupabaseServerClient()
   const [pages, articles] = await Promise.all([
     db.from("site_pages").select("id, path, seo_title, h1, state").eq("client_id", clientId).is("gone_at", null).is("hidden_at", null).neq("state", "moved").order("priority").order("path").limit(1000),
-    db.from("content_articles").select("id, title, status").eq("client_id", clientId).neq("status", "published").order("updated_at", { ascending: false }).limit(100),
+    db.from("content_articles").select("id, title, status").eq("client_id", clientId).neq("status", "published").is("removed_at", null).order("updated_at", { ascending: false }).limit(100),
   ])
   if (pages.error || articles.error) return { ok: false, error: "Couldn't load the pages. Try again." }
   return {

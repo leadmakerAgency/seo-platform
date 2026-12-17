@@ -126,6 +126,11 @@ export async function runWpSend(
       failed,
     )
 
+  /** The post isn't there any more: the article says so, instead of staying "Published". */
+  const gone = async (): Promise<WpSendResult> => {
+    await admin.rpc("content_article_site_result", { p_article_id: articleId, p: { kind: "gone", release: true } })
+    return { ok: false, error: "This post was deleted on the site, so it can't be updated. You can publish it again." }
+  }
   const call = <T>(op: string, args: Record<string, unknown>, timeoutMs = 45_000) =>
     callConnection<T>(admin, a.wp_connection_id!, op, args, { timeoutMs })
 
@@ -133,7 +138,8 @@ export async function runWpSend(
   if (mode === "delete") {
     if (!a.wp_post_id) return fail("This article isn't on the site.")
     const r = await call("post.delete", { id: a.wp_post_id, lmc_article_id: a.id })
-    if (!r.ok) return fail(r.message)
+    // Already deleted there: done.
+    if (!r.ok && r.code !== "not_found") return fail(r.message)
     await store(admin, articleId, {
       release: true,
       actor,
@@ -154,7 +160,7 @@ export async function runWpSend(
     if (!a.wp_post_id) return fail("This article isn't on the site.")
     const r = await call<PostAnswer>("post.unpublish", { id: a.wp_post_id, lmc_article_id: a.id })
     if (!r.ok) {
-      if (r.code === "not_found") return fail("The post was deleted on the site.")
+      if (r.code === "not_found") return gone()
       return fail(r.message)
     }
     await store(admin, articleId, {
@@ -280,6 +286,7 @@ export async function runWpSend(
           conflict: "changed",
         }
       }
+      if (r.code === "not_found" && existing && a.status === "published") return gone()
       if (r.code === "not_found" && existing) {
         await store(admin, articleId, { release: true, actor })
         return {

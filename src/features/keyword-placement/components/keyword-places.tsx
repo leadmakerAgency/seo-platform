@@ -206,7 +206,8 @@ const CHECKS: { zone: Zone | "early"; label: string }[] = [
 
 function Checklist({ target }: { target: TargetPage }) {
   if (target.kind === "planned") return <p className="text-xs text-muted-foreground">Planned: this page isn&apos;t on the site yet.</p>
-  if (target.state === "gone") return <p className="text-xs text-danger">This page is gone from the site. Choose another one.</p>
+  if (target.state === "gone" || (target.kind === "article" && target.state === "cancelled"))
+    return <p className="text-xs text-danger">This page is gone from the site. Choose another one.</p>
   if (target.kind === "page" && target.state === "unread") return <p className="text-xs text-muted-foreground">This page hasn&apos;t been read yet.</p>
   return (
     <ul className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">

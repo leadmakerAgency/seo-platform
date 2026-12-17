@@ -36,7 +36,7 @@ Create it under the **agency organisation** so every client can install it: **Gi
 | Webhook | Active. URL `https://<app>/api/webhooks/github`. Secret: a long random string (it's `GITHUB_APP_WEBHOOK_SECRET`) |
 | Repository permissions | **Contents: Read and write**, **Metadata: Read-only** (forced), **Deployments: Read-only**, **Commit statuses: Read-only** |
 | Organization and account permissions | None |
-| Subscribe to events | (installation events are automatic.) No others needed |
+| Subscribe to events | **Push** (a post deleted or changed on the site shows here within seconds; without it, within 5 minutes). Installation events are automatic |
 | Where can this app be installed? | **Any account** (clients install it on their own repos) |
 
 **After creating it:**

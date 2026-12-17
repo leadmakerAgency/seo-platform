@@ -29,17 +29,30 @@ const TIMEOUT_MS = 10_000
 const MAX_GET_RETRIES = 2
 
 export class ZernioError extends Error {
+  readonly status: number
+  readonly code: string | null
+  readonly type: string | null
+  readonly requestId: string | null
+  readonly dashboardUrl: string | null
+  readonly details: Record<string, unknown> | null
+
   constructor(
     message: string,
-    readonly status: number,
-    readonly code: string | null = null,
-    readonly type: string | null = null,
-    readonly requestId: string | null = null,
-    readonly dashboardUrl: string | null = null,
-    readonly details: Record<string, unknown> | null = null,
+    status: number,
+    code: string | null = null,
+    type: string | null = null,
+    requestId: string | null = null,
+    dashboardUrl: string | null = null,
+    details: Record<string, unknown> | null = null,
   ) {
     super(message)
     this.name = "ZernioError"
+    this.status = status
+    this.code = code
+    this.type = type
+    this.requestId = requestId
+    this.dashboardUrl = dashboardUrl
+    this.details = details
   }
 }
 

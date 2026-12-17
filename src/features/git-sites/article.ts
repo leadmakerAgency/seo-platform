@@ -103,7 +103,7 @@ export async function gitUnpublish(userDb: Db, memberId: string, articleId: stri
 
 export function gitDelete(userDb: Db, memberId: string, articleId: string) {
   return send(userDb, memberId, articleId, "delete", {
-    allowed: ["published", "failed", "draft", "publishing"],
+    allowed: ["published", "failed", "draft", "publishing", "cancelled"],
     notAllowed: "This article can't be removed from the site right now.",
   })
 }

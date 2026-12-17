@@ -56,7 +56,7 @@ import {
   updateArticleOnWordPress,
   type ArticleInput,
 } from "../actions"
-import { articleChecks, META_MAX, SEO_TITLE_MAX, slugify, STATUS_META, wordsOf } from "../constants"
+import { articleChecks, META_MAX, REMOVED_LABEL, SEO_TITLE_MAX, slugify, STATUS_META, wordsOf } from "../constants"
 import { setKeywordTarget } from "@/features/keyword-placement/actions"
 import { ArticleKeywords, Contains, type OtherTarget } from "@/features/keyword-placement/components/article-keywords"
 import { docZones, jumpToKeyword, KeywordMarks, setKeywordMarks } from "@/features/keyword-placement/components/keyword-marks"
@@ -69,6 +69,7 @@ import { useConfirm } from "./confirm"
 import { DeployStatus } from "./deploy-status"
 import { MediaThumb, UploadButton } from "./media-library"
 import { History } from "./post-editor"
+import { RemovedBox, SiteCheckLine } from "./site-sync"
 import { useMediaUpload } from "./use-media-upload"
 
 type Keyword = { id: string; phrase: string }
@@ -90,6 +91,8 @@ export function ArticleEditor({
   rankingsHref,
   keywordTargets = {},
   canSetTargets = false,
+  linkedPosts = [],
+  redirectsHref = null,
   settings,
   hasWordPress,
   gitSites = [],
@@ -111,6 +114,9 @@ export function ArticleEditor({
   /** The page each tracked keyword is meant for, by keyword id. */
   keywordTargets?: Record<string, OtherTarget>
   canSetTargets?: boolean
+  /** For an article removed from the site: posts still to go out that link to it. */
+  linkedPosts?: { id: string; title: string; scheduled: boolean }[]
+  redirectsHref?: string | null
   settings: ContentSettings
   hasWordPress: boolean
   /** Connected Git sites (Sveltia / Decap): the other place articles can go. */
@@ -201,6 +207,7 @@ export function ArticleEditor({
   const saving = useRef<Promise<string | null> | null>(null)
 
   const status = article?.status ?? "draft"
+  const removed = article?.removedHow ?? null
   const onSite = isGit ? Boolean(article?.gitPath) : isWpc ? Boolean(article?.wpPostId) : Boolean(article?.wpArticleId)
   const destReady = isGit
     ? Boolean(gitSite?.ready)
@@ -438,6 +445,21 @@ export function ArticleEditor({
     )
   }
 
+  /** A removed article goes back on the site, replacing a switched-off copy when there is one. */
+  const publishAgain = () =>
+    void act(
+      async () => {
+        if (!article) return
+        // Saving turns it into a draft, so only unsaved work is saved first.
+        if (dirty.current && !(await save())) return
+        const r = await publishArticle(article.id, "now", { force: true })
+        if (r.ok) toast.success(isGit ? `Committed to ${gitSite?.repo ?? "the repo"}. It's usually live in a minute or two.` : `Published on ${siteLabel}`)
+        else toast.error(r.error, { duration: 10_000 })
+        await refreshSaved()
+      },
+      { title: `Publish it on ${siteLabel} again?`, description: "It goes live on the client's site right away, with the text as it is here.", action: "Publish again" },
+    )
+
   /** After a conflict: send again, replacing what's on the site. */
   const overwrite = () => {
     const c = conflict
@@ -463,7 +485,8 @@ export function ArticleEditor({
       {/* Writing */}
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <StatusTag tone={STATUS_META[status].tone}>{STATUS_META[status].label}</StatusTag>
+          {removed ? <StatusTag tone="warning">{REMOVED_LABEL[removed]}</StatusTag> : <StatusTag tone={STATUS_META[status].tone}>{STATUS_META[status].label}</StatusTag>}
+          {status === "published" && article?.siteState === "changed" && <StatusTag tone="info">Edited on the site</StatusTag>}
           <span aria-live="polite">
             {saved === "saving" ? "Saving…" : saved === "dirty" ? "Unsaved changes" : saved === "error" ? "Not saved" : id ? "Saved" : "Not saved yet"}
           </span>
@@ -514,7 +537,7 @@ export function ArticleEditor({
         {events.length > 0 && (
           <section className="flex flex-col gap-2">
             <h2 className="text-sm font-semibold">History</h2>
-            <History events={events} />
+            <History events={events} system={isGit || isWpc ? "LeadMaker" : "Zernio"} />
           </section>
         )}
       </div>
@@ -608,7 +631,38 @@ export function ArticleEditor({
               first.
             </p>
           ) : null}
+          {removed && article && (
+            <RemovedBox
+              article={article}
+              siteLabel={siteLabel}
+              tz={tz}
+              canWrite={canWrite}
+              canPublish={destReady}
+              busy={pending}
+              onPublishAgain={publishAgain}
+              onDelete={() =>
+                void act(async () => {
+                  const r = await deleteArticleDraft(article.id)
+                  if (!r.ok) return void toast.error(r.error)
+                  dirty.current = false
+                  router.push(`${listHref}?tab=articles`)
+                }, { title: "Delete this article here too?", description: "It's removed for good. The text can't be brought back.", action: "Delete now", danger: true })
+              }
+              posts={linkedPosts}
+              postHref={(pid) => `${listHref}/posts/${pid}`}
+              redirectsHref={redirectsHref}
+            />
+          )}
           {isGit && article && <DeployStatus article={article} />}
+          {status === "published" && article?.siteState === "changed" && (
+            <p className="text-xs text-muted-foreground">Someone edited this post on the site after it was sent. Update asks before it replaces that version.</p>
+          )}
+          {status === "published" && article?.siteState === "not_showing" && (
+            <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning-soft p-2 text-xs">
+              <CircleAlert className="mt-px size-4 shrink-0 text-warning" aria-hidden />
+              {isGit ? "The page isn't showing on the site, and the repo doesn't say it was deleted. Often the site's last build failed: check its host." : "The page isn't showing on the site."}
+            </p>
+          )}
           {liveLink && (!isGit || article?.gitDeployState === "live" || status === "published") && (
             <a href={liveLink} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-sm text-brand underline-offset-2 hover:underline">
               <ExternalLink className="size-3.5" />
@@ -635,7 +689,7 @@ export function ArticleEditor({
               </div>
             </div>
           )}
-          {status !== "published" && (
+          {status !== "published" && !removed && (
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex flex-col gap-1">
@@ -654,7 +708,7 @@ export function ArticleEditor({
               <p className="text-xs text-muted-foreground">{zoneLabel(tz)}</p>
             </div>
           )}
-          {canWrite && destReady && (
+          {canWrite && destReady && !removed && (
             <div className="flex flex-wrap gap-2">
               {status === "published" ? (
                 <>
@@ -726,7 +780,8 @@ export function ArticleEditor({
                   : `WordPress publishes it on ${formatInZone(article.publishAt, tz, { year: "numeric" })}.`}
             </p>
           )}
-          {canWrite && (onSite || id) && (
+          {article && (status === "published" || removed) && <SiteCheckLine article={article} />}
+          {canWrite && (onSite || id) && removed !== "deleted" && (
             <div className="flex flex-wrap gap-2 border-t pt-3">
               {onSite ? (
                 <Button size="sm" variant="ghost" className="text-danger hover:text-danger" disabled={pending} onClick={() => act(async () => {

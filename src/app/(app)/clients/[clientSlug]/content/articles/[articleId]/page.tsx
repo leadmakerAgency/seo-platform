@@ -10,7 +10,8 @@ import { getClientBySlug } from "@/features/clients/queries"
 import { ArticleEditor } from "@/features/content/components/article-editor"
 import { ItemPanels } from "@/features/content/components/item-panels"
 import { getComments, getContentTeam, getLabels, getVersions } from "@/features/content/upgrade-queries"
-import { hasAnthropicKey } from "@/lib/env.server"
+import { getPostsLinkingTo } from "@/features/content/site-sync/queries"
+import { hasAnthropicKey, isWpConnectorEnabled } from "@/lib/env.server"
 import { ConfirmProvider } from "@/features/content/components/confirm"
 import { getArticle, getContentBase, getEvents, getKeywordChoices, getKeywordLanguage, getMedia } from "@/features/content/queries"
 import { getPlacement } from "@/features/keyword-placement/queries"
@@ -69,6 +70,7 @@ async function Body({ params }: Pick<Props, "params">) {
   )
   const nowIso = new Date().toISOString()
   if (!isNew && !article) notFound()
+  const linkedPosts = article?.removedAt && article.removedUrl ? await getPostsLinkingTo(client.id, article.removedUrl) : []
   const list = clientHref(client.slug, "content")
 
   return (
@@ -91,6 +93,12 @@ async function Body({ params }: Pick<Props, "params">) {
         keywordLang={keywordLang}
         rankingsHref={clientHref(client.slug, "rankings")}
         keywordTargets={keywordTargets}
+        linkedPosts={linkedPosts}
+        redirectsHref={
+          article?.siteKind === "wp_connector" && (isWpConnectorEnabled() || can(member.role, "integrations.manage"))
+            ? `${clientHref(client.slug, "on-page-seo")}?tab=redirects`
+            : null
+        }
         canSetTargets={can(member.role, "rankings.manage")}
         settings={base.settings}
         hasWordPress={base.wordpress.length > 0}

@@ -96,6 +96,12 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   addresses refused, robots.txt, one request a second) and their text is untrusted: show it as
   text, never as HTML. Results are written only by the job functions of `0113`; a keyword's target
   page only by `set_keyword_target`. Plan: `docs/plans/keyword-placement/00-plan.md`.
+- **Site sync** (articles deleted, unpublished, renamed or edited on the client's site): checks live
+  in `features/content/site-sync/` and every result goes through `content_article_site_result`.
+  Only a clear answer from the site may remove an article; errors, timeouts and a 404 page alone
+  never do (rules in `decide.ts`, change them only with a test). A removed article is
+  `status = 'cancelled'` with `removed_at` set: filter on `removed_at` when listing articles.
+  Plan: `docs/plans/site-sync/00-plan.md`.
 - **Costs** (`/costs`, admins only): every paid call must carry its client and run: DataForSEO
   through `src/lib/dataforseo/client.ts` with `clientId` and `ref`, Claude through
   `src/lib/ai/claude.ts` with `clientId`. The `feature` of a DataForSEO call comes from the

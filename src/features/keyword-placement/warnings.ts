@@ -30,6 +30,7 @@ export function issuesOf(
   const out: PlacementIssue[] = []
   if (p.dropped_at) out.push("dropped")
   const t = p.target
+  if (t?.kind === "article" && t.state === "cancelled") out.push("target_missing")
   if (t?.kind === "page" && t.state !== "unread" && !p.dropped_at && !onTarget(p)) out.push("target_missing")
   if (ready && p.competing.length >= 2 && !p.everywhere) out.push("competing")
   if (t?.kind === "page" && t.url && ranking?.url && ranking.previousUrl) {

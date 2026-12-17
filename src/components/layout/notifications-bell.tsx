@@ -96,6 +96,12 @@ function describe(n: NotificationItem) {
   if (n.kind === "review_feedback") {
     return `A customer of ${n.client?.name ?? "a client"} left private feedback`
   }
+  if (n.kind === "content_removed") {
+    return `An article was removed from ${n.client?.name ?? "a client"}'s website. Publish it again or let it go`
+  }
+  if (n.kind === "content_removal_check") {
+    return `Several articles seem to be gone from ${n.client?.name ?? "a client"}'s website. Is that right?`
+  }
   if (n.kind === "keyword_dropped") {
     return `A keyword disappeared from its target page on ${n.client?.name ?? "a client"}'s website`
   }
@@ -140,6 +146,8 @@ function hrefFor(n: NotificationItem) {
     return clientHref(n.client.slug, "ai-visibility")
   }
   if (n.kind === "site_connection_problem" && n.client) return clientHref(n.client.slug, "connections")
+  if (n.kind === "content_removed" && n.client) return `${clientHref(n.client.slug, "content")}?tab=articles&status=removed`
+  if (n.kind === "content_removal_check" && n.client) return `${clientHref(n.client.slug, "content")}?tab=articles`
   if (n.kind === "keyword_dropped" && n.client) return `${clientHref(n.client.slug, "rankings")}?tab=keywords&show=dropped`
   if (n.kind === "site_unreadable" && n.client) return `${clientHref(n.client.slug, "rankings")}?tab=site`
   if (n.kind === "rank_scan_finished" && n.client) return `${clientHref(n.client.slug, "rankings")}?tab=now`

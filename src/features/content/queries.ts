@@ -142,12 +142,12 @@ export type ContentBase = {
   clientSite: string | null
 }
 
-export type FilterCounts = { all: number; draft: number; scheduled: number; published: number; failed: number }
+export type FilterCounts = { all: number; draft: number; scheduled: number; published: number; failed: number; removed: number }
 
 const countsOf = (v: unknown): FilterCounts => {
   const o = (v ?? {}) as Record<string, unknown>
   const n = (k: string) => (typeof o[k] === "number" ? (o[k] as number) : 0)
-  return { all: n("all"), draft: n("draft"), scheduled: n("scheduled"), published: n("published"), failed: n("failed") }
+  return { all: n("all"), draft: n("draft"), scheduled: n("scheduled"), published: n("published"), failed: n("failed"), removed: n("removed") }
 }
 
 export async function getContentBase(clientId: string): Promise<ContentBase> {
@@ -550,6 +550,17 @@ export type ArticleRow = {
   approvalDecidedAt: string | null
   approvalBy: string | null
   approvalNote: string | null
+  /** Deleted or unpublished on the client's site (docs/plans/site-sync). */
+  removedAt: string | null
+  removedHow: "deleted" | "unpublished" | null
+  removedBy: string | null
+  /** The commit that did it (Git sites). */
+  removedRef: string | null
+  removedUrl: string | null
+  /** When it's deleted here too. */
+  deleteAfter: string | null
+  siteState: "ok" | "changed" | "not_showing"
+  siteCheckedAt: string | null
 }
 
 export type ArticleFull = ArticleRow & { bodyHtml: string }
@@ -558,7 +569,8 @@ const ARTICLE_SELECT = `id, title, slug, excerpt, tags, featured_media_id, seo_t
   keyword_id, topic, author, word_count, status, publish_at, wp_article_id, wp_url, wp_status, version, sent_version,
   label_id, assignee_id, approval, approval_decided_at, approval_by_name, approval_note,
   site_kind, git_connection_id, wp_connection_id, wp_post_id, wp_categories, git_path, git_commit_sha, git_deploy_state, git_deploy_error, git_deploy_url, live_url, author_name,
-  git:git_connections!content_articles_git_connection_id_fkey(owner, repo),
+  git:git_connections!content_articles_git_connection_id_fkey(owner, repo, posts_checked_at),
+  removed_at, removed_how, removed_by, removed_ref, removed_from, delete_after, site_state, site_checked_at,
   sending_at, seo_pasted_at, last_error, published_at, created_at, updated_at,
   creator:team_members!content_articles_created_by_fkey(full_name, email)`
 
@@ -593,7 +605,15 @@ type ArticleDb = {
   git_deploy_url: string | null
   live_url: string | null
   author_name: string | null
-  git: { owner: string; repo: string } | null
+  git: { owner: string; repo: string; posts_checked_at: string | null } | null
+  removed_at: string | null
+  removed_how: "deleted" | "unpublished" | null
+  removed_by: string | null
+  removed_ref: string | null
+  removed_from: { url?: string } | null
+  delete_after: string | null
+  site_state: "ok" | "changed" | "not_showing"
+  site_checked_at: string | null
   version: number
   sent_version: number | null
   sending_at: string | null
@@ -660,6 +680,15 @@ function articleOf(a: ArticleDb): ArticleRow {
     approvalDecidedAt: a.approval_decided_at,
     approvalBy: a.approval_by_name,
     approvalNote: a.approval_note,
+    removedAt: a.removed_at,
+    removedHow: a.removed_how,
+    removedBy: a.removed_by,
+    removedRef: a.removed_ref,
+    removedUrl: a.removed_from?.url ?? null,
+    deleteAfter: a.delete_after,
+    siteState: a.site_state,
+    // Git sites are checked as a whole.
+    siteCheckedAt: a.site_kind === "git" ? (a.git?.posts_checked_at ?? null) : a.site_checked_at,
   }
 }
 
@@ -668,7 +697,7 @@ export async function getArticles(
   opts: { statuses?: ContentStatus[] | null; from?: string; to?: string } = {},
 ): Promise<ArticleRow[]> {
   const db = await createSupabaseServerClient()
-  let q = db.from("content_articles").select(ARTICLE_SELECT).eq("client_id", clientId)
+  let q = db.from("content_articles").select(ARTICLE_SELECT).eq("client_id", clientId).is("removed_at", null)
   if (opts.statuses) q = q.in("status", opts.statuses)
   if (opts.from && opts.to) {
     q = q.or(
@@ -683,11 +712,12 @@ export async function getArticles(
 /** The Articles tab: filter, search by title or keyword, newest date first, 50 a page. */
 export async function getArticlesPage(
   clientId: string,
-  opts: { statuses?: ContentStatus[] | null; q?: string | null; page?: number } = {},
+  opts: { statuses?: ContentStatus[] | null; q?: string | null; page?: number; removed?: boolean } = {},
 ): Promise<Page<ArticleRow>> {
   const db = await createSupabaseServerClient()
   const page = Math.max(1, Math.floor(opts.page ?? 1))
   let q = db.from("content_articles").select(ARTICLE_SELECT, { count: "exact" }).eq("client_id", clientId)
+  q = opts.removed ? q.not("removed_at", "is", null) : q.is("removed_at", null)
   if (opts.statuses) q = q.in("status", opts.statuses)
   const term = searchTerm(opts.q)
   if (term) q = q.or(`title.ilike.%${term}%,focus_keyword.ilike.%${term}%`)

@@ -457,6 +457,12 @@ export function describeActivity(entry: ActivityLike): string {
       return `removed the business details (LocalBusiness schema) from ${str(m.site) || "WordPress"}`
     case "content.article_failed":
       return `couldn't publish the article “${str(m.title)}”${str(m.error) ? `: ${str(m.error)}` : ""}`
+    case "content.article_removed":
+      return `found that the article “${str(m.title)}” was ${str(m.how) === "unpublished" ? "unpublished" : "deleted"} on ${str(m.site) || "WordPress"}`
+    case "content.article_restored":
+      return `found the article “${str(m.title)}” back on ${str(m.site) || "WordPress"}`
+    case "content.article_expired":
+      return `deleted the article “${str(m.title)}”, 30 days after it was removed from the site`
     case "content.article_deleted":
       return `deleted the article draft “${str(m.title)}”`
     case "review.received":

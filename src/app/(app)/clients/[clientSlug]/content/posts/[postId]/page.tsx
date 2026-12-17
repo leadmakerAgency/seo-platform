@@ -15,6 +15,7 @@ import { PostWorkspace } from "@/features/content/components/post-editor"
 import { postTitle } from "@/features/content/components/views"
 import { EDITABLE_STATUSES, STATUS_META } from "@/features/content/constants"
 import { getContentBase, getEvents, getMedia, getPost } from "@/features/content/queries"
+import { getRemovedLinks } from "@/features/content/site-sync/queries"
 import { zoneLabel } from "@/features/content/time"
 import { getComments, getContentTeam, getLabels, getMetrics, getSnippets, getVersions } from "@/features/content/upgrade-queries"
 import { hasAnthropicKey } from "@/lib/env.server"
@@ -48,7 +49,7 @@ async function Body({ params, searchParams }: Pick<Props, "params" | "searchPara
   const canWrite = can(member.role, "content.write")
   if (isNew && !canWrite) notFound()
 
-  const [post, base, media, events, labels, team, snippets, comments, versions, metrics] = await Promise.all([
+  const [post, base, media, events, labels, team, snippets, comments, versions, metrics, removedLinks] = await Promise.all([
     isNew ? Promise.resolve(null) : getPost(client.id, postId),
     getContentBase(client.id),
     getMedia(client.id),
@@ -59,6 +60,7 @@ async function Body({ params, searchParams }: Pick<Props, "params" | "searchPara
     isNew ? Promise.resolve([]) : getComments("post", postId),
     isNew ? Promise.resolve([]) : getVersions("post", postId),
     isNew ? Promise.resolve(new Map()) : getMetrics([postId]),
+    getRemovedLinks(client.id),
   ])
   if (!isNew && !post) notFound()
   const nowIso = new Date().toISOString()
@@ -99,6 +101,7 @@ async function Body({ params, searchParams }: Pick<Props, "params" | "searchPara
         snippets={snippets}
         aiReady={hasAnthropicKey()}
         canSkip={canSkip}
+        removedLinks={removedLinks}
       />
       {post && (
         <ItemPanels

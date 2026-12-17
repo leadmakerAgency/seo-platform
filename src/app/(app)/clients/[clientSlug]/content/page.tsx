@@ -17,10 +17,12 @@ import { CONTENT_TAB_META } from "@/features/content/components/section-tabs"
 import { MediaLibrary } from "@/features/content/components/media-library"
 import { SettingsForm } from "@/features/content/components/settings-form"
 import { PlanBoard, type PlanItem } from "@/features/content/components/plan-board"
+import { PendingRemovals, SiteWatch } from "@/features/content/components/site-sync"
+import { getPendingRemovals } from "@/features/content/site-sync/queries"
 import { getArticleKeywordCounts } from "@/features/keyword-placement/queries"
 import { ArticlesList, calendarRange, PostsList, postTitle, ProgressStrip, shiftAnchor, type Href } from "@/features/content/components/views"
 import {
-  POST_FILTERS,
+  ARTICLE_FILTERS,
   statusesFor,
   TAB_LABEL,
   TABS,
@@ -80,7 +82,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   const base = clientHref(client.slug, "content")
   const q = {
     tab: (TABS as readonly string[]).includes(one(search.tab) ?? "") ? (one(search.tab) as ContentTab) : "calendar",
-    status: (POST_FILTERS as readonly string[]).includes(one(search.status) ?? "") ? (one(search.status) as PostFilter) : "all",
+    status: (ARTICLE_FILTERS as readonly string[]).includes(one(search.status) ?? "") ? (one(search.status) as PostFilter) : "all",
     view: one(search.view) === "week" ? ("week" as const) : one(search.view) === "list" ? ("list" as const) : ("month" as const),
     d: /^\d{4}-\d{2}-\d{2}$/.test(one(search.d) ?? "") ? one(search.d)! : null,
     post: one(search.post),
@@ -145,11 +147,11 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   const platform = platforms.includes(q.platform as PostPlatform) ? (q.platform as PostPlatform) : null
   const emptyPosts: Page<PostRow> = { rows: [], total: 0, page: 1, pages: 1 }
   const emptyArticles: Page<ArticleRow> = { rows: [], total: 0, page: 1, pages: 1 }
-  const [posts, articles, postList, articleList, media, ideas, labels, team, keywords, snippets, keywordCounts] = await Promise.all([
+  const [posts, articles, postList, articleList, media, ideas, labels, team, keywords, snippets, keywordCounts, pendingRemovals] = await Promise.all([
     q.tab === "calendar" ? getPosts(client.id, { from: addDayIso(range.from, -1), to: addDayIso(range.to, 1), limit: 500 }) : Promise.resolve([]),
     q.tab === "calendar" ? getArticles(client.id, { from: addDayIso(range.from, -1), to: addDayIso(range.to, 1) }) : Promise.resolve([]),
     q.tab === "posts" ? getPostsPage(client.id, { statuses: statusesFor(q.status), q: q.q, platform, page: q.page }) : Promise.resolve(emptyPosts),
-    q.tab === "articles" ? getArticlesPage(client.id, { statuses: statusesFor(q.status), q: q.q, page: q.page }) : Promise.resolve(emptyArticles),
+    q.tab === "articles" ? getArticlesPage(client.id, { statuses: statusesFor(q.status), q: q.q, page: q.page, removed: q.status === "removed" }) : Promise.resolve(emptyArticles),
     q.tab === "media" ? getMedia(client.id) : Promise.resolve([]),
     // The list shows the whole month's ideas (dated or not); the calendar only the dated ones it has room for.
     onPlan ? (q.view === "list" ? getIdeas(client.id, planMonth) : getIdeasBetween(client.id, range.from, range.to)) : Promise.resolve([] as Idea[]),
@@ -158,6 +160,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     onPlan && q.view === "list" ? getKeywordChoices(client.id) : Promise.resolve([]),
     q.tab === "settings" ? getSnippets(client.id) : Promise.resolve([]),
     q.tab === "articles" ? getArticleKeywordCounts(client.id) : Promise.resolve({}),
+    q.tab === "articles" ? getPendingRemovals(client.id) : Promise.resolve([]),
   ])
   const reach = q.tab === "posts" ? Object.fromEntries(await getReachByPost(postList.rows.filter((p) => p.status === "published" || p.status === "partial").map((p) => p.id))) : {}
   const sending = [...posts, ...postList.rows].some((p) => p.status === "publishing")
@@ -352,6 +355,9 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
         />
       )}
       {q.tab === "articles" && (
+        <>
+        <SiteWatch clientId={client.id} />
+        <PendingRemovals sites={pendingRemovals} canWrite={canWrite} />
         <ArticlesList
           list={articleList}
           filter={q.status}
@@ -367,7 +373,9 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           connectorSites={data.connectorSites}
           connectionsHref={clientHref(client.slug, "connections")}
           keywordCounts={keywordCounts}
+          nowIso={nowIso}
         />
+        </>
       )}
       {q.tab === "media" && <MediaLibrary clientId={client.id} media={media} canWrite={canWrite} />}
       {q.tab === "settings" && (

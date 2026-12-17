@@ -61,6 +61,7 @@ import {
   type PostPlatform,
   type TargetSettings,
 } from "../constants"
+import { linksTo } from "../site-sync/decide"
 import type { ContentAccount, ContentEvent, ContentSettings, MediaRow, PostRow } from "../queries"
 import { formatInZone, utcToZoned, zonedToUtc, zoneLabel } from "../time"
 import { requestApproval } from "../upgrade-actions"
@@ -102,6 +103,8 @@ type Common = {
   aiReady?: boolean
   /** Admins and account managers: may publish without the client's approval. */
   canSkip?: boolean
+  /** Addresses of articles that are gone from the site. */
+  removedLinks?: string[]
 }
 
 /** The post page: the writer for drafts and scheduled posts, the results for sent ones. */
@@ -128,6 +131,7 @@ function Writer({
   events,
   snippets = [],
   aiReady = false,
+  removedLinks = [],
 }: Common & { post: PostRow | null; initialDate: string | null; accounts: ContentAccount[] }) {
   const router = useRouter()
   // A page refresh restarts this editor once its address changed after the first save, and would
@@ -216,6 +220,10 @@ function Writer({
     const out = checkTarget(a.platform as PostPlatform, d.customContent ?? content, items, d.settings)
     if (a.status !== "connected") out.unshift({ level: "error", message: "Needs reconnecting in Connections." })
     if (a.canPost === false) out.unshift({ level: "warning", message: "Zernio says this account can't post right now." })
+    const words = `${d.customContent ?? content}\n${JSON.stringify(d.settings ?? "")}`
+    if (removedLinks.some((u) => linksTo(words, u))) {
+      out.unshift({ level: "warning", message: "It links to an article that was removed from the site. Change or remove the link." })
+    }
     return out
   }
   const allIssues = selected.map((a) => ({ a, issues: issuesFor(a) }))
@@ -1395,9 +1403,14 @@ const EVENT_WORDS: Record<string, string> = {
   approval_overdue: "the client hadn't answered when its time came",
   approved: "the client approved it",
   changes_requested: "the client asked for changes",
+  removed_on_site: "deleted it on the site",
+  unpublished_on_site: "unpublished it on the site",
+  moved_on_site: "gave it a new address on the site",
+  restored_on_site: "put it back on the site",
 }
 
-export function History({ events }: { events: ContentEvent[] }) {
+/** `system`: what published it when no person did (Zernio, or our own sender for Git and Connector sites). */
+export function History({ events, system = "Zernio" }: { events: ContentEvent[]; system?: string }) {
   const [now] = useState(() => new Date())
   return (
     <ol className="flex flex-col gap-1.5 border-l pl-4 text-sm">
@@ -1406,7 +1419,9 @@ export function History({ events }: { events: ContentEvent[] }) {
           <span className="font-medium">
             {e.actor ??
               (["published", "failed", "partial"].includes(e.kind)
-                ? "Zernio"
+                ? system
+                : ["removed_on_site", "unpublished_on_site"].includes(e.kind) && typeof e.detail.by === "string" && e.detail.by
+                  ? e.detail.by
                 : ["approved", "changes_requested"].includes(e.kind)
                   ? typeof e.detail.by === "string" && e.detail.by
                     ? e.detail.by
@@ -1417,6 +1432,11 @@ export function History({ events }: { events: ContentEvent[] }) {
           </span>{" "}
           <span className="text-muted-foreground">{EVENT_WORDS[e.kind] ?? e.kind}</span>
           {typeof e.detail.error === "string" && e.detail.error && <span className="text-danger">: {e.detail.error}</span>}
+          {typeof e.detail.ref === "string" && e.detail.ref.startsWith("https://github.com/") && (
+            <a href={e.detail.ref} target="_blank" rel="noopener noreferrer" className="ml-1.5 text-xs text-brand hover:underline">
+              See the commit
+            </a>
+          )}
           <span className="ml-2 text-xs text-muted-foreground">{formatRelative(e.at, now)}</span>
         </li>
       ))}

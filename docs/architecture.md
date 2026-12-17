@@ -591,6 +591,27 @@ Plan: `docs/plans/client-delete.md`. Migrations `0098` (notification kinds) and 
   cascade; cost logs keep an empty client). A failure → `client_purge_failed` (retried after 20
   hours, `client_delete_failed` notification). The team history keeps `client.deleted`.
 
+## Site sync (articles changed on the client's site)
+
+Plan: `docs/plans/site-sync/00-plan.md`. Migrations `0115` (notification kinds), `0116` (columns,
+`content_article_site_result`, 30-day delete), `0117`, `0118` ("many at once", keywords).
+
+- **The check** (`features/content/site-sync/`): `decide.ts` holds the rules (pure, tested);
+  `git.ts` reads the branch head and, only when it moved, the post folders at that commit, with the
+  commit history for what happened to a missing file; `wordpress.ts` lists a Connector site's posts
+  (a missing one is asked for by ID) or reads each article through Zernio ("not found" twice).
+- **When:** the `content-publish` cron (Git sites every 5 minutes, Connector hourly or when
+  `wp_pages` has news, Zernio daily); opening an article or the Articles tab; Check the site; a 404
+  in the keyword reader; a GitHub `push` webhook (the app must subscribe to **Push**).
+- **Result:** one function, `content_article_site_result` (gone, hidden, moved, changed,
+  not_showing, back…). Gone and hidden set `status = 'cancelled'`, `removed_at` and `removed_from`
+  (what's needed to bring it back). Deleted ones are removed here after 30 days
+  (`content_articles_expire`). Publishing, keeping or editing it clears the removal.
+- **Never by mistake:** three or more and half of a site's articles, or ten, gone at once are only
+  a question (`pending_removals` on the connection, or `content_settings` for Zernio). A file no
+  commit on the branch ever had is "not showing", not deleted.
+- **Delivered work:** removed in the same month leaves the count; earlier months keep it.
+
 ## Keyword placement (where each keyword appears)
 
 Plan: `docs/plans/keyword-placement/00-plan.md`. Migrations `0111` (notification kinds), `0112`

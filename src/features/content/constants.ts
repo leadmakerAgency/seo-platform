@@ -45,14 +45,18 @@ export const EDITABLE_STATUSES: ReadonlySet<ContentStatus> = new Set<ContentStat
 
 /** Post list status filters. */
 export const POST_FILTERS = ["all", "draft", "scheduled", "published", "failed"] as const
-export type PostFilter = (typeof POST_FILTERS)[number]
+/** Articles also have the ones that were deleted or unpublished on the site (docs/plans/site-sync). */
+export const ARTICLE_FILTERS = [...POST_FILTERS, "removed"] as const
+export type PostFilter = (typeof ARTICLE_FILTERS)[number]
 export const POST_FILTER_LABEL: Record<PostFilter, string> = {
   all: "All",
   draft: "Drafts",
   scheduled: "Scheduled",
   published: "Published",
   failed: "Needs attention",
+  removed: "Removed",
 }
+export const REMOVED_LABEL = { deleted: "Deleted on the site", unpublished: "Unpublished on the site" } as const
 export const statusesFor = (f: PostFilter): ContentStatus[] | null =>
   f === "all"
     ? null
@@ -62,7 +66,9 @@ export const statusesFor = (f: PostFilter): ContentStatus[] | null =>
         ? ["published"]
         : f === "failed"
           ? ["failed", "partial"]
-          : ["draft", "cancelled"]
+          : f === "removed"
+            ? ["cancelled"]
+            : ["draft", "cancelled"]
 
 // ---------------------------------------------------------------------------
 // Platform rules (checked here first; Zernio's validate endpoint has the last word)

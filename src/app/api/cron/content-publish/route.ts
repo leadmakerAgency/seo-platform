@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 
 import { cleanInlineImages, publishApprovedPosts, refreshBestTimes, sendApprovalReminders, syncPostMetrics } from "@/features/content/jobs"
+import { checkGitSites } from "@/features/content/site-sync/git"
+import { checkConnectorSites, checkZernioSites } from "@/features/content/site-sync/wordpress"
 import { checkGitDeploy } from "@/features/git-sites/deploy"
 import { runGitSend } from "@/features/git-sites/publish"
 import { checkGitConnection } from "@/features/git-sites/server"
@@ -19,6 +21,8 @@ import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/
  * 3. once a day, each Git site's connection is checked;
  * 4. LeadMaker Connector articles whose scheduled time has come are sent (docs/plans/wp-connector/07);
  * 5. LeadMaker Connector sites: the daily health check and due page syncs (docs/plans/wp-connector/04).
+ * In between, published articles are checked against their sites (docs/plans/site-sync): Git sites
+ * every time, WordPress once an hour (Connector) or a day (Zernio).
  * Each part has a time budget so one run stays well under a minute.
  */
 export const maxDuration = 60
@@ -34,7 +38,7 @@ export async function POST(request: Request) {
 
   const started = Date.now()
   const left = () => BUDGET_MS - (Date.now() - started)
-  const out = { published: 0, failed: 0, checked: 0, live: 0, sites: 0, wpArticles: 0, wpChecked: 0, wpSynced: 0 }
+  const out = { published: 0, failed: 0, checked: 0, live: 0, sites: 0, wpArticles: 0, wpChecked: 0, wpSynced: 0, siteChecks: 0, siteChanges: 0 }
 
   // 1. Due scheduled articles (oldest first).
   const { data: due } = await db
@@ -73,6 +77,20 @@ export async function POST(request: Request) {
     if (r === "live") out.live++
   }
 
+  // Are the published articles still on the Git sites? One small request per site.
+  const addChecks = (r: { sites: number; changed: number }) => {
+    out.siteChecks += r.sites
+    out.siteChanges += r.changed
+  }
+  if (left() > 20_000) {
+    addChecks(
+      await checkGitSites(db, () => left() - 20_000).catch((error) => {
+        console.error("[site-sync] git sites failed", error)
+        return { sites: 0, changed: 0 }
+      }),
+    )
+  }
+
   // 3. Daily connection health (a few per run).
   const { data: sites } = await db
     .from("git_connections")
@@ -105,6 +123,17 @@ export async function POST(request: Request) {
     out.wpSynced = wp.synced
   }
 
+  // The same question for WordPress, after the page syncs (they may have brought news).
+  for (const check of [checkConnectorSites, checkZernioSites]) {
+    if (left() < 15_000) break
+    addChecks(
+      await check(db, () => left() - 12_000).catch((error) => {
+        console.error("[site-sync] WordPress sites failed", error)
+        return { sites: 0, changed: 0 }
+      }),
+    )
+  }
+
   // 6. Content upgrade (docs/plans/content-upgrade/): approved posts whose time has come are
   //    published, clients who haven't answered get one reminder, and once an hour the results of
   //    recent posts and (weekly per client) the best posting times are read from Zernio.
@@ -118,6 +147,11 @@ export async function POST(request: Request) {
     upgrade.approvedFailed = r.failed
   }
   const minute = new Date().getUTCMinutes()
+  if (minute < 5) {
+    // Deleted on the site 30 days ago and nobody wanted it back.
+    const { error } = await db.rpc("content_articles_expire")
+    if (error) console.error("[site-sync] removing old articles failed", error.message)
+  }
   if (minute < 5 && left() > 12_000) {
     upgrade.reminders = await sendApprovalReminders(db, new URL(request.url).origin, left).catch(() => 0)
     const m = await syncPostMetrics(db, { left }).catch((error) => {
