@@ -152,7 +152,7 @@ export const CLIENT_SECTIONS: ClientSection[] = [
   {
     id: "on-page-seo",
     segment: "on-page-seo",
-    title: "On-page SEO",
+    title: "WordPress On-Page SEO",
     icon: Globe,
     roles: ALL,
     comingSoon: false,

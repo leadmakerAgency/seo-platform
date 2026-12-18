@@ -36,6 +36,7 @@ import {
   PAGE_SIZE,
   type OnPageFilter,
 } from "@/features/wp-connector/on-page"
+import { clientUsesWordPress } from "@/features/wp-connector/queries"
 import { getRedirectsView, getSchemaView } from "@/features/wp-connector/site-tools"
 import { SEO_PLUGIN_LABEL } from "@/features/wp-connector/types"
 import { getCurrentMember } from "@/lib/auth"
@@ -45,7 +46,7 @@ import { clientHref, findClientSection } from "@/lib/navigation"
 import { can } from "@/lib/roles"
 import { cn } from "@/lib/utils"
 
-export const metadata: Metadata = { title: "On-page SEO" }
+export const metadata: Metadata = { title: "WordPress On-Page SEO" }
 
 type Props = PageProps<"/clients/[clientSlug]/on-page-seo">
 
@@ -115,22 +116,49 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   if (!isWpConnectorEnabled() && !isAdmin) {
     return (
       <>
-        <PageHeader eyebrow={client.name} title="On-page SEO" />
+        <PageHeader eyebrow={client.name} title="WordPress On-Page SEO" />
         <Empty
           title="Not available yet"
-          text="On-page SEO works with the LeadMaker Connector WordPress plugin, which is being tried with a few clients first."
+          text="WordPress On-Page SEO works with the LeadMaker Connector WordPress plugin, which is being tried with a few clients first."
         />
       </>
     )
   }
 
-  const sites = await getOnPageSites(client.id)
+  const [sites, usesWordPress] = await Promise.all([
+    getOnPageSites(client.id),
+    clientUsesWordPress(client.id),
+  ])
+  // Not a WordPress website (the sidebar hides this page then): say so, in case of an old link.
+  if (sites.length === 0 && !usesWordPress) {
+    return (
+      <>
+        <PageHeader eyebrow={client.name} title="WordPress On-Page SEO" />
+        <Empty
+          title="Only for WordPress websites"
+          text="This client's website isn't on WordPress, so this page isn't used for them. If the site does run on WordPress, connect it on Connections and the page comes back in the menu."
+          action={
+            canConnect ? (
+              <div>
+                <Button asChild variant="outline">
+                  <Link href={connectionsHref}>
+                    <Plug />
+                    Open Connections
+                  </Link>
+                </Button>
+              </div>
+            ) : undefined
+          }
+        />
+      </>
+    )
+  }
   if (sites.length === 0) {
     return (
       <>
         <PageHeader
           eyebrow={client.name}
-          title="On-page SEO"
+          title="WordPress On-Page SEO"
           description="Every page and post of the client's website with its SEO title and description, what to fix, and edits sent straight to the site."
         />
         <Empty
@@ -263,7 +291,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     <>
       <PageHeader
         eyebrow={client.name}
-        title="On-page SEO"
+        title="WordPress On-Page SEO"
         description={
           <>
             <a
@@ -311,7 +339,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
       {tabBlocked && site.status === "connected" && <Notice tone="warning">{tabBlocked}</Notice>}
 
       <SectionTabs
-        label="On-page SEO sections"
+        label="WordPress On-Page SEO sections"
         active={tab}
         tabs={TABS.map((t) => ({
           key: t,

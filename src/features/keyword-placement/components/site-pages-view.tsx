@@ -494,7 +494,7 @@ function PageDetails({
             )}
             {p.wp_id && onPageHref && (
               <Button asChild size="sm" variant="outline">
-                <Link href={onPageHref}>On-page SEO</Link>
+                <Link href={onPageHref}>WordPress On-Page SEO</Link>
               </Button>
             )}
           </div>

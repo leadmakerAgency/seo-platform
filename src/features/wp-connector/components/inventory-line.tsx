@@ -29,7 +29,7 @@ export async function WpInventoryLine({ clientId, slug }: { clientId: string; sl
         className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-card px-3 py-2 text-sm hover:bg-muted/50"
       >
         <Plug className="size-4 text-muted-foreground" aria-hidden />
-        <span className="font-medium">On-page SEO</span>
+        <span className="font-medium">WordPress On-Page SEO</span>
         <span className="text-muted-foreground">
           {s.pages.toLocaleString()} {s.pages === 1 ? "page" : "pages"}
           {" · "}

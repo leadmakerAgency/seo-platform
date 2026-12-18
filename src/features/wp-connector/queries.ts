@@ -1,5 +1,7 @@
 import "server-only"
 
+import { cache } from "react"
+
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import {
   compareVersions,
@@ -12,6 +14,24 @@ import type { SyncState } from "./sync-plan"
 import type { WpSite } from "./types"
 
 export { SEO_PLUGIN_LABEL, type WpSite } from "./types"
+
+/**
+ * True when the client's website is WordPress: a LeadMaker Connector site is connected, or
+ * onboarding says the site runs on WordPress. WordPress On-Page SEO is shown only then.
+ * (RLS: team members who can see the client.)
+ */
+export const clientUsesWordPress = cache(async (clientId: string): Promise<boolean> => {
+  const db = await createSupabaseServerClient()
+  const [{ count }, { data: website }] = await Promise.all([
+    db
+      .from("wp_connections")
+      .select("id", { count: "exact", head: true })
+      .eq("client_id", clientId)
+      .neq("status", "removed"),
+    db.from("onboarding_website").select("platform").eq("client_id", clientId).maybeSingle(),
+  ])
+  return (count ?? 0) > 0 || website?.platform === "wordpress"
+})
 
 /** Connector sites of a client for Connections (RLS: team members who can see the client). */
 

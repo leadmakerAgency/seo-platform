@@ -21,6 +21,12 @@ export type CurrentClient = {
   health: ClientHealth
   /** clients.avatar_path: the profile picture, or null for the initials. */
   avatarPath: string | null
+  /**
+   * The website is WordPress (a Connector site, or onboarding says so): WordPress On-Page SEO
+   * shows in the sidebar only then. Undefined until the client's page has loaded it
+   * (a client picked in the search has no answer yet).
+   */
+  hasWordPress?: boolean
 }
 
 type ShellState = {
