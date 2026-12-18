@@ -1,6 +1,8 @@
 import "server-only"
 
 import type { Bands, CheckSummary, RankEngine, RankingsBlock, RankKeywordRow } from "../types"
+import { ROLE_GROUP } from "@/lib/keyword-role/types"
+
 import { type Db, type MonthRange, round } from "./shared"
 
 const ENGINES: RankEngine[] = ["google", "bing", "google_maps"]
@@ -108,7 +110,7 @@ export async function gatherRankings(
   if (market) checksQuery = checksQuery.eq("market_id", market.id)
   const [checksRes, keywordsRes, hereRes] = await Promise.all([
     checksQuery.order("checked_at", { ascending: false }).limit(300),
-    db.from("keywords").select("id, phrase, tracked, archived_at").eq("client_id", clientId),
+    db.from("keywords").select("id, phrase, tracked, archived_at, role").eq("client_id", clientId),
     market
       ? db.from("keyword_markets").select("keyword_id").eq("client_id", clientId).eq("market_id", market.id)
       : Promise.resolve({ data: null, error: null }),
@@ -180,6 +182,8 @@ export async function gatherRankings(
 
   // The keyword table: every keyword in an end-of-month check.
   const phraseOf = new Map(keywords.map((k) => [k.id, k.phrase]))
+  // Articles are the article keywords; everything else a page should rank for (D3 of the keyword-roles plan).
+  const kindOf = new Map(keywords.map((k) => [k.id, k.role ? (ROLE_GROUP[k.role] === "article" ? ("article" as const) : ("page" as const)) : null]))
   const inEnd = new Set(
     ENGINES.flatMap((e) => (picked[e]?.end ? (byCheck.get(picked[e]!.end!.id) ?? []).map((x) => x.keyword_id) : [])),
   )
@@ -218,6 +222,7 @@ export async function gatherRankings(
       bing: positionOf(pos(picked.bing?.end, id)),
       maps: positionOf(pos(picked.google_maps?.end, id)),
       volume: volume.get(phrase) ?? null,
+      kind: kindOf.get(id) ?? null,
     })
   }
   rows.sort(

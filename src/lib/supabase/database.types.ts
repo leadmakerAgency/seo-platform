@@ -5955,8 +5955,135 @@ export type Database = {
           },
         ]
       }
+      client_services: {
+        Row: {
+          client_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_main: boolean
+          kind: string
+          name: string
+          page_id: string | null
+          position: number
+          synonyms: string[]
+          updated_at: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_main?: boolean
+          kind: string
+          name: string
+          page_id?: string | null
+          position?: number
+          synonyms?: string[]
+          updated_at?: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_main?: boolean
+          kind?: string
+          name?: string
+          page_id?: string | null
+          position?: number
+          synonyms?: string[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      keyword_role_events: {
+        Row: {
+          actor_id: string | null
+          client_id: string
+          created_at: string
+          from_role: Database["public"]["Enums"]["keyword_role"] | null
+          id: number
+          keyword_id: string
+          kind: string
+          reason: string | null
+          to_role: Database["public"]["Enums"]["keyword_role"] | null
+        }
+        Insert: {
+          actor_id?: string | null
+          client_id: string
+          created_at?: string
+          from_role?: Database["public"]["Enums"]["keyword_role"] | null
+          id?: number
+          keyword_id: string
+          kind: string
+          reason?: string | null
+          to_role?: Database["public"]["Enums"]["keyword_role"] | null
+        }
+        Update: {
+          actor_id?: string | null
+          client_id?: string
+          created_at?: string
+          from_role?: Database["public"]["Enums"]["keyword_role"] | null
+          id?: number
+          keyword_id?: string
+          kind?: string
+          reason?: string | null
+          to_role?: Database["public"]["Enums"]["keyword_role"] | null
+        }
+        Relationships: []
+      }
+      keyword_serps: {
+        Row: {
+          check_id: string | null
+          checked_at: string
+          client_id: string
+          featured_snippet: boolean
+          keyword_id: string
+          local_pack_at: number | null
+          market_id: string
+          people_also_ask: boolean
+          top: Json
+        }
+        Insert: {
+          check_id?: string | null
+          checked_at?: string
+          client_id: string
+          featured_snippet?: boolean
+          keyword_id: string
+          local_pack_at?: number | null
+          market_id: string
+          people_also_ask?: boolean
+          top?: Json
+        }
+        Update: {
+          check_id?: string | null
+          checked_at?: string
+          client_id?: string
+          featured_snippet?: boolean
+          keyword_id?: string
+          local_pack_at?: number | null
+          market_id?: string
+          people_also_ask?: boolean
+          top?: Json
+        }
+        Relationships: []
+      }
       keywords: {
         Row: {
+          role: Database["public"]["Enums"]["keyword_role"] | null
+          role_auto: Database["public"]["Enums"]["keyword_role"] | null
+          role_checked_at: string | null
+          role_confidence: string | null
+          role_due: boolean
+          role_evidence: Json | null
+          role_note: string | null
+          role_page: string | null
+          role_page_auto: string | null
+          role_reason: string | null
+          role_set_at: string | null
+          role_set_by: string | null
+          role_source: string
           archived_at: string | null
           archived_by: string | null
           archived_reason: string | null
@@ -5980,6 +6107,19 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          role?: Database["public"]["Enums"]["keyword_role"] | null
+          role_auto?: Database["public"]["Enums"]["keyword_role"] | null
+          role_checked_at?: string | null
+          role_confidence?: string | null
+          role_due?: boolean
+          role_evidence?: Json | null
+          role_note?: string | null
+          role_page?: string | null
+          role_page_auto?: string | null
+          role_reason?: string | null
+          role_set_at?: string | null
+          role_set_by?: string | null
+          role_source?: string
           archived_at?: string | null
           archived_by?: string | null
           archived_reason?: string | null
@@ -6002,6 +6142,19 @@ export type Database = {
           tracked?: boolean
         }
         Update: {
+          role?: Database["public"]["Enums"]["keyword_role"] | null
+          role_auto?: Database["public"]["Enums"]["keyword_role"] | null
+          role_checked_at?: string | null
+          role_confidence?: string | null
+          role_due?: boolean
+          role_evidence?: Json | null
+          role_note?: string | null
+          role_page?: string | null
+          role_page_auto?: string | null
+          role_reason?: string | null
+          role_set_at?: string | null
+          role_set_by?: string | null
+          role_source?: string
           archived_at?: string | null
           archived_by?: string | null
           archived_reason?: string | null
@@ -6927,6 +7080,7 @@ export type Database = {
       }
       rank_settings: {
         Row: {
+          services_saved_at: string | null
           brand_terms: string[]
           check_weekday: number
           client_id: string
@@ -6950,6 +7104,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          services_saved_at?: string | null
           brand_terms?: string[]
           check_weekday?: number
           client_id: string
@@ -6972,6 +7127,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          services_saved_at?: string | null
           brand_terms?: string[]
           check_weekday?: number
           client_id?: string
@@ -7564,6 +7720,9 @@ export type Database = {
       }
       site_pages: {
         Row: {
+          page_type: Database["public"]["Enums"]["site_page_type"] | null
+          page_type_source: string
+          schema_types: string[]
           article_id: string | null
           canonical_url: string | null
           client_id: string
@@ -7599,6 +7758,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          page_type?: Database["public"]["Enums"]["site_page_type"] | null
+          page_type_source?: string
+          schema_types?: string[]
           article_id?: string | null
           canonical_url?: string | null
           client_id: string
@@ -7633,6 +7795,9 @@ export type Database = {
           wp_id?: number | null
         }
         Update: {
+          page_type?: Database["public"]["Enums"]["site_page_type"] | null
+          page_type_source?: string
+          schema_types?: string[]
           article_id?: string | null
           canonical_url?: string | null
           client_id?: string
@@ -10159,6 +10324,15 @@ export type Database = {
         }
         Returns: number
       }
+      clear_keyword_role: { Args: { p_keyword_id: string }; Returns: undefined }
+      save_client_services: { Args: { p_client_id: string; p_rows: Json }; Returns: undefined }
+      set_keyword_role: {
+        Args: { p_keyword_id: string; p_note?: string; p_page?: string; p_role: Database["public"]["Enums"]["keyword_role"] }
+        Returns: undefined
+      }
+      set_site_page_type: { Args: { p_page_id: string; p_type: Database["public"]["Enums"]["site_page_type"] | null }; Returns: undefined }
+      store_keyword_roles: { Args: { p_client_id: string; p_rows: Json }; Returns: number }
+      store_site_page_types: { Args: { p_client_id: string; p_rows: Json }; Returns: number }
       set_keyword_target: {
         Args: {
           p_article_id?: string
@@ -10550,6 +10724,26 @@ export type Database = {
         | "reserve"
       package_kind: "seo" | "geo" | "seo_geo" | "custom"
       rank_engine: "google" | "bing" | "google_maps"
+      keyword_role:
+        | "home"
+        | "service"
+        | "city"
+        | "contact"
+        | "faq"
+        | "article"
+        | "mixed"
+        | "off_topic"
+      site_page_type:
+        | "home"
+        | "service"
+        | "city"
+        | "about"
+        | "contact"
+        | "faq"
+        | "pricing"
+        | "article"
+        | "legal"
+        | "other"
       rank_run_status: "queued" | "running" | "done" | "partial" | "failed"
       rank_run_trigger: "schedule" | "manual" | "new_keywords"
       rank_scan_source: "dataforseo" | "search_console" | "google_business"
@@ -10968,6 +11162,8 @@ export const Constants = {
       ],
       package_kind: ["seo", "geo", "seo_geo", "custom"],
       rank_engine: ["google", "bing", "google_maps"],
+      keyword_role: ["home", "service", "city", "contact", "faq", "article", "mixed", "off_topic"],
+      site_page_type: ["home", "service", "city", "about", "contact", "faq", "pricing", "article", "legal", "other"],
       rank_run_status: ["queued", "running", "done", "partial", "failed"],
       rank_run_trigger: ["schedule", "manual", "new_keywords"],
       rank_scan_source: ["dataforseo", "search_console", "google_business"],

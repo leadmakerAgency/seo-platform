@@ -19,12 +19,15 @@ const PERMANENT = new Set([
 export const SMS_STOPPED = 21610
 
 export class SmsError extends MessagingError {
+  readonly twilioCode: number | null
+
   constructor(
     message: string,
     permanent: boolean,
-    readonly twilioCode: number | null,
+    twilioCode: number | null,
   ) {
     super(message, permanent, twilioCode ? String(twilioCode) : null)
+    this.twilioCode = twilioCode
     this.name = "SmsError"
   }
 }

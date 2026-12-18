@@ -33,6 +33,7 @@ import {
   type Intent,
 } from "../constants"
 import type { Candidate, ResearchData } from "../queries"
+import { LikelyTag } from "@/features/keyword-roles/components/role-bits"
 import { Difficulty, formatUsd, formatVolume, IntentTag, SourceTags } from "./bits"
 import { DownloadCsv } from "./download-csv"
 
@@ -473,7 +474,10 @@ function Candidates({
                     <Difficulty value={c.difficulty} />
                   </td>
                   <td className="px-3 py-2 align-top">
-                    <IntentTag intent={intentOf(c.intent)} />
+                    <span className="flex flex-col items-start gap-0.5">
+                      <IntentTag intent={intentOf(c.intent)} />
+                      <LikelyTag phrase={c.phrase} intent={c.intent} />
+                    </span>
                   </td>
                   <td className="px-3 py-2 text-right align-top tabular-nums">
                     {c.cpc !== null ? formatUsd(Number(c.cpc)) : "—"}

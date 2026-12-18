@@ -1,5 +1,7 @@
 "use client"
 
+import { ArticleGaps } from "@/features/keyword-roles/components/article-gaps"
+import type { ArticleGap } from "@/features/keyword-roles/queries"
 import { ChevronLeft, ChevronRight, FileText, Lightbulb, Plus, Send, Trash2 } from "@/components/icons"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -64,6 +66,8 @@ type Props = {
   labels: Label[]
   team: Member[]
   keywords: { id: string; phrase: string }[]
+  /** Article keywords with no article or idea yet (docs/plans/keyword-roles). */
+  articleGaps?: ArticleGap[]
   targets: { article: number; gbp_post: number }
   done: { article: number; gbp_post: number }
   approvalPosts: ApprovalMode
@@ -582,6 +586,7 @@ function PlanList({
   done,
   labels,
   keywords,
+  articleGaps = [],
   canWrite,
   filtered,
   onOpen,
@@ -662,6 +667,7 @@ function PlanList({
           </section>
         )
       })}
+      {canWrite && !filtered && <ArticleGaps clientId={clientId} month={month} gaps={articleGaps} onPlanned={refresh} />}
       {canWrite && <IdeaForm clientId={clientId} month={month} keywords={keywords} refresh={refresh} newPostHref={newPostHref} newArticleHref={newArticleHref} />}
     </div>
   )

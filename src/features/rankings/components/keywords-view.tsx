@@ -14,6 +14,11 @@ import { ISSUE, issuesOf, onTarget, placeSummary, type PlacementIssue } from "@/
 import { csvFileName } from "@/lib/csv"
 import { countryShort, displayUrl, formatDate, formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { RoleCell, RoleFilters, RoleSection } from "@/features/keyword-roles/components/role-bits"
+import { ROLE_FILTER_GROUP, ROLE_FILTERS, ROLE_ISSUES, type RoleFilter, type RoleIssue } from "@/features/keyword-roles/constants"
+import { roleIssues } from "@/features/keyword-roles/warnings"
+import { urlKey } from "@/features/keyword-placement/urls"
+import { ROLE_GROUP, type SitePageType } from "@/lib/keyword-role/types"
 import { trackedKeywordsCsv } from "../csv"
 import { DownloadCsv } from "./download-csv"
 import { KeywordLocations, NotCheckedHere, type LocationsContext } from "./keyword-locations"
@@ -23,7 +28,7 @@ import { Difficulty, formatUsd, formatVolume, IntentTag, Position } from "./bits
 import { ReplaceKeywordDialog, StopTrackingDialog, type ReplaceOption } from "./keyword-dialogs"
 import { PositionChart } from "./position-chart"
 
-export type KeywordFilter = "all" | "top3" | "top10" | "missing" | "maps3" | "weak" | PlacementIssue
+export type KeywordFilter = "all" | "top3" | "top10" | "missing" | "maps3" | "weak" | PlacementIssue | RoleFilter | RoleIssue
 
 /** A warning before removing a keyword the latest ranking scan says is worth keeping. */
 function keepWarning(k: TrackedKeyword): string | null {
@@ -76,6 +81,8 @@ export function KeywordsView({
   clientId,
   placement,
   contentHref,
+  pageTypes = {},
+  settingsHref,
 }: {
   keywords: TrackedKeyword[]
   engines: Engine[]
@@ -97,6 +104,9 @@ export function KeywordsView({
   /** Where each keyword is on the client's site (docs/plans/keyword-placement). */
   placement: Placement
   contentHref: string
+  /** url_key → page type of the client's pages (docs/plans/keyword-roles). */
+  pageTypes?: Record<string, SitePageType>
+  settingsHref: string
 }) {
   const ready = placement.read > 0
   const places = useMemo(() => new Map(placement.keywords.map((p) => [p.id, p])), [placement])
@@ -104,6 +114,33 @@ export function KeywordsView({
     () => new Map(keywords.map((k) => [k.id, issuesOf(places.get(k.id), ready, k.engines.google)])),
     [keywords, places, ready],
   )
+  const roleIssueMap = useMemo(
+    () =>
+      new Map(
+        keywords.map((k) => {
+          const g = k.engines.google
+          const ev = k.role?.evidence?.serp
+          return [
+            k.id,
+            roleIssues({
+              role: k.role?.role ?? null,
+              confidence: k.role?.confidence ?? null,
+              position: g?.position ?? null,
+              rankingType: g?.url ? (pageTypes[urlKey(g.url)] ?? null) : null,
+              hasTarget: Boolean(places.get(k.id)?.target),
+              serpWantsPage: Boolean(ev && ((ev.localPackAt !== null && ev.localPackAt <= 3) || ev.counts.business + ev.counts.directory >= 6)),
+            }),
+          ] as const
+        }),
+      ),
+    [keywords, pageTypes, places],
+  )
+  const roleCounts = Object.fromEntries(
+    ROLE_FILTERS.map((f) => [f, keywords.filter((k) => k.role && ROLE_GROUP[k.role.role] === ROLE_FILTER_GROUP[f]).length]),
+  ) as Record<RoleFilter, number>
+  const roleIssueCounts = Object.fromEntries(
+    ROLE_ISSUES.map((i) => [i, [...roleIssueMap.values()].filter((list) => list.includes(i)).length]),
+  ) as Record<RoleIssue, number>
   const active = locations?.markets.find((m) => m.id === locations.activeId) ?? null
   // Keeps the picked location in every link of this tab.
   const marketQuery = active && !active.isHome ? `&market=${active.slug}` : ""
@@ -183,6 +220,16 @@ export function KeywordsView({
         case "not_on_site":
         case "no_target":
           return issues.get(k.id)?.includes(filter) ?? false
+        case "pages":
+        case "articles":
+        case "mixed":
+        case "off_topic":
+          return Boolean(k.role) && ROLE_GROUP[k.role!.role] === ROLE_FILTER_GROUP[filter]
+        case "wrong_page":
+        case "no_page":
+        case "no_article":
+        case "promote":
+          return roleIssueMap.get(k.id)?.includes(filter) ?? false
         default:
           return true
       }
@@ -210,7 +257,7 @@ export function KeywordsView({
       if (typeof va === "string" && typeof vb === "string") return va.localeCompare(vb) * sort.dir
       return ((va as number) - (vb as number)) * sort.dir
     })
-  }, [keywords, filter, query, sort, issues])
+  }, [keywords, filter, query, sort, issues, roleIssueMap])
 
   const open = keywords.find((k) => k.id === openId) ?? null
 
@@ -248,6 +295,7 @@ export function KeywordsView({
     <div className="flex flex-col gap-4">
       {keywords.length > 0 && <StatStrip items={stats} label="Filter keywords by position" />}
 
+      <RoleFilters counts={roleCounts} issues={roleIssueCounts} filter={filter} href={href} />
       <PlacementFilters issues={issues} filter={filter} href={href} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -290,13 +338,14 @@ export function KeywordsView({
       </div>
 
       <div className="overflow-x-auto rounded-lg border bg-card">
-        <table className="w-full min-w-[880px] text-sm">
+        <table className="w-full min-w-[1000px] text-sm">
           <thead className="bg-muted text-xs text-muted-foreground">
             <tr>
               {header("phrase", "Keyword", "left")}
               {engines.map((e) => header(e, ENGINE_META[e].short))}
               {header("volume", "Searches/mo")}
               {header("difficulty", "Difficulty")}
+              <th className="px-3 py-2 text-left font-medium">Belongs on</th>
               <th className="px-3 py-2 text-left font-medium">On the site</th>
               <th className="px-3 py-2 text-left font-medium">Ranking page</th>
             </tr>
@@ -355,6 +404,9 @@ export function KeywordsView({
                   <Difficulty value={k.difficulty} />
                 </td>
                 <td className="px-3 py-2 align-top">
+                  <RoleCell role={k.role} onOpen={() => setOpenId(k.id)} />
+                </td>
+                <td className="px-3 py-2 align-top">
                   <OnSite placement={places.get(k.id)} ready={ready} issues={issues.get(k.id) ?? []} onOpen={() => setOpenId(k.id)} />
                 </td>
                 <td className="max-w-[220px] px-3 py-2 align-top">
@@ -375,7 +427,7 @@ export function KeywordsView({
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={engines.length + 5} className="px-3 py-6 text-sm text-muted-foreground">
+                <td colSpan={engines.length + 6} className="px-3 py-6 text-sm text-muted-foreground">
                   No keywords match. <Link href={`${baseHref}?tab=keywords${marketQuery}`} scroll={false} className="text-brand hover:underline">Show all</Link>
                 </td>
               </tr>
@@ -398,6 +450,19 @@ export function KeywordsView({
               suggested={suggested[open.id] ?? null}
               onClose={() => setOpenId(null)}
               locations={locations}
+              role={
+                <RoleSection
+                  key={`role-${open.id}`}
+                  keywordId={open.id}
+                  phrase={open.phrase}
+                  role={open.role}
+                  issues={roleIssueMap.get(open.id) ?? []}
+                  canManage={canManage}
+                  clientId={clientId}
+                  contentHref={contentHref}
+                  settingsHref={settingsHref}
+                />
+              }
               places={
                 places.has(open.id) ? (
                   <KeywordPlaces
@@ -496,6 +561,7 @@ function KeywordDetails({
   onClose,
   locations,
   places,
+  role,
 }: {
   k: TrackedKeyword
   engines: Engine[]
@@ -507,6 +573,8 @@ function KeywordDetails({
   locations: LocationsContext | null
   /** "Where it appears". */
   places: React.ReactNode
+  /** "Where this keyword belongs". */
+  role: React.ReactNode
 }) {
   const google = k.engines.google
   const features = google?.features.filter((f) => f !== "organic") ?? []
@@ -587,6 +655,8 @@ function KeywordDetails({
             )
           })}
         </div>
+
+        {role}
 
         {places}
 

@@ -12,7 +12,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Progress } from "@/components/ui/progress"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
+import { PageTypeCell } from "@/features/keyword-roles/components/page-type-cell"
+import { PAGE_TYPE_LABEL } from "@/features/keyword-roles/constants"
 import { displayUrl, formatDate, formatNumber } from "@/lib/format"
+import { SITE_PAGE_TYPES, type SitePageType } from "@/lib/keyword-role/types"
 import { compileKeywords } from "@/lib/keyword-match/match"
 import { inOrder } from "@/lib/keyword-match/zones"
 import { cn } from "@/lib/utils"
@@ -52,6 +55,7 @@ export function SitePagesView({
   baseHref,
   contentHref,
   onPageHref,
+  pageTypes = {},
 }: {
   clientId: string
   scan: SiteScan
@@ -66,8 +70,12 @@ export function SitePagesView({
   contentHref: string
   /** On-page SEO, for WordPress Connector pages; null when the viewer can't open it. */
   onPageHref: string | null
+  /** page id → what kind of page it is (docs/plans/keyword-roles). */
+  pageTypes?: Record<string, { type: SitePageType; manual: boolean }>
 }) {
   const [query, setQuery] = useState("")
+  const [typeFilter, setTypeFilter] = useState<SitePageType | null>(null)
+  const typeOf = (p: SitePage): SitePageType | null => pageTypes[p.id]?.type ?? null
   const [limit, setLimit] = useState(STEP)
   const [openId, setOpenId] = useState<string | null>(null)
   const [pending, start] = useTransition()
@@ -86,7 +94,7 @@ export function SitePagesView({
       case "targets":
         return p.target_of.length > 0
       case "posts":
-        return !p.gone && p.kind === "post"
+        return !p.gone && (typeOf(p) ? typeOf(p) === "article" : p.kind === "post")
       case "problems":
         return isProblem(p)
       case "hidden":
@@ -103,6 +111,7 @@ export function SitePagesView({
   const rows = (filter === "hidden" ? pages : visible).filter(
     (p) =>
       inFilter(p, filter) &&
+      (!typeFilter || typeOf(p) === typeFilter) &&
       (!q || p.path.toLowerCase().includes(q) || (p.title ?? "").toLowerCase().includes(q) || p.keywords.some((k) => phrase.get(k.id)?.includes(q))),
   )
   const open = scan.pages.find((p) => p.id === openId) ?? null
@@ -238,11 +247,21 @@ export function SitePagesView({
             </p>
           </div>
 
+          <TypeChips
+            counts={Object.fromEntries(SITE_PAGE_TYPES.map((t) => [t, live.filter((p) => typeOf(p) === t).length])) as Record<SitePageType, number>}
+            active={typeFilter}
+            onPick={(t) => {
+              setTypeFilter((cur) => (cur === t ? null : t))
+              setLimit(STEP)
+            }}
+          />
+
           <div className="overflow-x-auto rounded-lg border bg-card">
-            <table className="w-full min-w-[760px] text-sm">
+            <table className="w-full min-w-[880px] text-sm">
               <thead className="bg-muted text-xs text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">Page</th>
+                  <th className="px-3 py-2 text-left font-medium">Type</th>
                   <th className="px-3 py-2 text-left font-medium">Keywords on it</th>
                   <th className="px-3 py-2 text-left font-medium">Target page of</th>
                   <th className="px-3 py-2 text-right font-medium">Words</th>
@@ -257,6 +276,9 @@ export function SitePagesView({
                         <span className="w-full truncate font-medium">{p.title ?? p.h1 ?? p.path}</span>
                         <span className="w-full truncate text-xs text-muted-foreground">{p.path}</span>
                       </button>
+                    </td>
+                    <td className="px-3 py-2 align-top">
+                      <PageTypeCell pageId={p.id} type={typeOf(p)} manual={pageTypes[p.id]?.manual ?? false} canManage={canManage} />
                     </td>
                     <td className="max-w-[320px] px-3 py-2 align-top">
                       <KeywordTags page={p} phrase={phrase} />
@@ -279,7 +301,7 @@ export function SitePagesView({
                 ))}
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-3 py-6 text-sm text-muted-foreground">
+                    <td colSpan={6} className="px-3 py-6 text-sm text-muted-foreground">
                       No pages match.
                     </td>
                   </tr>
@@ -311,6 +333,38 @@ export function SitePagesView({
           )}
         </SheetContent>
       </Sheet>
+    </div>
+  )
+}
+
+function TypeChips({
+  counts,
+  active,
+  onPick,
+}: {
+  counts: Record<SitePageType, number>
+  active: SitePageType | null
+  onPick: (t: SitePageType) => void
+}) {
+  const shown = SITE_PAGE_TYPES.filter((t) => counts[t] > 0)
+  if (shown.length < 2) return null
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-[13px]" role="group" aria-label="Filter pages by type">
+      <span className="mr-1 text-muted-foreground">Type:</span>
+      {shown.map((t) => (
+        <button
+          key={t}
+          type="button"
+          aria-pressed={active === t}
+          onClick={() => onPick(t)}
+          className={cn(
+            "rounded-full border bg-card px-2.5 py-0.5 hover:bg-muted",
+            active === t && "border-brand bg-brand-soft text-brand hover:bg-brand-soft",
+          )}
+        >
+          {PAGE_TYPE_LABEL[t]} <span className="tabular-nums">{counts[t]}</span>
+        </button>
+      ))}
     </div>
   )
 }

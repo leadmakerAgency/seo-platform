@@ -30,7 +30,7 @@ export function TargetPicker({
 
   async function load() {
     setError(null)
-    const r = await loadTargetChoices(clientId)
+    const r = await loadTargetChoices(clientId, keywordId)
     if (r.ok) setChoices(r.data ?? [])
     else setError(r.error)
   }
@@ -76,17 +76,23 @@ export function TargetPicker({
                     No page matches. Paste a full address to plan a page that doesn&apos;t exist yet.
                   </CommandEmpty>
                 )}
-                {(["page", "article"] as const).map((kind) => {
-                  const list = choices.filter((c) => c.kind === kind)
+                {(["fits", "page", "article"] as const).map((group) => {
+                  const fitting = choices.some((c) => c.fits) && choices.some((c) => !c.fits)
+                  const list = choices.filter((c) =>
+                    group === "fits" ? fitting && c.fits : c.kind === group && !(fitting && c.fits),
+                  )
                   if (!list.length) return null
                   return (
-                    <CommandGroup key={kind} heading={kind === "page" ? "Pages on the site" : "Articles in the app"}>
+                    <CommandGroup
+                      key={group}
+                      heading={group === "fits" ? "Fit where this keyword belongs" : group === "page" ? (fitting ? "Other pages on the site" : "Pages on the site") : "Articles in the app"}
+                    >
                       {list.map((c) => (
                         <CommandItem
                           key={c.id}
                           value={`${c.title} ${c.detail} ${c.id}`}
                           data-checked={c.id === current}
-                          onSelect={() => save(kind === "page" ? { pageId: c.id } : { articleId: c.id }, "Target page saved")}
+                          onSelect={() => save(c.kind === "page" ? { pageId: c.id } : { articleId: c.id }, "Target page saved")}
                         >
                           <span className="flex min-w-0 flex-col">
                             <span className="truncate">{c.title}</span>

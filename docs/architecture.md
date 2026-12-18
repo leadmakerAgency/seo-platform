@@ -643,6 +643,36 @@ Plan: `docs/plans/keyword-placement/00-plan.md`. Migrations `0111` (notification
   (`site_unreadable`) notify (owner and managers, else admins).
 - **LeadMakerBot:** the reader's name; `/bot` (public, also on the onboarding host) explains it.
 
+## Keyword roles (site page or blog article)
+
+Plan: `docs/plans/keyword-roles/00-plan.md`; research: `docs/research/reports/Site page and blog
+keywords.md`. Migrations `0119` (enums, `keyword_serps`, `client_services`, role columns on
+`keywords`, `page_type` on `site_pages`, `keyword_role_events`) and `0120` (functions, triggers).
+Free except Claude for Mixed keywords (inside the AI budget).
+
+- **Classifier** (`src/lib/keyword-role/`, pure, tested in `tests/keyword-role*.test.mjs`):
+  `results.ts` labels each of Google's top 10 (business, listing site, article, forum, video,
+  reference, other); `words.ts` reads the wording, brand and topic; `decide.ts` decides in order
+  brand → off topic → Google's results → wording → the client's services and cities → DataForSEO
+  intent, and writes the reason; `page-type.ts` types the client's pages; `likely.ts` is the quick
+  guess shown on research and scan suggestions.
+- **Data flow:** the weekly check's `parseResult` keeps the top 10, `dfs_store_rank` stores it in
+  `keyword_serps` (home location) and sets `keywords.role_due`. The role job
+  (`features/keyword-roles/job.ts`) runs first in `/api/cron/site-scan` (30 seconds of each tick):
+  it types untyped pages, then classifies due keywords through `store_keyword_roles` /
+  `store_site_page_types` (service role). Claude (`keyword_roles.mixed`, Haiku) only words one
+  line of advice for Mixed keywords that have Google results.
+- **People:** `set_keyword_role` / `clear_keyword_role` (a manual role is kept; the app's own answer
+  stays in `role_auto`), `save_client_services` (Rankings → Settings, "Services and cities") and
+  `set_site_page_type`, all through `require_rankings_manager`. Changes are logged in
+  `keyword_role_events`.
+- **Screens:** Rankings → Keywords ("Belongs on" column, filters, role warnings from
+  `features/keyword-roles/warnings.ts`, the panel's Google top 10), On the site (Type column), the
+  target picker (pages that fit first), research and scan (likely role), the article editor (article
+  keywords first, a warning on site page keywords), Content → Plan ("Article keywords without an
+  article"), Overview ("Where keywords belong") and the monthly report ("Your service pages" /
+  "Your articles"; older snapshots keep one table). "Weak" no longer counts an on-topic question.
+
 ## Costs (admins)
 
 Plan: `docs/plans/pricing/00-plan.md`. Migrations `0108` (notification kinds), `0109`, `0110`.

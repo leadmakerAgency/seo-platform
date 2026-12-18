@@ -1,4 +1,5 @@
 import { CircleAlert, FileText, Plus } from "@/components/icons"
+import { getArticleGaps } from "@/features/keyword-roles/queries"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
@@ -147,7 +148,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   const platform = platforms.includes(q.platform as PostPlatform) ? (q.platform as PostPlatform) : null
   const emptyPosts: Page<PostRow> = { rows: [], total: 0, page: 1, pages: 1 }
   const emptyArticles: Page<ArticleRow> = { rows: [], total: 0, page: 1, pages: 1 }
-  const [posts, articles, postList, articleList, media, ideas, labels, team, keywords, snippets, keywordCounts, pendingRemovals] = await Promise.all([
+  const [posts, articles, postList, articleList, media, ideas, labels, team, keywords, snippets, keywordCounts, pendingRemovals, articleGaps] = await Promise.all([
     q.tab === "calendar" ? getPosts(client.id, { from: addDayIso(range.from, -1), to: addDayIso(range.to, 1), limit: 500 }) : Promise.resolve([]),
     q.tab === "calendar" ? getArticles(client.id, { from: addDayIso(range.from, -1), to: addDayIso(range.to, 1) }) : Promise.resolve([]),
     q.tab === "posts" ? getPostsPage(client.id, { statuses: statusesFor(q.status), q: q.q, platform, page: q.page }) : Promise.resolve(emptyPosts),
@@ -161,6 +162,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     q.tab === "settings" ? getSnippets(client.id) : Promise.resolve([]),
     q.tab === "articles" ? getArticleKeywordCounts(client.id) : Promise.resolve({}),
     q.tab === "articles" ? getPendingRemovals(client.id) : Promise.resolve([]),
+    onPlan && q.view === "list" ? getArticleGaps(client.id) : Promise.resolve([]),
   ])
   const reach = q.tab === "posts" ? Object.fromEntries(await getReachByPost(postList.rows.filter((p) => p.status === "published" || p.status === "partial").map((p) => p.id))) : {}
   const sending = [...posts, ...postList.rows].some((p) => p.status === "publishing")
@@ -318,6 +320,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           labels={labels}
           team={team}
           keywords={keywords}
+          articleGaps={articleGaps}
           targets={{ article: data.progress.articlesTarget, gbp_post: data.progress.gbpTarget }}
           done={planDone}
           approvalPosts={data.settings.approvalPosts}

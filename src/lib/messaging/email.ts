@@ -12,13 +12,18 @@ import { getReportEmailConfig, getReviewEmailConfig } from "@/lib/env.server"
 const TIMEOUT_MS = 15_000
 
 export class MessagingError extends Error {
+  readonly permanent: boolean
+  readonly code: string | null
+
   constructor(
     message: string,
     /** Retrying won't help (a bad address, a stopped number, a malformed message). */
-    readonly permanent: boolean,
-    readonly code: string | null = null,
+    permanent: boolean,
+    code: string | null = null,
   ) {
     super(message)
+    this.permanent = permanent
+    this.code = code
     this.name = "MessagingError"
   }
 }

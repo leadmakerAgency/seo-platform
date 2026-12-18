@@ -1,3 +1,4 @@
+import { CONFIDENCE_LABEL, roleLabel } from "@/features/keyword-roles/constants"
 import type { KeywordPlacement } from "@/features/keyword-placement/types"
 import { toCsv } from "@/lib/csv"
 import { countryShort } from "@/lib/format"
@@ -50,7 +51,7 @@ export function trackedKeywordsCsv(
   /** Where each keyword is on the site (left out when that isn't known). */
   places?: Map<string, KeywordPlacement>,
 ): string {
-  const head = ["Keyword", "Service", "Score", "Weak because", "Ranking scan"]
+  const head = ["Keyword", "Service", "Belongs on", "How sure", "Why", "Score", "Weak because", "Ranking scan"]
   for (const e of engines) {
     const l = ENGINE_META[e].label
     head.push(`${l} position`, `${l} change since last check`, `${l} first position`, `${l} page`)
@@ -61,7 +62,16 @@ export function trackedKeywordsCsv(
   if (places) head.push("Pages with it", "Drafts with it", "Target page", "In the target page's SEO title")
 
   const lines = rows.map((k) => {
-    const out: unknown[] = [k.phrase, k.topic ?? "", k.score, k.weak.join("; "), verdictLabel(k.scan?.verdict)]
+    const out: unknown[] = [
+      k.phrase,
+      k.topic ?? "",
+      k.role ? roleLabel(k.role.role, k.role.page) : "",
+      k.role ? (k.role.source === "manual" ? "Set by hand" : CONFIDENCE_LABEL[k.role.confidence]) : "",
+      k.role?.reason ?? "",
+      k.score,
+      k.weak.join("; "),
+      verdictLabel(k.scan?.verdict),
+    ]
     let checked: string | null = null
     for (const e of engines) {
       const r = k.engines[e]

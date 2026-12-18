@@ -13,7 +13,10 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { getClientBySlug } from "@/features/clients/queries"
 import { SitePagesView } from "@/features/keyword-placement/components/site-pages-view"
 import { SiteScanSettings } from "@/features/keyword-placement/components/site-scan-settings"
+import { ServicesCard } from "@/features/keyword-roles/components/services-card"
+import { getRoleContext, getServicesCard } from "@/features/keyword-roles/queries"
 import { getPlacement, getSiteScan } from "@/features/keyword-placement/queries"
+import { ROLE_FILTERS, ROLE_ISSUES } from "@/features/keyword-roles/constants"
 import { PAGE_FILTERS, type PageFilter } from "@/features/keyword-placement/types"
 import { ISSUE, type PlacementIssue } from "@/features/keyword-placement/warnings"
 import { OverviewRefresher } from "@/features/overview/components/overview-refresher"
@@ -58,7 +61,17 @@ const VERDICT_PARAMS: Verdict[] = ["keep", "quick_win", "brand", "watch", "skip"
 const SOURCE_PARAMS: (ScanSource | "several")[] = ["dataforseo", "search_console", "google_business", "several"]
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
-const FILTERS: KeywordFilter[] = ["all", "top3", "top10", "missing", "maps3", "weak", ...(Object.keys(ISSUE) as PlacementIssue[])]
+const FILTERS: KeywordFilter[] = [
+  "all",
+  "top3",
+  "top10",
+  "missing",
+  "maps3",
+  "weak",
+  ...(Object.keys(ISSUE) as PlacementIssue[]),
+  ...ROLE_FILTERS,
+  ...ROLE_ISSUES,
+]
 
 export default function RankingsPage({ params, searchParams }: Props) {
   return (
@@ -117,13 +130,15 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   // The picked location's own name ("Phoenix", "United States"), for "searches a month in …".
   const marketPlace = market ? placeShort(market.locationName) : null
 
-  const [data, research, budget, dismissed, placement, siteScan] = await Promise.all([
+  const [data, research, budget, dismissed, placement, siteScan, servicesCard, roleContext] = await Promise.all([
     getRankingsData(client.id, marketPlace, market, here),
     getResearchData(client.id, market?.id ?? null),
     tab === "settings" && isAdmin ? getBudgetStatus() : Promise.resolve(null),
     showDismissed ? getDismissed(client.id, market?.id ?? null) : Promise.resolve(null),
     getPlacement(client.id),
     tab === "site" || tab === "settings" ? getSiteScan(client.id) : Promise.resolve(null),
+    tab === "settings" ? getServicesCard(client.id) : Promise.resolve(null),
+    tab === "keywords" || tab === "site" ? getRoleContext(client.id) : Promise.resolve(null),
   ])
 
   const base = clientHref(client.slug, "rankings")
@@ -365,6 +380,8 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
             clientId={client.id}
             placement={placement}
             contentHref={clientHref(client.slug, "content")}
+            pageTypes={roleContext?.pageTypes ?? {}}
+            settingsHref={`${base}?tab=settings`}
           />
         ))}
 
@@ -380,6 +397,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           baseHref={base}
           contentHref={clientHref(client.slug, "content")}
           onPageHref={isWpConnectorEnabled() || isAdmin ? clientHref(client.slug, "on-page-seo") : null}
+          pageTypes={roleContext?.byId ?? {}}
         />
       )}
 
@@ -437,6 +455,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
               budget={budget}
               nowIso={now.toISOString()}
             />
+            {servicesCard && <ServicesCard clientId={client.id} card={servicesCard} />}
             {scanOverview && (
               <ScanSettings
                 clientId={client.id}

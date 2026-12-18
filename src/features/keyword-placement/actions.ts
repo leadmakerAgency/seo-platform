@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache"
 
+import { PAGE_TYPE_LABEL } from "@/features/keyword-roles/constants"
 import { PermissionError, requirePermission } from "@/lib/auth"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import type { Db } from "@/lib/dataforseo/client"
@@ -43,24 +44,62 @@ export async function loadSitePage(pageId: string): Promise<Result<SitePageDetai
   return { ok: true, data: data as unknown as SitePageDetail }
 }
 
-export type TargetChoice = { kind: "page" | "article"; id: string; title: string; detail: string }
+export type TargetChoice = {
+  kind: "page" | "article"
+  id: string
+  title: string
+  detail: string
+  /** Fits the keyword's role (docs/plans/keyword-roles): shown first. */
+  fits?: boolean
+}
 
-/** Pages and unpublished articles a keyword can be meant for. */
-export async function loadTargetChoices(clientId: string): Promise<Result<TargetChoice[]>> {
+/** Which page types a keyword of each role belongs on. */
+const FITS: Record<string, string[]> = {
+  home: ["home"],
+  service: ["service"],
+  city: ["city"],
+  contact: ["contact", "about"],
+  faq: ["service", "faq"],
+  article: ["article"],
+  mixed: ["service", "article"],
+  off_topic: [],
+}
+
+/**
+ * Pages and unpublished articles a keyword can be meant for. With `keywordId`, the ones that fit
+ * its role come first (the service's own page before other service pages).
+ */
+export async function loadTargetChoices(clientId: string, keywordId?: string): Promise<Result<TargetChoice[]>> {
   if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
   const db = await createSupabaseServerClient()
-  const [pages, articles] = await Promise.all([
-    db.from("site_pages").select("id, path, seo_title, h1, state").eq("client_id", clientId).is("gone_at", null).is("hidden_at", null).neq("state", "moved").order("priority").order("path").limit(1000),
+  const [pages, articles, keyword, services] = await Promise.all([
+    db.from("site_pages").select("id, path, seo_title, h1, state, page_type").eq("client_id", clientId).is("gone_at", null).is("hidden_at", null).neq("state", "moved").order("priority").order("path").limit(1000),
     db.from("content_articles").select("id, title, status").eq("client_id", clientId).neq("status", "published").is("removed_at", null).order("updated_at", { ascending: false }).limit(100),
+    isUuid(keywordId) ? db.from("keywords").select("role, role_page").eq("id", keywordId).eq("client_id", clientId).maybeSingle() : Promise.resolve({ data: null }),
+    isUuid(keywordId) ? db.from("client_services").select("name, page_id").eq("client_id", clientId).not("page_id", "is", null) : Promise.resolve({ data: [] }),
   ])
   if (pages.error || articles.error) return { ok: false, error: "Couldn't load the pages. Try again." }
-  return {
-    ok: true,
-    data: [
-      ...(pages.data ?? []).map((p): TargetChoice => ({ kind: "page", id: p.id, title: p.seo_title ?? p.h1 ?? p.path, detail: p.path })),
-      ...(articles.data ?? []).map((a): TargetChoice => ({ kind: "article", id: a.id, title: a.title || "Untitled", detail: "Article, not published yet" })),
-    ],
-  }
+  const role = keyword.data?.role ?? null
+  const fits = role ? FITS[role] ?? [] : []
+  const own = keyword.data?.role_page
+    ? (services.data ?? []).find((s) => s.name.toLowerCase() === keyword.data!.role_page!.toLowerCase())?.page_id ?? null
+    : null
+  const choices: TargetChoice[] = [
+    ...(pages.data ?? []).map(
+      (p): TargetChoice => ({
+        kind: "page",
+        id: p.id,
+        title: p.seo_title ?? p.h1 ?? p.path,
+        detail: p.page_type ? `${p.path} · ${PAGE_TYPE_LABEL[p.page_type]}` : p.path,
+        fits: p.id === own || (p.page_type !== null && fits.includes(p.page_type)),
+      }),
+    ),
+    ...(articles.data ?? []).map(
+      (a): TargetChoice => ({ kind: "article", id: a.id, title: a.title || "Untitled", detail: "Article, not published yet", fits: fits.includes("article") }),
+    ),
+  ]
+  // The service's own page first, then the others that fit, in their order.
+  return { ok: true, data: [...choices.filter((c) => c.id === own), ...choices.filter((c) => c.id !== own)] }
 }
 
 export type TargetInput = { pageId: string } | { articleId: string } | { url: string } | null

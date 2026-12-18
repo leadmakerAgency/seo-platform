@@ -3,6 +3,8 @@
  * (docs/plans/keyword-placement/00-plan.md, section 3a). Pure functions, tested in tests/.
  */
 
+import { ARTICLE_FOLDER } from "@/lib/keyword-role/page-type"
+
 const TRACKING = /^(utm_|mc_|_hs|hsa_|pk_|mtm_)|^(gclid|gbraid|wbraid|fbclid|msclkid|yclid|igshid|srsltid|ref|source|_ga|_gl)$/i
 
 export const bareHost = (host: string) => host.toLowerCase().replace(/^www\./, "").replace(/\.$/, "")
@@ -65,7 +67,8 @@ export function matchesPattern(path: string, pattern: string): boolean {
   return parts[parts.length - 1] === "" || text.endsWith(parts[parts.length - 1])
 }
 
-const POST_PATH = /\/(blog|blogs|news|articles?|insights|resources|posts?|guides|learn|stories|archive)\/[^/]+/i
+// The same folders the page-type check calls articles (docs/plans/keyword-roles).
+const POST_PATH = ARTICLE_FOLDER
 
 export const kindOf = (u: URL): "home" | "post" | "page" => (isHome(u) ? "home" : POST_PATH.test(u.pathname) ? "post" : "page")
 

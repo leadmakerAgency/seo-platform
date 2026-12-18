@@ -60,6 +60,8 @@ export type RankKeywordRow = {
   maps: number | null
   /** Searches a month (local Google Ads, else national). */
   volume: number | null
+  /** Where the keyword belongs: the client sees "Your service pages" and "Your articles" (absent in older reports). */
+  kind?: "page" | "article" | null
 }
 
 /** One search location's rankings for the month. */

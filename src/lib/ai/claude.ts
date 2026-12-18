@@ -57,11 +57,14 @@ export function hasClaudePrice(model: string): boolean {
 }
 
 export class ClaudeError extends Error {
+  readonly kind: "not_configured" | "refused" | "invalid_output" | "api"
+
   constructor(
     message: string,
-    readonly kind: "not_configured" | "refused" | "invalid_output" | "api",
+    kind: "not_configured" | "refused" | "invalid_output" | "api",
   ) {
     super(message)
+    this.kind = kind
     this.name = "ClaudeError"
   }
 }

@@ -96,6 +96,12 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   addresses refused, robots.txt, one request a second) and their text is untrusted: show it as
   text, never as HTML. Results are written only by the job functions of `0113`; a keyword's target
   page only by `set_keyword_target`. Plan: `docs/plans/keyword-placement/00-plan.md`.
+- **Keyword roles** (site page or blog article, Rankings → Keywords "Belongs on"): the rules live in
+  `src/lib/keyword-role/` (pure; change them only with a test in `tests/keyword-role.test.mjs`).
+  Roles are written only by `store_keyword_roles` (the job) and `set_keyword_role` /
+  `clear_keyword_role` (people); a manual role is never overwritten. Google's results in
+  `keyword_serps` and page titles are untrusted text. Clients see only "Your service pages" and
+  "Your articles". Plan: `docs/plans/keyword-roles/00-plan.md`.
 - **Site sync** (articles deleted, unpublished, renamed or edited on the client's site): checks live
   in `features/content/site-sync/` and every result goes through `content_article_site_result`.
   Only a clear answer from the site may remove an article; errors, timeouts and a 404 page alone

@@ -1,5 +1,5 @@
 import { formatNumber } from "@/lib/format"
-import { SECTION_KEYS, type RankingsBlock, type ReportData, type SectionKey, type SectionState } from "./types"
+import { SECTION_KEYS, type RankingsBlock, type RankKeywordRow, type ReportData, type SectionKey, type SectionState } from "./types"
 
 /**
  * The report's figures as plain data, shared by the web view (components/) and the PDF (pdf/),
@@ -208,3 +208,18 @@ export function reviewFigures(d: ReportData): Figure[] {
 /** "sc-domain:example.com" or "https://www.example.com/" → "example.com". */
 export const siteLabel = (site: string) =>
   site.replace(/^sc-domain:/, "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "")
+
+/**
+ * The keyword table, split the way the client reads it (keyword-roles plan, D3): "Your service
+ * pages" and "Your articles" once any keyword is an article keyword; one "Keywords" table before.
+ */
+export function keywordGroups(rows: RankKeywordRow[]): { title: string; note?: string; rows: RankKeywordRow[] }[] {
+  if (!rows.length) return []
+  const articles = rows.filter((r) => r.kind === "article")
+  if (!articles.length) return [{ title: "Keywords", rows }]
+  const pages = rows.filter((r) => r.kind !== "article")
+  return [
+    ...(pages.length ? [{ title: "Your service pages", note: "Searches by people looking for the business", rows: pages }] : []),
+    { title: "Your articles", note: "Questions your blog articles answer", rows: articles },
+  ]
+}

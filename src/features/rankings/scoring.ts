@@ -13,6 +13,11 @@ export type KeywordFacts = {
   intent: Intent | null
   /** Current position (tracked: our own Google check; candidates: national, from Labs). */
   position: number | null
+  /**
+   * The keyword's role group (docs/plans/keyword-roles): an article keyword is scored on its own
+   * scale, so "people want information" isn't held against it.
+   */
+  roleGroup?: "page" | "article" | "mixed" | "off_topic" | null
 }
 
 export type ScoreParts = {
@@ -37,7 +42,8 @@ export function scoreKeyword(f: KeywordFacts): { score: number; parts: ScorePart
   const nationalEstimate = f.localVolume === null && f.nationalVolume !== null
   const volume =
     f.localVolume !== null ? volumeScore(f.localVolume) : f.nationalVolume !== null ? volumeScore(f.nationalVolume) * 0.5 : 0
-  const intent = f.intent ? INTENT_WEIGHT[f.intent] : 0.5
+  const intent =
+    f.roleGroup === "article" ? (f.intent === "informational" || f.intent === null ? 0.8 : INTENT_WEIGHT[f.intent]) : f.intent ? INTENT_WEIGHT[f.intent] : 0.5
   const ease = f.difficulty === null ? 0.5 : 1 - Math.min(100, Math.max(0, f.difficulty)) / 100
   const value = Math.min(1, Math.max(0, f.cpc ?? 0) / 20)
   const quickWin =
@@ -76,7 +82,10 @@ export function weakReasons(k: TrackedFacts, others: TrackedFacts[], city: strin
   if (k.localVolume !== null && k.localVolume < 10) {
     reasons.push(`Fewer than 10 searches a month${city ? ` in ${city}` : ""}`)
   }
-  if (k.intent === "informational") {
+  // An on-topic question keyword is an article keyword, not a weak one; only off-topic ones are weak.
+  if (k.roleGroup === "off_topic") {
+    reasons.push("Not about any of the client's services or topics")
+  } else if (k.intent === "informational" && !k.roleGroup) {
     reasons.push("People searching this want information, not a business")
   }
   if (k.checks >= 8 && k.checksFound === 0 && (k.difficulty ?? 0) > 40) {

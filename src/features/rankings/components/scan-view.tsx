@@ -1,5 +1,6 @@
 "use client"
 
+import { LikelyTag } from "@/features/keyword-roles/components/role-bits"
 import { ArrowDown, ArrowUp, ExternalLink, Plus, Search, Sparkles, X } from "@/components/icons"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
@@ -401,6 +402,7 @@ function ScanTable({
                       <span className="truncate font-medium">{r.phrase}</span>
                       {r.is_brand && <StatusTag tone="brand" dot={false}>Brand</StatusTag>}
                       {r.tracked_id && <StatusTag tone="neutral" dot={false}>Tracked</StatusTag>}
+                      {!r.tracked_id && !r.is_brand && <LikelyTag phrase={r.phrase} intent={null} />}
                     </span>
                   </td>
                   <td className="px-3 py-2">

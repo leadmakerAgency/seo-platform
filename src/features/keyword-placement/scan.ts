@@ -483,6 +483,7 @@ async function readPage(
         {
           ...facts, fingerprint, seo_title: page.seoTitle, meta_description: page.meta, h1: page.h1[0] ?? null, words: head.words,
           lang: head.lang, canonical_url: head.canonical, noindex: head.noindex || r.noindex, cut: head.cut,
+          schema_types: head.schemaTypes,
         },
         page,
       )

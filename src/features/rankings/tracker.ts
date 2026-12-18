@@ -282,6 +282,13 @@ export type ParsedRank = {
   maps_reviews: number | null
   /** Maps only: the listing we matched, to remember it for next time. */
   maps_found?: { placeId: string | null; cid: string | null; name: string | null }
+  /** Google only: the top 10 and the map pack, for the keyword's role (keyword_serps). */
+  serp?: {
+    local_pack_at: number | null
+    people_also_ask: boolean
+    featured_snippet: boolean
+    top: { rank: number | null; url: string; domain: string | null; title: string | null; breadcrumb: string | null }[]
+  }
 }
 
 /** Does any url/domain inside this object point at the client's site? */
@@ -367,6 +374,28 @@ export function parseResult(
   const aiOverview =
     engine === "google" && !!domain && items.some((i) => i.type === "ai_overview" && mentionsDomain(i, domain))
 
+  let serp: ParsedRank["serp"]
+  if (engine === "google") {
+    const seen = new Set<string>()
+    const top: NonNullable<ParsedRank["serp"]>["top"] = []
+    for (const i of items
+      .filter((i) => i.type === "organic")
+      .sort((a, b) => (num(a.rank_group) ?? 999) - (num(b.rank_group) ?? 999))) {
+      const url = str(i.url)
+      if (!url || seen.has(url)) continue
+      seen.add(url)
+      top.push({ rank: num(i.rank_group), url, domain: str(i.domain), title: str(i.title), breadcrumb: str(i.breadcrumb) })
+      if (top.length >= 10) break
+    }
+    const packItem = items.find((i) => i.type === "local_pack")
+    serp = {
+      local_pack_at: packItem ? num(packItem.rank_absolute) : null,
+      people_also_ask: items.some((i) => i.type === "people_also_ask") || features.includes("people_also_ask"),
+      featured_snippet: items.some((i) => i.type === "featured_snippet") || features.includes("featured_snippet"),
+      top,
+    }
+  }
+
   return {
     ...base,
     position: best ? num(best.rank_group) : null,
@@ -377,6 +406,7 @@ export function parseResult(
     local_pack_position: localPack !== null && localPack >= 1 && localPack <= 20 ? localPack : null,
     serp_features: features.slice(0, 40),
     in_ai_overview: aiOverview,
+    ...(serp ? { serp } : {}),
   }
 }
 

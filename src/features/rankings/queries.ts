@@ -5,6 +5,7 @@ import type { Tables } from "@/lib/supabase/database.types"
 import { ENGINES, intentOf, type Engine, type Intent } from "./constants"
 import type { Market } from "./markets"
 import { scoreKeyword, weakReasons, type TrackedFacts } from "./scoring"
+import { ROLE_GROUP, type Confidence, type KeywordRole, type RoleEvidence } from "@/lib/keyword-role/types"
 
 /** Reads for the Rankings page. Everything goes through RLS (VAs see only their clients). */
 
@@ -47,8 +48,27 @@ export type TrackedKeyword = {
   engines: Record<Engine, EngineRank | null>
   score: number
   weak: string[]
+  /** Where the keyword belongs: a site page or a blog article (docs/plans/keyword-roles). */
+  role?: KeywordRoleInfo | null
   /** The latest ranking scan's verdict for this keyword (Rankings → Ranking now). */
   scan?: { verdict: "keep" | "quick_win" | "brand" | "watch" | "skip"; reasons: string[]; position: number | null; clicks: number | null } | null
+}
+
+export type KeywordRoleInfo = {
+  role: KeywordRole
+  page: string | null
+  /** What the app would say (differs from role when a person set it). */
+  auto: KeywordRole | null
+  autoPage: string | null
+  confidence: Confidence
+  source: "auto" | "manual"
+  reason: string | null
+  evidence: RoleEvidence | null
+  checkedAt: string | null
+  setAt: string | null
+  setBy: string | null
+  note: string | null
+  due: boolean
 }
 
 export type CheckSummary = {
@@ -94,7 +114,9 @@ export async function getRankingsData(
     supabase.from("clients").select("keywords_target").eq("id", clientId).single(),
     supabase
       .from("keywords")
-      .select("id, phrase, topic, source, created_at, first_checked_at")
+      .select(
+        "id, phrase, topic, source, created_at, first_checked_at, role, role_page, role_auto, role_page_auto, role_confidence, role_source, role_reason, role_evidence, role_checked_at, role_set_at, role_set_by, role_note, role_due",
+      )
       .eq("client_id", clientId)
       .is("archived_at", null)
       .eq("tracked", true)
@@ -225,6 +247,7 @@ export async function getRankingsData(
       cpc: l?.cpc !== undefined && l?.cpc !== null ? Number(l.cpc) : n?.cpc !== undefined && n?.cpc !== null ? Number(n.cpc) : null,
       intent,
       position: engines.google?.position ?? null,
+      roleGroup: k.role ? ROLE_GROUP[k.role] : null,
     }
     const { score } = scoreKeyword(facts)
     const monthly = Array.isArray(l?.monthly_searches)
@@ -245,6 +268,23 @@ export async function getRankingsData(
       engines,
       score,
       weak: [],
+      role: k.role
+        ? {
+            role: k.role,
+            page: k.role_page,
+            auto: k.role_auto,
+            autoPage: k.role_page_auto,
+            confidence: (k.role_confidence as Confidence | null) ?? "low",
+            source: k.role_source as "auto" | "manual",
+            reason: k.role_reason,
+            evidence: (k.role_evidence as RoleEvidence | null) ?? null,
+            checkedAt: k.role_checked_at,
+            setAt: k.role_set_at,
+            setBy: k.role_set_by,
+            note: k.role_note,
+            due: k.role_due,
+          }
+        : null,
     }
   })
 
@@ -264,6 +304,7 @@ export async function getRankingsData(
     coreKeyword: k.coreKeyword,
     checks: k.engines.google?.checks ?? 0,
     checksFound: k.engines.google?.found ?? 0,
+    roleGroup: k.role ? ROLE_GROUP[k.role.role] : null,
   }))
   out.forEach((k, i) => {
     k.weak = weakReasons(facts[i], facts, city)

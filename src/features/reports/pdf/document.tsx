@@ -23,6 +23,7 @@ import {
   siteLabel,
   summaryFigures,
   trafficFigures,
+  keywordGroups,
   visibleSections,
   type Delta,
   type Figure,
@@ -367,9 +368,11 @@ function RankingsBlockView({ block: r, month }: { block: RankingsBlock; month: s
           )}
         </View>
       )}
+      {keywordGroups(r.keywords).map((group, i) => (
       <Table
-        title={r.tracked > r.keywords.length ? `Keywords (the ${r.keywords.length} most searched of ${r.tracked})` : "Keywords"}
-        rows={r.keywords}
+        key={group.title}
+        title={i === 0 && r.tracked > r.keywords.length ? `${group.title} (the ${r.keywords.length} most searched of ${r.tracked})` : group.title}
+        rows={group.rows}
         cols={[
           { label: "Keyword", flex: 4, cell: (k) => k.keyword },
           { label: "Searches a month", flex: 1.6, right: true, cell: (k) => fmt(k.volume) },
@@ -379,6 +382,7 @@ function RankingsBlockView({ block: r, month }: { block: RankingsBlock; month: s
           { label: "Maps", flex: 1, right: true, cell: (k) => pos(k.maps) },
         ]}
       />
+      ))}
     </View>
   )
 }

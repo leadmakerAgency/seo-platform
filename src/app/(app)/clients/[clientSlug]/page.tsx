@@ -12,6 +12,7 @@ import { ClientMenu } from "@/features/clients/components/delete-client-dialog"
 import { money } from "@/features/costs/labels"
 import { getClientCostTotal } from "@/features/costs/queries"
 import { PlacementLine } from "@/features/keyword-placement/components/placement-line"
+import { RoleLine } from "@/features/keyword-roles/components/role-line"
 import { getClientBySlug, getTeamMembers } from "@/features/clients/queries"
 import { ActivityFeed } from "@/features/overview/components/activity-feed"
 import { AttentionList } from "@/features/overview/components/attention-list"
@@ -119,6 +120,9 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
         </Suspense>
         <Suspense fallback={null}>
           <PlacementLine clientId={details.id} slug={details.slug} />
+        </Suspense>
+        <Suspense fallback={null}>
+          <RoleLine clientId={details.id} slug={details.slug} />
         </Suspense>
         {/* LeadMaker Connector: admins only during the pilot. */}
         {(isWpConnectorEnabled() || can(member.role, "integrations.manage")) && (

@@ -40,7 +40,9 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { roleLabel } from "@/features/keyword-roles/constants"
+import { ROLE_GROUP, type KeywordRole } from "@/lib/keyword-role/types"
 import { Textarea } from "@/components/ui/textarea"
 import { compileKeywords } from "@/lib/keyword-match/match"
 import { emptyPageText, matchPage, pageWords } from "@/lib/keyword-match/zones"
@@ -72,7 +74,34 @@ import { History } from "./post-editor"
 import { RemovedBox, SiteCheckLine } from "./site-sync"
 import { useMediaUpload } from "./use-media-upload"
 
-type Keyword = { id: string; phrase: string }
+type Keyword = { id: string; phrase: string; role?: KeywordRole | null; rolePage?: string | null }
+
+const groupOf = (k: Keyword) => (k.role ? ROLE_GROUP[k.role] : null)
+/** Focus keyword choices: article keywords first (docs/plans/keyword-roles). */
+const FOCUS_GROUPS: { label: string; pick: (k: Keyword) => boolean }[] = [
+  { label: "Article keywords", pick: (k) => groupOf(k) === "article" },
+  { label: "Mixed", pick: (k) => groupOf(k) === "mixed" || groupOf(k) === null },
+  { label: "Site page keywords (better on a page)", pick: (k) => groupOf(k) === "page" },
+  { label: "Not about the client", pick: (k) => groupOf(k) === "off_topic" },
+]
+
+/** Under the focus keyword: a site page keyword is a warning; an article keyword names its page. */
+function FocusRoleNote({ keyword }: { keyword: Keyword | null }) {
+  if (!keyword?.role) return null
+  const group = ROLE_GROUP[keyword.role]
+  if (group === "page") {
+    return (
+      <p className="rounded-md border-l-2 border-warning bg-warning-soft px-2.5 py-1.5 text-xs">
+        This keyword belongs on a site page ({roleLabel(keyword.role, keyword.rolePage ?? null)}). An article aimed at it
+        competes with that page. Pick an article keyword, or answer a question around it and link to the page.
+      </p>
+    )
+  }
+  if (group === "article" && keyword.rolePage) {
+    return <p className="text-xs text-muted-foreground">Link to the {keyword.rolePage} page from this article.</p>
+  }
+  return null
+}
 
 const AUTOSAVE_MS = 10_000
 
@@ -912,14 +941,24 @@ export function ArticleEditor({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="free">Type my own</SelectItem>
-                  {keywords.map((k) => (
-                    <SelectItem key={k.id} value={k.id}>
-                      {k.phrase}
-                    </SelectItem>
-                  ))}
+                  {FOCUS_GROUPS.map(({ label, pick }) => {
+                    const list = keywords.filter(pick)
+                    if (!list.length) return null
+                    return (
+                      <SelectGroup key={label}>
+                        <SelectLabel>{label}</SelectLabel>
+                        {list.map((k) => (
+                          <SelectItem key={k.id} value={k.id}>
+                            {k.phrase}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    )
+                  })}
                 </SelectContent>
               </Select>
             )}
+            <FocusRoleNote keyword={keywords.find((k) => k.id === keywordId) ?? null} />
             {(!keywordId || keywords.length === 0) && (
               <Input value={focus} maxLength={120} disabled={readOnly} onChange={(e) => field(setFocus)(e.target.value)} placeholder="e.g. emergency plumber phoenix" aria-label="Focus keyword" />
             )}

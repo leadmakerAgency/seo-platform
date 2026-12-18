@@ -1,5 +1,6 @@
 import "server-only"
 
+import { ROLE_GROUP, type KeywordRole } from "@/lib/keyword-role/types"
 import { isSocialPlatform, type SocialAccountStatus, type SocialPlatform } from "@/features/connections/constants"
 import { agencyMonth } from "@/lib/dates"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
@@ -746,17 +747,26 @@ export async function getArticle(clientId: string, id: string): Promise<ArticleF
   return { ...articleOf(a), bodyHtml: a.body_html ?? "" }
 }
 
-export async function getKeywordChoices(clientId: string) {
+/**
+ * Tracked keywords to pick a focus from, article keywords first (docs/plans/keyword-roles): the
+ * role says whether a keyword belongs in an article or on a site page.
+ */
+export async function getKeywordChoices(clientId: string): Promise<KeywordChoice[]> {
   const db = await createSupabaseServerClient()
   const { data } = await db
     .from("keywords")
-    .select("id, phrase")
+    .select("id, phrase, role, role_page")
     .eq("client_id", clientId)
     .is("archived_at", null)
     .order("phrase")
     .limit(300)
-  return (data ?? []).map((k) => ({ id: k.id, phrase: k.phrase }))
+  const order = { article: 0, mixed: 1, page: 2, off_topic: 3 } as const
+  return (data ?? [])
+    .map((k) => ({ id: k.id, phrase: k.phrase, role: k.role, rolePage: k.role_page }))
+    .sort((a, b) => (a.role ? order[ROLE_GROUP[a.role]] : 1.5) - (b.role ? order[ROLE_GROUP[b.role]] : 1.5))
 }
+
+export type KeywordChoice = { id: string; phrase: string; role: KeywordRole | null; rolePage: string | null }
 
 /** The language keywords are matched in: the home search location's. */
 export async function getKeywordLanguage(clientId: string): Promise<string> {

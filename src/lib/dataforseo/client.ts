@@ -41,13 +41,20 @@ export type DfsEnvelope<R = Record<string, unknown>> = {
 export type DfsErrorKind = "funds" | "rate" | "input" | "server" | "network" | "auth"
 
 export class DfsError extends Error {
+  readonly code: number | null
+  readonly http: number | null
+  readonly kind: DfsErrorKind
+
   constructor(
     message: string,
-    readonly code: number | null,
-    readonly http: number | null,
-    readonly kind: DfsErrorKind,
+    code: number | null,
+    http: number | null,
+    kind: DfsErrorKind,
   ) {
     super(message)
+    this.code = code
+    this.http = http
+    this.kind = kind
     this.name = "DfsError"
   }
 }

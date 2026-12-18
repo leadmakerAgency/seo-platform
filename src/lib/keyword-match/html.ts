@@ -19,6 +19,8 @@ export type PageHead = {
   jsOnly: boolean
   words: number
   cut: boolean
+  /** schema.org types in the page's JSON-LD ("BlogPosting", "LocalBusiness"…), for its page type. */
+  schemaTypes: string[]
 }
 
 export const MAX_TEXT_CHARS = 60_000
@@ -49,6 +51,8 @@ export function readHtml(html: string, pageUrl: string): { page: PageText; head:
   let lang: string | null = null
   let noindex = false
   let scripts = 0
+  let ldJson: string | null = null
+  const ldBlocks: string[] = []
 
   /** Depth counters; each open tag remembers what it raised so its close undoes exactly that. */
   type Open = { name: string; never: boolean; chrome: boolean; main: boolean; article: boolean; chromeOutside: number }
@@ -85,7 +89,10 @@ export function readHtml(html: string, pageUrl: string): { page: PageText; head:
     {
       onopentag(name, a) {
         if (name === "html") lang = a.lang?.trim().slice(0, 20) || null
-        if (name === "script") scripts++
+        if (name === "script") {
+          scripts++
+          if (/ld\+json/i.test(a.type ?? "") && ldBlocks.length < 10) ldJson = ""
+        }
         if (name === "title" && !stack.some((o) => o.name === "svg")) inTitle = !seoTitle
         if (name === "meta") {
           const key = (a.name ?? "").toLowerCase()
@@ -139,6 +146,10 @@ export function readHtml(html: string, pageUrl: string): { page: PageText; head:
         if (open.article) article++
       },
       ontext(t) {
+        if (ldJson !== null) {
+          if (ldJson.length < 200_000) ldJson += t
+          return
+        }
         if (inTitle) {
           seoTitle += t
           return
@@ -150,6 +161,10 @@ export function readHtml(html: string, pageUrl: string): { page: PageText; head:
       onclosetag(name) {
         if (VOID.has(name)) return
         if (name === "title") inTitle = false
+        if (name === "script" && ldJson !== null) {
+          ldBlocks.push(ldJson)
+          ldJson = null
+        }
         if (name === "a" && link) {
           const text = tidy(link.text)
           if (text && links.length < MAX_LINKS) links.push({ href: link.href, text: text.slice(0, 200), main: main > 0 })
@@ -214,8 +229,36 @@ export function readHtml(html: string, pageUrl: string): { page: PageText; head:
       jsOnly: words < 20 && scripts > 0 && /<div[^>]+id=["'](root|app|__next|__nuxt|___gatsby|svelte)["']/i.test(html),
       words,
       cut,
+      schemaTypes: schemaTypesOf(ldBlocks),
     },
   }
+}
+
+/** The @type values in JSON-LD blocks, @graph included. Broken JSON is skipped. */
+export function schemaTypesOf(blocks: string[]): string[] {
+  const found = new Set<string>()
+  const walk = (v: unknown, depth: number) => {
+    if (depth > 4 || !v || typeof v !== "object" || found.size >= 20) return
+    if (Array.isArray(v)) {
+      for (const x of v.slice(0, 50)) walk(x, depth + 1)
+      return
+    }
+    const o = v as Record<string, unknown>
+    const t = o["@type"]
+    for (const name of Array.isArray(t) ? t : [t]) {
+      if (typeof name === "string" && /^[A-Za-z]{2,60}$/.test(name)) found.add(name)
+    }
+    if (o["@graph"]) walk(o["@graph"], depth + 1)
+    if (o.mainEntity) walk(o.mainEntity, depth + 1)
+  }
+  for (const b of blocks) {
+    try {
+      walk(JSON.parse(b), 0)
+    } catch {
+      // not JSON
+    }
+  }
+  return [...found]
 }
 
 /** An article's own HTML (no <main>, no menus) with the fields written beside it. */

@@ -17,6 +17,7 @@ import {
   siteLabel,
   summaryFigures,
   trafficFigures,
+  keywordGroups,
   visibleSections,
 } from "../figures"
 import { SECTION_TITLES, type RankingsBlock, type ReportData, type ReportNarrative, type SectionKey, type SectionState } from "../types"
@@ -301,12 +302,12 @@ function RankingsBlockView({ block: r, month }: { block: RankingsBlock; month: s
           ) : null}
         </div>
       )}
-      {r.keywords.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <Sub aside={r.tracked > r.keywords.length ? `The ${r.keywords.length} most searched of ${r.tracked}` : undefined}>Keywords</Sub>
+      {keywordGroups(r.keywords).map((group, i) => (
+        <div key={group.title} className="flex flex-col gap-2">
+          <Sub aside={i === 0 && r.tracked > r.keywords.length ? `The ${r.keywords.length} most searched of ${r.tracked}` : group.note}>{group.title}</Sub>
           <Table
-            caption="Keyword positions"
-            rows={r.keywords}
+            caption={group.title}
+            rows={group.rows}
             rowKey={(row) => row.keyword}
             columns={[
               { key: "kw", label: "Keyword", cell: (row) => row.keyword },
@@ -325,7 +326,7 @@ function RankingsBlockView({ block: r, month }: { block: RankingsBlock; month: s
             ]}
           />
         </div>
-      )}
+      ))}
     </div>
   )
 }
