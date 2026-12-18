@@ -17,12 +17,10 @@ import { compileKeywords } from "@/lib/keyword-match/match"
 import { inOrder } from "@/lib/keyword-match/zones"
 import { cn } from "@/lib/utils"
 import { addSitePage, hideSitePage, loadSitePage, scanSite } from "../actions"
-import type { SitePage, SitePageDetail, SiteScan } from "../types"
+import type { PageFilter, SitePage, SitePageDetail, SiteScan } from "../types"
 import { PageStateTag, ZoneTags } from "./bits"
 import { MarkedText } from "./marked-text"
 
-export const PAGE_FILTERS = ["all", "with", "without", "targets", "posts", "problems", "hidden"] as const
-export type PageFilter = (typeof PAGE_FILTERS)[number]
 type Keyword = { id: string; phrase: string }
 
 const STEP = 100

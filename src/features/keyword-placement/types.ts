@@ -89,4 +89,8 @@ export type SitePageDetail = {
   hits: (PlaceHit & { keyword_id: string; phrase: string })[]
 }
 
+/** Rankings → On the site filters (?show=). Here, not in the "use client" view: the server page reads them. */
+export const PAGE_FILTERS = ["all", "with", "without", "targets", "posts", "problems", "hidden"] as const
+export type PageFilter = (typeof PAGE_FILTERS)[number]
+
 export type PlacementSummary = { keywords: number; on_site: number; no_target: number; read: number }

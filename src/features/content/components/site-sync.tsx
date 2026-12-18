@@ -20,8 +20,6 @@ import { useConfirm } from "./confirm"
  * (docs/plans/site-sync/00-plan.md, sections 3 to 5).
  */
 
-const DAY = 86_400_000
-
 /** "Checked 3 minutes ago · Check the site". Checks by itself when the article is opened. */
 export function SiteCheckLine({ article: a, className }: { article: ArticleRow; className?: string }) {
   const router = useRouter()
@@ -195,13 +193,6 @@ export function RemovedBox({
       {canWrite && <p className="text-xs text-muted-foreground">If you edit it here, it becomes a draft.</p>}
     </div>
   )
-}
-
-/** "Deletes in 12 days", for the Removed list. */
-export function expiresIn(deleteAfter: string | null, now: Date): string | null {
-  if (!deleteAfter) return null
-  const days = Math.max(0, Math.ceil((Date.parse(deleteAfter) - now.getTime()) / DAY))
-  return days <= 1 ? "Deleted here within a day" : `Deleted here in ${days} days`
 }
 
 /** Many articles vanished at once: nothing is removed until a person says so. */

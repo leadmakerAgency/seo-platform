@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { PLATFORM_META } from "@/features/connections/constants"
-import { ARTICLE_FILTERS, POST_FILTER_LABEL, REMOVED_LABEL, STATUS_META, type PostFilter, type PostPlatform } from "../constants"
+import { ARTICLE_FILTERS, expiresIn, POST_FILTER_LABEL, REMOVED_LABEL, STATUS_META, type PostFilter, type PostPlatform } from "../constants"
 import type { ApprovalMode, ArticleRow, ConnectorSiteLite, ContentBase, FilterCounts, GitSiteLite, Page, PostRow } from "../queries"
 import { PAGE_SIZE } from "../list"
 import { APPROVAL_META } from "../upgrade-constants"
@@ -16,7 +16,6 @@ import { FilterTabs, ListSearch, Pager } from "./list-tools"
 import { ImportPosts, PostRows } from "./post-rows"
 import { formatInZone } from "../time"
 import { DeployStatus } from "./deploy-status"
-import { expiresIn } from "./site-sync"
 
 /** Builds Content page links that keep the current tab and filters. */
 export type Href = (patch: Record<string, string | null>) => string

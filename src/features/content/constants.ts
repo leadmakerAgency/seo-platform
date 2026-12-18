@@ -57,6 +57,13 @@ export const POST_FILTER_LABEL: Record<PostFilter, string> = {
   removed: "Removed",
 }
 export const REMOVED_LABEL = { deleted: "Deleted on the site", unpublished: "Unpublished on the site" } as const
+
+/** "Deleted here in 12 days", for the Removed list. */
+export function expiresIn(deleteAfter: string | null, now: Date): string | null {
+  if (!deleteAfter) return null
+  const days = Math.max(0, Math.ceil((Date.parse(deleteAfter) - now.getTime()) / 86_400_000))
+  return days <= 1 ? "Deleted here within a day" : `Deleted here in ${days} days`
+}
 export const statusesFor = (f: PostFilter): ContentStatus[] | null =>
   f === "all"
     ? null
