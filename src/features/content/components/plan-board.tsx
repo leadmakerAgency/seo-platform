@@ -359,7 +359,7 @@ export function PlanBoard(p: Props) {
       )}
 
       <Sheet open={Boolean(current)} onOpenChange={(o) => !o && setOpen(null)}>
-        <SheetContent className="flex w-full flex-col gap-4 overflow-y-auto sm:max-w-[420px]">
+        <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-[440px]">
           {current && (
             <Peek
               key={keyOf(current)}
@@ -451,7 +451,7 @@ function Peek({
 
   return (
     <>
-      <SheetHeader className="p-0">
+      <SheetHeader className="gap-2 border-b p-6 pr-12">
         <SheetDescription className="flex flex-wrap items-center gap-2">
           <StatusTag tone={toneOf(item)}>{stateLabel(item)}</StatusTag>
           <span>
@@ -462,65 +462,67 @@ function Peek({
         <SheetTitle className="text-base leading-snug break-words">{item.title}</SheetTitle>
       </SheetHeader>
 
-      {item.platforms.length > 0 && (
-        <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          {[...new Set(item.platforms)].map((pl) => (
-            <PlatformLogo key={pl} platform={pl} className="size-4" />
-          ))}
-        </p>
-      )}
-      {item.note && <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm whitespace-pre-wrap">{item.note}</p>}
+      <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-6">
+        {item.platforms.length > 0 && (
+          <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            {[...new Set(item.platforms)].map((pl) => (
+              <PlatformLogo key={pl} platform={pl} className="size-4" />
+            ))}
+          </p>
+        )}
+        {item.note && <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm whitespace-pre-wrap">{item.note}</p>}
 
-      {item.kind !== "idea" && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-            Label
-            <Select value={item.labelId ?? "none"} disabled={!canWrite || busy} onValueChange={(v) => void run(() => setContentMeta(item.kind as "post" | "article", item.id, { labelId: v === "none" ? null : v }))}>
-              <SelectTrigger aria-label="Label">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">No label</SelectItem>
-                {labels.map((l) => (
-                  <SelectItem key={l.id} value={l.id}>
-                    {l.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-            Owner
-            <Select value={item.assigneeId ?? "none"} disabled={!canWrite || busy} onValueChange={(v) => void run(() => setContentMeta(item.kind as "post" | "article", item.id, { assigneeId: v === "none" ? null : v }))}>
-              <SelectTrigger aria-label="Owner">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Nobody yet</SelectItem>
-                {team.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-        </div>
-      )}
+        {item.kind !== "idea" && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+              Label
+              <Select value={item.labelId ?? "none"} disabled={!canWrite || busy} onValueChange={(v) => void run(() => setContentMeta(item.kind as "post" | "article", item.id, { labelId: v === "none" ? null : v }))}>
+                <SelectTrigger className="w-full" aria-label="Label">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No label</SelectItem>
+                  {labels.map((l) => (
+                    <SelectItem key={l.id} value={l.id}>
+                      {l.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+            <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+              Owner
+              <Select value={item.assigneeId ?? "none"} disabled={!canWrite || busy} onValueChange={(v) => void run(() => setContentMeta(item.kind as "post" | "article", item.id, { assigneeId: v === "none" ? null : v }))}>
+                <SelectTrigger className="w-full" aria-label="Owner">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Nobody yet</SelectItem>
+                  {team.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+          </div>
+        )}
 
-      {canWrite && item.movable && (
-        <div className="flex items-end gap-2">
-          <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-            Move to
-            <Input type="date" value={day} min={today} onChange={(e) => setDay(e.target.value)} className="w-[170px]" />
-          </label>
-          <Button variant="outline" size="sm" disabled={busy || !day || day === item.day} onClick={() => onMove(day)}>
-            Move
-          </Button>
-        </div>
-      )}
+        {canWrite && item.movable && (
+          <div className="flex items-end gap-2">
+            <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+              Move to
+              <Input type="date" value={day} min={today} onChange={(e) => setDay(e.target.value)} className="w-[170px]" />
+            </label>
+            <Button variant="outline" size="sm" disabled={busy || !day || day === item.day} onClick={() => onMove(day)}>
+              Move
+            </Button>
+          </div>
+        )}
+      </div>
 
-      <div className="mt-auto flex flex-col gap-2 border-t pt-4">
+      <div className="flex flex-col gap-2 border-t px-6 py-4">
         {item.href && (
           <Button asChild>
             <Link href={item.href}>{item.status === "draft" || item.status === "scheduled" ? "Open to edit" : "Open"}</Link>
