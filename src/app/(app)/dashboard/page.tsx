@@ -57,6 +57,16 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
       </Section>
 
       <Section
+        id="clients"
+        title="Client list"
+        description="Search, filter and sort to find any client."
+      >
+        <Suspense fallback={<TableSkeleton />}>
+          <ClientListSection searchParams={searchParams} />
+        </Suspense>
+      </Section>
+
+      <Section
         title="Needs attention"
         description="The most urgent problems across all clients, including overdue client requests."
       >
@@ -68,16 +78,6 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
       <Suspense fallback={null}>
         <BeingDeletedSection />
       </Suspense>
-
-      <Section
-        id="clients"
-        title="Client list"
-        description="Search, filter and sort to find any client."
-      >
-        <Suspense fallback={<TableSkeleton />}>
-          <ClientListSection searchParams={searchParams} />
-        </Suspense>
-      </Section>
     </div>
   )
 }
