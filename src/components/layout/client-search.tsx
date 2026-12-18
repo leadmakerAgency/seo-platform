@@ -20,6 +20,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
+import { ClientAvatar } from "@/features/clients/components/client-avatar"
 import { HealthDot } from "@/features/clients/components/health-badge"
 import type { ClientSearchResult } from "@/features/clients/types"
 import { clientHref, findClientSection } from "@/lib/navigation"
@@ -194,7 +195,7 @@ export function ClientSearch() {
           <SidebarMenuItem>
             <SidebarMenuButton asChild tooltip={activeName ?? "Client overview"}>
               <Link href={clientHref(activeClient.slug)}>
-                <ClientInitials name={activeName} />
+                <ClientAvatar name={activeName} path={activeClient.client?.avatarPath} />
                 <span>{activeName ?? "Client overview"}</span>
               </Link>
             </SidebarMenuButton>
@@ -311,8 +312,9 @@ export function ClientSearch() {
                       // Fixed height (with or without a location line) so five rows fill the list exactly.
                       className="group/row flex h-11 shrink-0 cursor-pointer items-center gap-2.5 rounded-sm px-2 text-sm outline-none select-none data-[selected=true]:bg-brand-soft"
                     >
-                      <ClientInitials
+                      <ClientAvatar
                         name={client.name}
+                        path={client.avatarPath}
                         className="group-data-[selected=true]/row:bg-primary group-data-[selected=true]/row:text-primary-foreground"
                       />
                       <span className="flex min-w-0 flex-1 flex-col leading-tight">
@@ -344,7 +346,7 @@ export function ClientSearch() {
           aria-label={activeName ? `${activeName}: open the overview` : "Open the client overview"}
           className="flex items-center gap-2.5 rounded-md border border-primary/30 bg-brand-soft/70 px-2.5 py-2 outline-none group-data-[collapsible=icon]:hidden hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ClientInitials name={activeName} />
+          <ClientAvatar name={activeName} path={activeClient.client?.avatarPath} />
           {activeClient.client ? (
             <>
               <span className="flex min-w-0 flex-1 flex-col leading-tight">
@@ -367,19 +369,5 @@ export function ClientSearch() {
         </Link>
       )}
     </div>
-  )
-}
-
-function ClientInitials({ name, className }: { name?: string; className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "grid size-6 shrink-0 place-items-center rounded-md bg-brand-soft text-[10px] font-semibold text-brand",
-        className,
-      )}
-    >
-      {name?.slice(0, 2).toUpperCase()}
-    </span>
   )
 }

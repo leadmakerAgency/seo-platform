@@ -32,6 +32,7 @@ async function CurrentClient({ params }: { params: Promise<{ clientSlug: string 
         name: client.name,
         location: client.location,
         health: client.health,
+        avatarPath: client.avatar_path,
       }}
     />
   )

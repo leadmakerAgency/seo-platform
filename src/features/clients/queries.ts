@@ -10,7 +10,7 @@ export const getClientBySlug = cache(async (slug: string) => {
   const supabase = await createSupabaseServerClient()
   const { data } = await supabase
     .from("clients")
-    .select("id, slug, name, city, region, country_code, health, stage, delete_after")
+    .select("id, slug, name, city, region, country_code, health, stage, delete_after, avatar_path")
     .eq("slug", slug)
     .maybeSingle()
   if (!data) return null

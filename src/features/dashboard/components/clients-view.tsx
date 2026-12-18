@@ -37,6 +37,7 @@ import { HealthBadge } from "@/features/clients/components/health-badge"
 import { STAGE_LABELS } from "@/features/clients/constants"
 import { displayUrl, formatDate, formatNumber, initials } from "@/lib/format"
 import { clientHref } from "@/lib/navigation"
+import { ClientAvatar } from "@/features/clients/components/client-avatar"
 import { cn } from "@/lib/utils"
 import type { ClientRow } from "../queries"
 import {
@@ -56,18 +57,21 @@ const columns = column.columns([
     id: "client",
     header: "Client",
     cell: ({ row }) => (
-      <div className="flex min-w-0 flex-col">
-        <Link
-          href={clientHref(row.original.slug)}
-          className="truncate font-medium underline-offset-4 hover:underline"
-        >
-          {row.original.name}
-        </Link>
-        {row.original.website && (
-          <span className="truncate text-xs text-muted-foreground">
-            {displayUrl(row.original.website)}
-          </span>
-        )}
+      <div className="flex min-w-0 items-center gap-2.5">
+        <ClientAvatar name={row.original.name} path={row.original.avatarPath} size="sm" />
+        <div className="flex min-w-0 flex-col">
+          <Link
+            href={clientHref(row.original.slug)}
+            className="truncate font-medium underline-offset-4 hover:underline"
+          >
+            {row.original.name}
+          </Link>
+          {row.original.website && (
+            <span className="truncate text-xs text-muted-foreground">
+              {displayUrl(row.original.website)}
+            </span>
+          )}
+        </div>
       </div>
     ),
   }),

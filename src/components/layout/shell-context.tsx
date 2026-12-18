@@ -19,6 +19,8 @@ export type CurrentClient = {
   name: string
   location: string
   health: ClientHealth
+  /** clients.avatar_path: the profile picture, or null for the initials. */
+  avatarPath: string | null
 }
 
 type ShellState = {

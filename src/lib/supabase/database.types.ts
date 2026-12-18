@@ -3312,10 +3312,76 @@ export type Database = {
           },
         ]
       }
+      client_services: {
+        Row: {
+          client_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_main: boolean
+          kind: string
+          name: string
+          page_id: string | null
+          position: number
+          synonyms: string[]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_main?: boolean
+          kind: string
+          name: string
+          page_id?: string | null
+          position?: number
+          synonyms?: string[]
+          updated_at?: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_main?: boolean
+          kind?: string
+          name?: string
+          page_id?: string | null
+          position?: number
+          synonyms?: string[]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_services_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_services_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_services_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: false
+            referencedRelation: "site_pages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clients: {
         Row: {
           ai_fixes_target: number
           articles_target: number
+          avatar_path: string | null
           backlinks_target: number
           city: string | null
           country_code: string
@@ -3344,6 +3410,7 @@ export type Database = {
         Insert: {
           ai_fixes_target?: number
           articles_target?: number
+          avatar_path?: string | null
           backlinks_target?: number
           city?: string | null
           country_code?: string
@@ -3371,6 +3438,7 @@ export type Database = {
         Update: {
           ai_fixes_target?: number
           articles_target?: number
+          avatar_path?: string | null
           backlinks_target?: number
           city?: string | null
           country_code?: string
@@ -5955,48 +6023,6 @@ export type Database = {
           },
         ]
       }
-      client_services: {
-        Row: {
-          client_id: string
-          created_at: string
-          created_by: string | null
-          id: string
-          is_main: boolean
-          kind: string
-          name: string
-          page_id: string | null
-          position: number
-          synonyms: string[]
-          updated_at: string
-        }
-        Insert: {
-          client_id: string
-          created_at?: string
-          created_by?: string | null
-          id?: string
-          is_main?: boolean
-          kind: string
-          name: string
-          page_id?: string | null
-          position?: number
-          synonyms?: string[]
-          updated_at?: string
-        }
-        Update: {
-          client_id?: string
-          created_at?: string
-          created_by?: string | null
-          id?: string
-          is_main?: boolean
-          kind?: string
-          name?: string
-          page_id?: string | null
-          position?: number
-          synonyms?: string[]
-          updated_at?: string
-        }
-        Relationships: []
-      }
       keyword_role_events: {
         Row: {
           actor_id: string | null
@@ -6009,12 +6035,13 @@ export type Database = {
           reason: string | null
           to_role: Database["public"]["Enums"]["keyword_role"] | null
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           client_id: string
           created_at?: string
           from_role?: Database["public"]["Enums"]["keyword_role"] | null
-          id?: number
+          id?: never
           keyword_id: string
           kind: string
           reason?: string | null
@@ -6025,13 +6052,35 @@ export type Database = {
           client_id?: string
           created_at?: string
           from_role?: Database["public"]["Enums"]["keyword_role"] | null
-          id?: number
+          id?: never
           keyword_id?: string
           kind?: string
           reason?: string | null
           to_role?: Database["public"]["Enums"]["keyword_role"] | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "keyword_role_events_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_role_events_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_role_events_keyword_id_fkey"
+            columns: ["keyword_id"]
+            isOneToOne: false
+            referencedRelation: "keywords"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       keyword_serps: {
         Row: {
@@ -6045,6 +6094,7 @@ export type Database = {
           people_also_ask: boolean
           top: Json
         }
+        ComputedFields: never
         Insert: {
           check_id?: string | null
           checked_at?: string
@@ -6067,10 +6117,50 @@ export type Database = {
           people_also_ask?: boolean
           top?: Json
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "keyword_serps_check_id_fkey"
+            columns: ["check_id"]
+            isOneToOne: false
+            referencedRelation: "rank_checks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_serps_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_serps_keyword_id_fkey"
+            columns: ["keyword_id"]
+            isOneToOne: false
+            referencedRelation: "keywords"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyword_serps_market_id_fkey"
+            columns: ["market_id"]
+            isOneToOne: false
+            referencedRelation: "rank_markets"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       keywords: {
         Row: {
+          archived_at: string | null
+          archived_by: string | null
+          archived_reason: string | null
+          client_id: string
+          created_at: string
+          created_by: string | null
+          first_checked_at: string | null
+          id: string
+          notes: string | null
+          phrase: string
+          replaced_by: string | null
           role: Database["public"]["Enums"]["keyword_role"] | null
           role_auto: Database["public"]["Enums"]["keyword_role"] | null
           role_checked_at: string | null
@@ -6084,17 +6174,6 @@ export type Database = {
           role_set_at: string | null
           role_set_by: string | null
           role_source: string
-          archived_at: string | null
-          archived_by: string | null
-          archived_reason: string | null
-          client_id: string
-          created_at: string
-          created_by: string | null
-          first_checked_at: string | null
-          id: string
-          notes: string | null
-          phrase: string
-          replaced_by: string | null
           source: Database["public"]["Enums"]["keyword_source"]
           target_article_id: string | null
           target_page_id: string | null
@@ -6107,19 +6186,6 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          role?: Database["public"]["Enums"]["keyword_role"] | null
-          role_auto?: Database["public"]["Enums"]["keyword_role"] | null
-          role_checked_at?: string | null
-          role_confidence?: string | null
-          role_due?: boolean
-          role_evidence?: Json | null
-          role_note?: string | null
-          role_page?: string | null
-          role_page_auto?: string | null
-          role_reason?: string | null
-          role_set_at?: string | null
-          role_set_by?: string | null
-          role_source?: string
           archived_at?: string | null
           archived_by?: string | null
           archived_reason?: string | null
@@ -6131,17 +6197,6 @@ export type Database = {
           notes?: string | null
           phrase: string
           replaced_by?: string | null
-          source?: Database["public"]["Enums"]["keyword_source"]
-          target_article_id?: string | null
-          target_page_id?: string | null
-          target_set_at?: string | null
-          target_set_by?: string | null
-          target_url?: string | null
-          target_url_key?: string | null
-          topic?: string | null
-          tracked?: boolean
-        }
-        Update: {
           role?: Database["public"]["Enums"]["keyword_role"] | null
           role_auto?: Database["public"]["Enums"]["keyword_role"] | null
           role_checked_at?: string | null
@@ -6155,6 +6210,17 @@ export type Database = {
           role_set_at?: string | null
           role_set_by?: string | null
           role_source?: string
+          source?: Database["public"]["Enums"]["keyword_source"]
+          target_article_id?: string | null
+          target_page_id?: string | null
+          target_set_at?: string | null
+          target_set_by?: string | null
+          target_url?: string | null
+          target_url_key?: string | null
+          topic?: string | null
+          tracked?: boolean
+        }
+        Update: {
           archived_at?: string | null
           archived_by?: string | null
           archived_reason?: string | null
@@ -6166,6 +6232,19 @@ export type Database = {
           notes?: string | null
           phrase?: string
           replaced_by?: string | null
+          role?: Database["public"]["Enums"]["keyword_role"] | null
+          role_auto?: Database["public"]["Enums"]["keyword_role"] | null
+          role_checked_at?: string | null
+          role_confidence?: string | null
+          role_due?: boolean
+          role_evidence?: Json | null
+          role_note?: string | null
+          role_page?: string | null
+          role_page_auto?: string | null
+          role_reason?: string | null
+          role_set_at?: string | null
+          role_set_by?: string | null
+          role_source?: string
           source?: Database["public"]["Enums"]["keyword_source"]
           target_article_id?: string | null
           target_page_id?: string | null
@@ -6203,6 +6282,13 @@ export type Database = {
             columns: ["replaced_by"]
             isOneToOne: false
             referencedRelation: "keywords"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keywords_role_set_by_fkey"
+            columns: ["role_set_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
             referencedColumns: ["id"]
           },
           {
@@ -7080,7 +7166,6 @@ export type Database = {
       }
       rank_settings: {
         Row: {
-          services_saved_at: string | null
           brand_terms: string[]
           check_weekday: number
           client_id: string
@@ -7098,13 +7183,13 @@ export type Database = {
           paused: boolean
           scan_auto: boolean
           scan_next_at: string | null
+          services_saved_at: string | null
           topic_terms: string[]
           updated_at: string
           updated_by: string | null
         }
         ComputedFields: never
         Insert: {
-          services_saved_at?: string | null
           brand_terms?: string[]
           check_weekday?: number
           client_id: string
@@ -7122,12 +7207,12 @@ export type Database = {
           paused?: boolean
           scan_auto?: boolean
           scan_next_at?: string | null
+          services_saved_at?: string | null
           topic_terms?: string[]
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
-          services_saved_at?: string | null
           brand_terms?: string[]
           check_weekday?: number
           client_id?: string
@@ -7145,6 +7230,7 @@ export type Database = {
           paused?: boolean
           scan_auto?: boolean
           scan_next_at?: string | null
+          services_saved_at?: string | null
           topic_terms?: string[]
           updated_at?: string
           updated_by?: string | null
@@ -7720,9 +7806,6 @@ export type Database = {
       }
       site_pages: {
         Row: {
-          page_type: Database["public"]["Enums"]["site_page_type"] | null
-          page_type_source: string
-          schema_types: string[]
           article_id: string | null
           canonical_url: string | null
           client_id: string
@@ -7744,8 +7827,11 @@ export type Database = {
           meta_description: string | null
           next_read_at: string | null
           noindex: boolean
+          page_type: Database["public"]["Enums"]["site_page_type"] | null
+          page_type_source: string
           path: string
           priority: number
+          schema_types: string[]
           seo_title: string | null
           sources: string[]
           state: string
@@ -7758,9 +7844,6 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          page_type?: Database["public"]["Enums"]["site_page_type"] | null
-          page_type_source?: string
-          schema_types?: string[]
           article_id?: string | null
           canonical_url?: string | null
           client_id: string
@@ -7782,8 +7865,11 @@ export type Database = {
           meta_description?: string | null
           next_read_at?: string | null
           noindex?: boolean
+          page_type?: Database["public"]["Enums"]["site_page_type"] | null
+          page_type_source?: string
           path?: string
           priority?: number
+          schema_types?: string[]
           seo_title?: string | null
           sources?: string[]
           state?: string
@@ -7795,9 +7881,6 @@ export type Database = {
           wp_id?: number | null
         }
         Update: {
-          page_type?: Database["public"]["Enums"]["site_page_type"] | null
-          page_type_source?: string
-          schema_types?: string[]
           article_id?: string | null
           canonical_url?: string | null
           client_id?: string
@@ -7819,8 +7902,11 @@ export type Database = {
           meta_description?: string | null
           next_read_at?: string | null
           noindex?: boolean
+          page_type?: Database["public"]["Enums"]["site_page_type"] | null
+          page_type_source?: string
           path?: string
           priority?: number
+          schema_types?: string[]
           seo_title?: string | null
           sources?: string[]
           state?: string
@@ -9333,6 +9419,7 @@ export type Database = {
         Returns: number
       }
       cancel_review_request: { Args: { p_id: string }; Returns: undefined }
+      clear_keyword_role: { Args: { p_keyword_id: string }; Returns: undefined }
       client_activity: {
         Args: { p_before?: number; p_client_id: string; p_limit?: number }
         Returns: {
@@ -10214,6 +10301,10 @@ export type Database = {
         Args: { p_client_id: string; p_items: Json }
         Returns: number
       }
+      save_client_services: {
+        Args: { p_client_id: string; p_rows: Json }
+        Returns: undefined
+      }
       save_content_article: {
         Args: { p: Json; p_client_id: string }
         Returns: Json
@@ -10324,15 +10415,15 @@ export type Database = {
         }
         Returns: number
       }
-      clear_keyword_role: { Args: { p_keyword_id: string }; Returns: undefined }
-      save_client_services: { Args: { p_client_id: string; p_rows: Json }; Returns: undefined }
       set_keyword_role: {
-        Args: { p_keyword_id: string; p_note?: string; p_page?: string; p_role: Database["public"]["Enums"]["keyword_role"] }
+        Args: {
+          p_keyword_id: string
+          p_note?: string
+          p_page?: string
+          p_role: Database["public"]["Enums"]["keyword_role"]
+        }
         Returns: undefined
       }
-      set_site_page_type: { Args: { p_page_id: string; p_type: Database["public"]["Enums"]["site_page_type"] | null }; Returns: undefined }
-      store_keyword_roles: { Args: { p_client_id: string; p_rows: Json }; Returns: number }
-      store_site_page_types: { Args: { p_client_id: string; p_rows: Json }; Returns: number }
       set_keyword_target: {
         Args: {
           p_article_id?: string
@@ -10346,6 +10437,13 @@ export type Database = {
       set_review_intake: {
         Args: { p_client_id: string; p_on: boolean }
         Returns: string
+      }
+      set_site_page_type: {
+        Args: {
+          p_page_id: string
+          p_type: Database["public"]["Enums"]["site_page_type"] | null
+        }
+        Returns: undefined
       }
       set_wp_page_issues: {
         Args: { p_connection_id: string; p_rows: Json }
@@ -10422,8 +10520,16 @@ export type Database = {
         }
         Returns: string
       }
+      store_keyword_roles: {
+        Args: { p_client_id: string; p_rows: Json }
+        Returns: number
+      }
       store_rank_scan_rows: {
         Args: { p_rows: Json; p_scan_id: string }
+        Returns: number
+      }
+      store_site_page_types: {
+        Args: { p_client_id: string; p_rows: Json }
         Returns: number
       }
       store_wp_pages: {
@@ -10669,6 +10775,15 @@ export type Database = {
         | "no_access"
         | "not_using"
         | "help"
+      keyword_role:
+        | "home"
+        | "service"
+        | "city"
+        | "contact"
+        | "faq"
+        | "article"
+        | "mixed"
+        | "off_topic"
       keyword_source: "manual" | "research" | "onboarding" | "ranked"
       link_kind: "follow" | "nofollow" | "mixed" | "varies" | "none" | "unknown"
       login_source: "onboarding" | "team"
@@ -10724,26 +10839,6 @@ export type Database = {
         | "reserve"
       package_kind: "seo" | "geo" | "seo_geo" | "custom"
       rank_engine: "google" | "bing" | "google_maps"
-      keyword_role:
-        | "home"
-        | "service"
-        | "city"
-        | "contact"
-        | "faq"
-        | "article"
-        | "mixed"
-        | "off_topic"
-      site_page_type:
-        | "home"
-        | "service"
-        | "city"
-        | "about"
-        | "contact"
-        | "faq"
-        | "pricing"
-        | "article"
-        | "legal"
-        | "other"
       rank_run_status: "queued" | "running" | "done" | "partial" | "failed"
       rank_run_trigger: "schedule" | "manual" | "new_keywords"
       rank_scan_source: "dataforseo" | "search_console" | "google_business"
@@ -10764,6 +10859,17 @@ export type Database = {
       research_trigger: "manual" | "setup" | "monthly"
       review_request_status: "queued" | "sent" | "failed" | "cancelled"
       serp_task_status: "posted" | "done" | "failed" | "expired"
+      site_page_type:
+        | "home"
+        | "service"
+        | "city"
+        | "about"
+        | "contact"
+        | "faq"
+        | "pricing"
+        | "article"
+        | "legal"
+        | "other"
       social_account_status: "connected" | "needs_reconnect" | "removed"
       social_platform:
         | "googlebusiness"
@@ -11104,6 +11210,16 @@ export const Constants = {
       git_connection_status: ["connected", "needs_attention", "removed"],
       git_deploy_state: ["none", "waiting", "building", "live", "failed"],
       google_access_status: ["todo", "added", "no_access", "not_using", "help"],
+      keyword_role: [
+        "home",
+        "service",
+        "city",
+        "contact",
+        "faq",
+        "article",
+        "mixed",
+        "off_topic",
+      ],
       keyword_source: ["manual", "research", "onboarding", "ranked"],
       link_kind: ["follow", "nofollow", "mixed", "varies", "none", "unknown"],
       login_source: ["onboarding", "team"],
@@ -11162,8 +11278,6 @@ export const Constants = {
       ],
       package_kind: ["seo", "geo", "seo_geo", "custom"],
       rank_engine: ["google", "bing", "google_maps"],
-      keyword_role: ["home", "service", "city", "contact", "faq", "article", "mixed", "off_topic"],
-      site_page_type: ["home", "service", "city", "about", "contact", "faq", "pricing", "article", "legal", "other"],
       rank_run_status: ["queued", "running", "done", "partial", "failed"],
       rank_run_trigger: ["schedule", "manual", "new_keywords"],
       rank_scan_source: ["dataforseo", "search_console", "google_business"],
@@ -11185,6 +11299,18 @@ export const Constants = {
       research_trigger: ["manual", "setup", "monthly"],
       review_request_status: ["queued", "sent", "failed", "cancelled"],
       serp_task_status: ["posted", "done", "failed", "expired"],
+      site_page_type: [
+        "home",
+        "service",
+        "city",
+        "about",
+        "contact",
+        "faq",
+        "pricing",
+        "article",
+        "legal",
+        "other",
+      ],
       social_account_status: ["connected", "needs_reconnect", "removed"],
       social_platform: [
         "googlebusiness",

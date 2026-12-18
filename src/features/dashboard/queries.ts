@@ -69,6 +69,8 @@ export type ClientRow = {
   slug: string
   name: string
   website: string | null
+  /** clients.avatar_path: the profile picture, or null for the initials. */
+  avatarPath: string | null
   location: string
   industry: string | null
   health: ClientHealth
@@ -94,7 +96,7 @@ export async function getClientsPage(
   let query = supabase
     .from("clients")
     .select(
-      "id, slug, name, website, city, region, country_code, industry, health, stage, keywords_target, backlinks_target, articles_target, created_at, owner:team_members!clients_owner_id_fkey(id, full_name, email)",
+      "id, slug, name, website, avatar_path, city, region, country_code, industry, health, stage, keywords_target, backlinks_target, articles_target, created_at, owner:team_members!clients_owner_id_fkey(id, full_name, email)",
       { count: "exact" },
     )
     .is("delete_after", null)
@@ -177,6 +179,7 @@ export async function getClientsPage(
       slug: c.slug,
       name: c.name,
       website: c.website,
+      avatarPath: c.avatar_path,
       location: formatLocation(c.city, c.region, c.country_code),
       industry: c.industry,
       health: c.health,

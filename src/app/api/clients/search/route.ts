@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
 
   let query = supabase
     .from("clients")
-    .select("id, slug, name, city, region, country_code, health")
+    .select("id, slug, name, city, region, country_code, health, avatar_path")
     .is("delete_after", null)
     .order("name")
     .limit(20)
@@ -33,6 +33,7 @@ export async function GET(request: NextRequest) {
     name: c.name,
     location: formatLocation(c.city, c.region, c.country_code),
     health: c.health,
+    avatarPath: c.avatar_path,
   }))
   return NextResponse.json({ results })
 }

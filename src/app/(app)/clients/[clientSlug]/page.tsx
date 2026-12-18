@@ -8,6 +8,7 @@ import { AccessGuard } from "@/components/layout/access-guard"
 import { PageHeader, Section } from "@/components/layout/page-header"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { ClientAvatarEditor } from "@/features/clients/components/client-avatar-editor"
 import { ClientMenu } from "@/features/clients/components/delete-client-dialog"
 import { money } from "@/features/costs/labels"
 import { getClientCostTotal } from "@/features/costs/queries"
@@ -82,6 +83,15 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   return (
     <>
       <PageHeader
+        leading={
+          <ClientAvatarEditor
+            clientId={client.id}
+            name={client.name}
+            path={client.avatar_path}
+            canEdit={canEdit}
+          />
+        }
+        eyebrow={client.name}
         title="Overview"
         description="Everything about this client on one page: who they are, where they show up, and how this month's work is going."
         actions={

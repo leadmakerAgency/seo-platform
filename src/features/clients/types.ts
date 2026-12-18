@@ -7,6 +7,8 @@ export type ClientSearchResult = {
   name: string
   location: string
   health: ClientHealth
+  /** clients.avatar_path: the profile picture, or null for the initials. */
+  avatarPath: string | null
 }
 
 /** A team member offered as the client's account manager. */

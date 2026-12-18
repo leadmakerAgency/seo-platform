@@ -7,14 +7,28 @@ export function PageHeader({
   description,
   actions,
   eyebrow,
+  leading,
   className,
 }: {
   title: ReactNode
   description?: ReactNode
   actions?: ReactNode
   eyebrow?: ReactNode
+  /** Shown left of the title, e.g. the client's picture. */
+  leading?: ReactNode
   className?: string
 }) {
+  const heading = (
+    <div className="flex min-w-0 flex-col gap-1">
+      {eyebrow && <div className="text-xs font-medium text-muted-foreground">{eyebrow}</div>}
+      <h1 className="text-[22px] leading-7 font-semibold tracking-[-0.015em] text-balance">
+        {title}
+      </h1>
+      {description && (
+        <p className="max-w-[72ch] text-sm text-pretty text-muted-foreground">{description}</p>
+      )}
+    </div>
+  )
   return (
     <div
       className={cn(
@@ -22,15 +36,14 @@ export function PageHeader({
         className,
       )}
     >
-      <div className="flex min-w-0 flex-col gap-1">
-        {eyebrow && <div className="text-xs font-medium text-muted-foreground">{eyebrow}</div>}
-        <h1 className="text-[22px] leading-7 font-semibold tracking-[-0.015em] text-balance">
-          {title}
-        </h1>
-        {description && (
-          <p className="max-w-[72ch] text-sm text-pretty text-muted-foreground">{description}</p>
-        )}
-      </div>
+      {leading ? (
+        <div className="flex min-w-0 items-center gap-4">
+          {leading}
+          {heading}
+        </div>
+      ) : (
+        heading
+      )}
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   )
