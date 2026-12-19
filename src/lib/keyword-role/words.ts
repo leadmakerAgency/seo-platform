@@ -27,16 +27,31 @@ const GENERIC = new Set(
   ),
 )
 
-/** The words that make a term itself: "SDR Services" → ["sdr"]. Falls back to all words. */
-function coreWords(term: string, lang?: string): string[] {
+/**
+ * The words that make a term itself: "SDR Services" → ["sdr"]. Falls back to all words. A generic
+ * word stays when dropping it would leave only words one of the client's other terms also has:
+ * next to "Auto Insurance", "Business Insurance" is ["business", "insurance"], not ["insurance"],
+ * or it would claim every insurance keyword.
+ */
+function coreWords(term: string, lang?: string, others: string[] = []): string[] {
   const all = words(term, lang)
   const core = all.filter((w) => !GENERIC.has(w))
-  return core.length ? core : all
+  if (!core.length) return all
+  if (core.length < all.length && others.some((o) => sharesAll(core, words(o, lang)))) return all
+  return core
 }
 
-/** True when every core word of the term is in the keyword (any order). */
-export function hasTerm(keywordWords: string[], term: string, lang?: string): boolean {
-  const core = coreWords(term, lang)
+const sharesAll = (core: string[], other: string[]) => {
+  const set = new Set(other)
+  return core.every((w) => set.has(w))
+}
+
+/**
+ * True when every core word of the term is in the keyword (any order). `others` are the client's
+ * other terms of the same kind, so a generic word that tells them apart counts (see coreWords).
+ */
+export function hasTerm(keywordWords: string[], term: string, lang?: string, others: string[] = []): boolean {
+  const core = coreWords(term, lang, others)
   if (!core.length) return false
   const set = new Set(keywordWords)
   return core.every((w) => set.has(w))
@@ -47,9 +62,10 @@ export function findTerm(keywordWords: string[], terms: ClientTerm[], lang?: str
   let best: ClientTerm | null = null
   let bestSize = 0
   for (const t of terms) {
+    const others = terms.filter((o) => o !== t).flatMap((o) => [o.name, ...o.synonyms])
     for (const name of [t.name, ...t.synonyms]) {
-      if (!name.trim() || !hasTerm(keywordWords, name, lang)) continue
-      const size = coreWords(name, lang).length
+      if (!name.trim() || !hasTerm(keywordWords, name, lang, others)) continue
+      const size = coreWords(name, lang, others).length
       if (size > bestSize) {
         best = t
         bestSize = size

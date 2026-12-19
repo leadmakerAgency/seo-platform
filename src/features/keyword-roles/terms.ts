@@ -51,7 +51,9 @@ export function suggestedRows(src: TermSources): ServiceRow[] {
   const listed = uniqueBy(src.services.map(clean).filter(Boolean), (s) => s)
   const services = listed.length ? listed : primary ? [primary] : []
   const mainAt = Math.max(0, services.findIndex((s) => s.toLowerCase() === primary.toLowerCase()))
-  const marketCities = src.markets.filter((m) => m.includes(",")).map((m) => clean(m.split(",")[0]))
+  // Only city-level locations ("Phoenix,Arizona,United States"): a state ("Arizona,United States")
+  // or a country isn't a city with a page of its own.
+  const marketCities = src.markets.filter((m) => m.split(",").length >= 3).map((m) => clean(m.split(",")[0]))
   const homeCity = clean(src.city) || marketCities[0] || ""
   const cities = uniqueBy([homeCity, ...src.serviceAreas.map((a) => clean(a.split(",")[0])), ...marketCities].filter(Boolean), (s) => s)
   return [

@@ -4,7 +4,8 @@ import { test } from "node:test"
 import { decideRole } from "@/lib/keyword-role/decide"
 import { articleFoldersOf, pageTypeOf } from "@/lib/keyword-role/page-type"
 import { labelResult } from "@/lib/keyword-role/results"
-import { brandMatch, onTopic, wordingOf } from "@/lib/keyword-role/words"
+import { suggestedRows } from "@/features/keyword-roles/terms"
+import { brandMatch, findTerm, onTopic, wordingOf, words } from "@/lib/keyword-role/words"
 
 // ---------------------------------------------------------------------------
 // Labelling Google's results (plan 3c). Real results from serp_result_cache and client sites.
@@ -143,7 +144,8 @@ const CASES = [
   ["car insurance tips glendale", serp("b6 d2 a2", 1), null, "service", "Auto insurance", "medium"],
   // A page keyword that names none of the client's services can't be high.
   ["insurance glendale az", serp("b6 d3 a1", 1), null, "home", "Insurance agency", "high"],
-  ["umbrella insurance", serp("b7 a3"), null, "home", "Insurance agency", "high"],
+  // "Insurance agency" isn't named: next to "Auto insurance", "agency" is what sets it apart.
+  ["umbrella insurance", serp("b7 a3"), null, "home", "Insurance agency", "medium"],
   // Too few results to read: fall back to the wording.
   ["how to file an insurance claim", serp("a3"), null, "article", "Insurance agency", "medium"],
 ]
@@ -277,4 +279,34 @@ test("finds a site's own article folders", () => {
   const paths = Array.from({ length: 10 }, (_, i) => `/dispatches/mining-company-raises-capital-number-${i}`)
   assert.deepEqual(articleFoldersOf([...paths, "/about", "/services/a", "/services/b"]), ["/dispatches"])
   assert.deepEqual(articleFoldersOf(Array.from({ length: 10 }, (_, i) => `/team/person-${i}`)), [])
+})
+
+// ---------------------------------------------------------------------------
+// Services that differ only by a generic word, and search locations that aren't cities.
+// ---------------------------------------------------------------------------
+
+const term = (name, synonyms = []) => ({ name, synonyms, isMain: false })
+const RED_DESERT = ["Motorcycle Insurance", "Auto Insurance", "Business Insurance", "Insurance", "Condo Insurance", "Renters Insurance", "Life Insurance", "Homeowners Insurance"].map((n) => term(n))
+const serviceOf = (keyword, services = RED_DESERT) => findTerm(words(keyword), services)?.name ?? null
+
+test("a generic word that tells two services apart counts", () => {
+  assert.equal(serviceOf("business insurance glendale az"), "Business Insurance")
+  assert.equal(serviceOf("small business insurance"), "Business Insurance")
+  assert.equal(serviceOf("car insurance glendale az"), "Insurance")
+  assert.equal(serviceOf("insurance agent peoria az"), "Insurance")
+  assert.equal(serviceOf("renters insurance glendale az"), "Renters Insurance")
+  assert.equal(serviceOf("auto insurance quotes"), "Auto Insurance")
+  assert.equal(serviceOf("car insurance", [...RED_DESERT.filter((s) => s.name !== "Auto Insurance"), term("Auto Insurance", ["car insurance"])]), "Auto Insurance")
+})
+
+test("a generic word is still ignored when nothing else shares the rest", () => {
+  assert.equal(serviceOf("sdr outsourcing", [term("SDR Services"), term("Appointment Setting")]), "SDR Services")
+  assert.equal(serviceOf("insurance quote", [term("Business Insurance")]), "Business Insurance")
+})
+
+test("only city-level search locations become cities", () => {
+  const src = { clientName: "", website: null, businessName: null, city: null, serviceAreas: [], primaryCategory: null, otherCategories: [], services: [], topicTerms: [], brandTerms: [], lang: "en" }
+  const cities = (markets) => suggestedRows({ ...src, markets }).filter((r) => r.kind === "city").map((r) => r.name)
+  assert.deepEqual(cities(["Arizona,United States", "United States"]), [])
+  assert.deepEqual(cities(["Phoenix,Arizona,United States", "Arizona,United States"]), ["Phoenix"])
 })
