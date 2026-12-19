@@ -6,8 +6,8 @@ Internal agency app: every SEO client, keyword, article, backlink and review in 
 **Branding:** the team app is **Shockwave** (lightning mark: `src/components/brand/`, icons:
 `src/app/icon.png`, `apple-icon.png`). Anything clients see (onboarding link, client requests page,
 messages sent to clients, the brand name Zernio shows) stays **LeadMaker**, the agency they hired: the real LeadMaker logo in page headers
-(`LeadMakerMark`, `src/components/brand/leadmaker-logo.png`), the LeadMaker mark (cropped from that logo) as the onboarding tab icon (`src/app/onboard/icon.png`)
-and the "LM" tile as the portal tab icon (`src/app/(portal)/c/icon.png`).
+(`LeadMakerMark`, `src/components/brand/leadmaker-logo.png`) and the LeadMaker mark (cropped from that logo) as the tab icon
+(`src/app/onboard/icon.png`, `src/app/(portal)/c/icon.png`).
 What we are building (frozen reference, do not edit): `docs/product-plan.md`.
 How the code is organised: `docs/architecture.md`.
 
