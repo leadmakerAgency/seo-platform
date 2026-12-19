@@ -165,13 +165,26 @@ export function ArticleEditor({
   const sentAnywhere = Boolean(
     article && (article.sentVersion !== null || article.wpArticleId || article.gitPath || article.wpPostId),
   )
-  const initialDest = article
+  const savedDest = article
     ? article.siteKind === "git" && article.gitConnectionId
       ? `git:${article.gitConnectionId}`
       : article.siteKind === "wp_connector" && article.wpConnectionId
         ? `wpc:${article.wpConnectionId}`
         : "wordpress"
-    : settings.siteKind === "git" && settings.gitConnectionId
+    : null
+  // A draft saved before its site was connected (or after that site was removed) would stay
+  // pointed at a place that isn't there, and the "Publish to" picker only shows with two or
+  // more sites. Until it has been sent anywhere, such a draft gets the same default as a new one.
+  const savedDestAvailable =
+    savedDest === "wordpress"
+      ? hasWordPress
+      : savedDest?.startsWith("git:")
+        ? gitSites.some((g) => `git:${g.id}` === savedDest)
+        : savedDest?.startsWith("wpc:")
+          ? connectorSites.some((w) => `wpc:${w.id}` === savedDest)
+          : false
+  const defaultDest =
+    settings.siteKind === "git" && settings.gitConnectionId
       ? `git:${settings.gitConnectionId}`
       : settings.siteKind === "wp_connector" && settings.wpConnectorConnectionId
         ? `wpc:${settings.wpConnectorConnectionId}`
@@ -180,6 +193,7 @@ export function ArticleEditor({
           : !hasWordPress && gitSites[0]
             ? `git:${gitSites[0].id}`
             : "wordpress"
+  const initialDest = savedDest && (sentAnywhere || savedDestAvailable) ? savedDest : defaultDest
   const [dest, setDest] = useState(initialDest)
   const isGit = dest.startsWith("git:")
   const gitSite = isGit ? (gitSites.find((g) => `git:${g.id}` === dest) ?? null) : null
