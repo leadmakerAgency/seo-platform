@@ -6902,6 +6902,7 @@ export type Database = {
           keyword_ids: string[] | null
           keywords_count: number
           market_ids: string[] | null
+          posted_at: string | null
           scope: Database["public"]["Enums"]["check_scope"]
           started_at: string | null
           status: Database["public"]["Enums"]["rank_run_status"]
@@ -6919,6 +6920,7 @@ export type Database = {
           keyword_ids?: string[] | null
           keywords_count?: number
           market_ids?: string[] | null
+          posted_at?: string | null
           scope: Database["public"]["Enums"]["check_scope"]
           started_at?: string | null
           status?: Database["public"]["Enums"]["rank_run_status"]
@@ -6935,6 +6937,7 @@ export type Database = {
           keyword_ids?: string[] | null
           keywords_count?: number
           market_ids?: string[] | null
+          posted_at?: string | null
           scope?: Database["public"]["Enums"]["check_scope"]
           started_at?: string | null
           status?: Database["public"]["Enums"]["rank_run_status"]

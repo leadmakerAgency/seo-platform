@@ -257,6 +257,9 @@ export async function startRun(db: Db, run: Run): Promise<void> {
     console.error("[rankings] run failed to start", run.id, e)
     await failRun(db, run.id, e instanceof Error ? e.message : String(e))
   } finally {
+    // Only now may the run be finished (0122): before this, another start or a postback could
+    // close it between creating a check and recording its lookups.
+    await db.from("rank_runs").update({ posted_at: new Date().toISOString() }).eq("id", run.id)
     // A run whose every task failed to post finishes straight away.
     await db.rpc("dfs_finalize_runs")
   }
