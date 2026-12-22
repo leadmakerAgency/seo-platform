@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
 
+import { LeadMakerTile } from "@/components/brand/leadmaker-mark"
 import { StatusTag, type Tone } from "@/components/common/status"
 import {
   AlertDialog,
@@ -93,12 +94,7 @@ export function WpConnectorSection({
     <li className="@container flex flex-col gap-3 px-4 py-4">
       <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:gap-4">
         <div className="flex min-w-0 flex-1 items-start gap-3 @2xl:items-center">
-          <span
-            className="grid size-10 shrink-0 place-items-center rounded-lg bg-foreground text-background"
-            aria-hidden
-          >
-            <Plug className="size-5" />
-          </span>
+          <LeadMakerTile className="size-10" />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h3 className="text-sm font-semibold">LeadMaker Connector</h3>

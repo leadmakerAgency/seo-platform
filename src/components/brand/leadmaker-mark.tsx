@@ -1,5 +1,7 @@
 import Image from "next/image"
 
+import { cn } from "@/lib/utils"
+import icon from "./leadmaker-icon.png"
 import logo from "./leadmaker-logo.png"
 
 /**
@@ -17,5 +19,26 @@ export function LeadMakerMark() {
       className="h-10 w-auto select-none"
       draggable={false}
     />
+  )
+}
+
+/** The LeadMaker symbol (cropped from the logo) on the same tile as PlatformMark. */
+export function LeadMakerTile({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "grid size-9 shrink-0 place-items-center rounded-lg border bg-background",
+        className,
+      )}
+    >
+      <Image
+        src={icon}
+        alt=""
+        sizes="40px"
+        className="h-[72%] w-auto select-none"
+        draggable={false}
+      />
+    </span>
   )
 }
