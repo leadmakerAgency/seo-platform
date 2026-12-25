@@ -177,6 +177,8 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   (`sendKey`) and one send at a time (`content_claim_send`). Team writes go only through the 0060
   RPCs; what Zernio says is stored only by the service-role `zernio_store_post_result` /
   `zernio_store_article_result` (webhooks read the post back with `getPost`; the payload is a hint).
+  A sent post isn't finished until every account is: `checkInFlight` reads unfinished ones back every
+  5 minutes, so never filter them by `scheduled_for` alone ("publish now" has none).
   Article HTML is cleaned by `sanitize.ts` on save and again before sending. WordPress is a
   `social_platform` but a website (`WEBSITE_PLATFORMS`), never a post target or an onboarding social.
   WordPress application passwords go straight to Zernio and are never stored or logged. Published

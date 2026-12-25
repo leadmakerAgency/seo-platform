@@ -3,9 +3,10 @@ import "server-only"
 import type { Db } from "@/features/connections/sync"
 import type { Json } from "@/lib/supabase/database.types"
 import { ZernioError } from "@/lib/zernio/client"
-import { getArticle, getPost, listBlogs, presignMedia } from "@/lib/zernio/content"
+import { findPostsByExternalId, getArticle, getPost, listBlogs, presignMedia } from "@/lib/zernio/content"
 import { platformResults, type ZernioPost } from "@/lib/zernio/content-schemas"
 import type { BodyMedia } from "./body"
+import { needsCheck, pickOurPost, RECHECK_MS, SEND_LOST_MS, statusToStore } from "./in-flight"
 
 /**
  * Server helpers shared by the actions, the webhook and the cron. `admin` is the service
@@ -110,6 +111,111 @@ export function articleStatusOf(wpStatus: string | null, scheduled: boolean): "p
   return null
 }
 
+/** Saves a post read back from Zernio (see statusToStore for the one word that is changed). */
+async function storeFresh(admin: Db, row: { id: string; status: string }, fresh: ZernioPost, extra: Record<string, unknown> = {}) {
+  const status = statusToStore(row.status, fresh.status)
+  await storePost(admin, row.id, fresh, { ...extra, ...(status ? { status } : {}) })
+}
+
+/** Our post at Zernio when we don't know its id there (a send that was cut off), or null. */
+export async function findSentPost(postId: string, notId: string | null = null): Promise<ZernioPost | null> {
+  return pickOurPost(await findPostsByExternalId(postId), postId, notId)
+}
+
+/** Zernio no longer has a post we sent: what went out stays, the rest is unknown and says so. */
+async function storeGone(admin: Db, row: { id: string; status: string }) {
+  const { data: targets } = await admin.from("content_post_targets").select("zernio_account_id, status").eq("post_id", row.id)
+  const open = (targets ?? []).filter((t) => t.status === "pending" || t.status === "publishing")
+  if (row.status !== "publishing" && !(targets ?? []).some((t) => t.status === "published")) {
+    await storePost(admin, row.id, null, { status: "cancelled", error: "Zernio no longer has this post." })
+    return
+  }
+  await storePost(admin, row.id, null, {
+    error: "Zernio no longer has this post.",
+    platforms: open.map((t) => ({
+      accountId: t.zernio_account_id,
+      status: "failed",
+      errorMessage: "Zernio no longer has this post, so nobody can say if it went out. Look at the account before posting it again.",
+    })),
+  })
+}
+
+/**
+ * Asks Zernio about every post that was sent and isn't finished: "publish now" posts still waiting
+ * for a platform, and scheduled ones whose time came. Webhooks usually tell us first; this is what
+ * makes sure a post can't stay on "Publishing" when they don't. Runs every 5 minutes
+ * (content-publish), every hour (zernio-sync) and when someone has the post or the list open.
+ */
+export async function checkInFlight(
+  admin: Db,
+  opts: { clientId?: string; postId?: string; every?: number; limit?: number; left?: () => number } = {},
+): Promise<{ checked: number; finished: number; failed: number }> {
+  const out = { checked: 0, finished: 0, failed: 0 }
+  const now = Date.now()
+  const every = opts.every ?? RECHECK_MS
+  let q = admin
+    .from("content_posts")
+    .select("id, status, zernio_post_id, scheduled_for, last_synced_at")
+    .in("status", ["scheduled", "publishing"])
+    .not("zernio_post_id", "is", null)
+    .or(`scheduled_for.is.null,scheduled_for.lt.${new Date(now).toISOString()}`)
+    .or(`last_synced_at.is.null,last_synced_at.lte.${new Date(now - every).toISOString()}`)
+  if (opts.clientId) q = q.eq("client_id", opts.clientId)
+  if (opts.postId) q = q.eq("id", opts.postId)
+  const { data, error } = await q.order("last_synced_at", { ascending: true, nullsFirst: true }).limit(opts.limit ?? 20)
+  if (error) {
+    console.error("[content] reading unfinished posts failed", error.message)
+    return out
+  }
+  for (const p of data ?? []) {
+    if (opts.left && opts.left() < 0) break
+    if (!p.zernio_post_id || !needsCheck(p, now, every)) continue
+    out.checked++
+    try {
+      const fresh = await getPost(p.zernio_post_id)
+      await storeFresh(admin, p, fresh)
+      if (["published", "partial", "failed"].includes(fresh.status ?? "")) out.finished++
+    } catch (error) {
+      out.failed++
+      if (error instanceof ZernioError && error.status === 404) await storeGone(admin, p)
+      else console.error("[content] checking an unfinished post failed", p.id, error)
+    }
+  }
+  return out
+}
+
+/**
+ * Sends that were cut off before we heard back (a timeout, or the server restarting mid-send):
+ * Zernio may have the post although we have no id for it. Found ones are adopted, so nobody sends
+ * them twice; the others are unlocked and say what happened.
+ */
+export async function recoverLostSends(admin: Db, opts: { left?: () => number } = {}): Promise<number> {
+  const now = Date.now()
+  const iso = (ms: number) => new Date(now - ms).toISOString()
+  const cols = "id, status, version, sending_at"
+  const [{ data: cut }, { data: failed }] = await Promise.all([
+    admin.from("content_posts").select(cols).is("zernio_post_id", null).lt("sending_at", iso(SEND_LOST_MS)).limit(10),
+    // A failed send is looked up again for a day: Zernio may have been down when we asked.
+    admin.from("content_posts").select(cols).is("zernio_post_id", null).is("sending_at", null).eq("status", "failed").gt("updated_at", iso(24 * 3600_000)).limit(10),
+  ])
+  let found = 0
+  for (const p of [...(cut ?? []), ...(failed ?? [])]) {
+    if (opts.left && opts.left() < 0) break
+    try {
+      const post = await findSentPost(p.id)
+      if (post) {
+        await storePost(admin, p.id, post, { release: true, sent_version: p.version, force: true, error: "" })
+        found++
+      } else if (p.sending_at) {
+        await storePost(admin, p.id, null, { release: true, error: "The last send was cut off and Zernio doesn't have the post. Look at the accounts, then publish it again." })
+      }
+    } catch (error) {
+      console.error("[content] looking for a lost send failed", p.id, error)
+    }
+  }
+  return found
+}
+
 // ---------------------------------------------------------------------------
 // Webhooks: Zernio says a post changed. The payload is only a hint; we read the post back.
 // ---------------------------------------------------------------------------
@@ -122,7 +228,7 @@ export async function processPostEvent(admin: Db, payload: unknown): Promise<str
   const zernioId = (post?._id ?? post?.id ?? (typeof body.postId === "string" ? body.postId : null)) as string | null
   const ourId = post?.metadata?.content_post_id
 
-  const query = admin.from("content_posts").select("id, client_id, zernio_post_id")
+  const query = admin.from("content_posts").select("id, client_id, status, zernio_post_id")
   const { data: row } = isUuid(ourId)
     ? await query.eq("id", ourId).maybeSingle()
     : zernioId
@@ -132,8 +238,7 @@ export async function processPostEvent(admin: Db, payload: unknown): Promise<str
   const id = row.zernio_post_id ?? zernioId
   if (!id || (zernioId && row.zernio_post_id && zernioId !== row.zernio_post_id)) return row.client_id
 
-  const fresh = await getPost(id)
-  await storePost(admin, row.id, fresh)
+  await storeFresh(admin, row, await getPost(id))
   return row.client_id
 }
 
@@ -180,7 +285,7 @@ export async function processArticleEvent(admin: Db, event: string, payload: unk
 // Reconcile: posts whose time passed, articles WordPress should have published
 // ---------------------------------------------------------------------------
 
-export async function reconcileContent(admin: Db, opts: { clientId?: string; budget?: number } = {}) {
+export async function reconcileContent(admin: Db, opts: { clientId?: string; budget?: number; every?: number } = {}) {
   let budget = opts.budget ?? 200
   const now = Date.now()
   const ago = (min: number) => new Date(now - min * 60 * 1000).toISOString()
@@ -188,32 +293,28 @@ export async function reconcileContent(admin: Db, opts: { clientId?: string; bud
 
   const client = opts.clientId
 
-  // 1. Scheduled or publishing posts whose time is past: the webhook may have been missed.
-  let dueQ = admin
-    .from("content_posts")
-    .select("id, zernio_post_id")
-    .in("status", ["scheduled", "publishing"])
-    .not("zernio_post_id", "is", null)
-    .lt("scheduled_for", ago(15))
-    .or(`last_synced_at.is.null,last_synced_at.lt.${ago(30)}`)
-  if (client) dueQ = dueQ.eq("client_id", client)
-  const { data: due } = await dueQ.order("scheduled_for", { ascending: true }).limit(Math.min(100, budget))
+  // 1. Posts sent and not finished (missed webhooks), and sends that were cut off.
+  const unfinished = await checkInFlight(admin, { clientId: client, every: opts.every, limit: Math.min(100, budget) })
+  budget -= unfinished.checked
+  totals.posts += unfinished.checked - unfinished.failed
+  totals.failed += unfinished.failed
+  if (!client) totals.posts += await recoverLostSends(admin)
 
   // Published in the last week: once a day, to notice posts removed on the platform.
   let recentQ = admin
     .from("content_posts")
-    .select("id, zernio_post_id")
+    .select("id, status, zernio_post_id")
     .in("status", ["published", "partial"])
     .not("zernio_post_id", "is", null)
     .gt("published_at", ago(7 * 24 * 60))
     .lt("last_synced_at", ago(23 * 60))
   if (client) recentQ = recentQ.eq("client_id", client)
-  const { data: recent } = await recentQ.limit(Math.max(1, Math.min(50, budget - (due?.length ?? 0))))
+  const { data: recent } = await recentQ.limit(Math.max(1, Math.min(50, budget)))
 
-  for (const p of [...(due ?? []), ...(recent ?? [])]) {
+  for (const p of recent ?? []) {
     if (budget-- <= 0 || !p.zernio_post_id) break
     try {
-      await storePost(admin, p.id, await getPost(p.zernio_post_id))
+      await storeFresh(admin, p, await getPost(p.zernio_post_id))
       totals.posts++
     } catch (error) {
       totals.failed++

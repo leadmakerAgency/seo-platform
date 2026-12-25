@@ -3,9 +3,11 @@ import { NextResponse } from "next/server"
 import { purgeDueClients } from "@/features/clients/purge"
 import { readZernioCosts } from "@/features/costs/zernio"
 import { syncAll, type Db } from "@/features/connections/sync"
+import { healWebhook } from "@/features/connections/webhook-health"
 import { retryWebhookEvents } from "@/features/connections/webhooks"
 import { reconcileContent } from "@/features/content/server"
 import { hasZernioApiKey } from "@/lib/env.server"
+import { requestOrigin } from "@/lib/origin"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 
 /**
@@ -48,6 +50,11 @@ export async function POST(request: Request) {
 
   const now = new Date().toISOString()
   const totals = await syncAll(db)
+  // The webhook must send every event the app knows (new ones were missed before).
+  const webhook = await healWebhook(await requestOrigin()).catch((error) => {
+    console.error("[zernio] webhook check failed", error)
+    return "failed" as const
+  })
   const retried = await retryWebhookEvents(db)
   // Posts and articles whose time passed (missed webhooks; WordPress has none).
   const content = await reconcileContent(db).catch((error) => {
@@ -64,5 +71,5 @@ export async function POST(request: Request) {
     .delete()
     .lt("received_at", new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString())
 
-  return NextResponse.json({ ok: true, ...totals, retriedEvents: retried, content, deleted, costAlerts, costs })
+  return NextResponse.json({ ok: true, ...totals, retriedEvents: retried, webhook, content, deleted, costAlerts, costs })
 }

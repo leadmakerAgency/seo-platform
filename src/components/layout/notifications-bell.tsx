@@ -55,6 +55,9 @@ function describe(n: NotificationItem) {
       ? `An article for ${n.client?.name ?? "a client"} didn't publish to the website`
       : `A post for ${n.client?.name ?? "a client"} didn't publish everywhere`
   }
+  if (n.kind === "content_stuck") {
+    return `A post for ${n.client?.name ?? "a client"} has been publishing for over an hour. Look at the account before posting it again`
+  }
   if (n.kind === "content_published") {
     return n.contentArticleId
       ? `Your article for ${n.client?.name ?? "a client"} is live on the website`
@@ -153,6 +156,7 @@ function hrefFor(n: NotificationItem) {
   if (n.kind === "rank_scan_finished" && n.client) return `${clientHref(n.client.slug, "rankings")}?tab=now`
   if (
     (n.kind === "content_failed" ||
+      n.kind === "content_stuck" ||
       n.kind === "content_published" ||
       n.kind === "content_approved" ||
       n.kind === "content_changes" ||

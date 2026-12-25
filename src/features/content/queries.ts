@@ -5,6 +5,7 @@ import { isSocialPlatform, type SocialAccountStatus, type SocialPlatform } from 
 import { agencyMonth } from "@/lib/dates"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { excerptIsMeta, readFieldMap } from "@/features/git-sites/field-map"
+import { RECHECK_OPEN_MS } from "./in-flight"
 import { PAGE_SIZE } from "./list"
 import { BLOCKED_PLATFORMS, type ContentStatus, type MediaKind, type PostPlatform, type TargetSettings, type TargetStatus } from "./constants"
 
@@ -311,6 +312,8 @@ export type PostRow = {
   version: number
   sentVersion: number | null
   sending: boolean
+  /** When Zernio was last asked about it. */
+  lastSyncedAt: string | null
   lastError: string | null
   publishedAt: string | null
   createdAt: string
@@ -329,7 +332,7 @@ export type PostRow = {
 
 const POST_SELECT = `id, title, content, media_ids, status, scheduled_for, timezone, zernio_post_id, version, sent_version,
   label_id, assignee_id, series_id, approval, approval_decided_at, approval_by_name, approval_note,
-  sending_at, last_error, published_at, created_at, updated_at,
+  sending_at, last_synced_at, last_error, published_at, created_at, updated_at,
   creator:team_members!content_posts_created_by_fkey(full_name, email),
   targets:content_post_targets(id, social_account_id, zernio_account_id, platform, account_name, custom_content,
     custom_media_ids, settings, status, platform_post_url, error_message, error_category)`
@@ -346,6 +349,7 @@ type PostDb = {
   version: number
   sent_version: number | null
   sending_at: string | null
+  last_synced_at: string | null
   last_error: string | null
   published_at: string | null
   created_at: string
@@ -387,6 +391,7 @@ function postOf(p: PostDb): PostRow {
     version: p.version,
     sentVersion: p.sent_version,
     sending: Boolean(p.sending_at && Date.now() - Date.parse(p.sending_at) < 3 * 60 * 1000),
+    lastSyncedAt: p.last_synced_at,
     lastError: p.last_error,
     publishedAt: p.published_at,
     createdAt: p.created_at,
@@ -889,6 +894,7 @@ export async function getMediaRows(clientId: string, ids: string[]): Promise<Med
 export async function needsReconcile(clientId: string): Promise<boolean> {
   const db = await createSupabaseServerClient()
   const stale = new Date(Date.now() - 10 * 60 * 1000).toISOString()
+  const staleSend = new Date(Date.now() - RECHECK_OPEN_MS).toISOString()
   const past = new Date(Date.now() - 2 * 60 * 1000).toISOString()
   const [p, a] = await Promise.all([
     db
@@ -896,8 +902,10 @@ export async function needsReconcile(clientId: string): Promise<boolean> {
       .select("id", { count: "exact", head: true })
       .eq("client_id", clientId)
       .in("status", ["scheduled", "publishing"])
-      .lt("scheduled_for", past)
-      .or(`last_synced_at.is.null,last_synced_at.lt.${stale}`),
+      .not("zernio_post_id", "is", null)
+      // "Publish now" posts have no scheduled time.
+      .or(`scheduled_for.is.null,scheduled_for.lt.${past}`)
+      .or(`last_synced_at.is.null,last_synced_at.lt.${staleSend}`),
     db
       .from("content_articles")
       .select("id", { count: "exact", head: true })

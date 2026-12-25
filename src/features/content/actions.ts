@@ -19,6 +19,7 @@ import {
   deletePost as zernioDeletePost,
   editPublished,
   findArticleByHandle,
+  getPost as getZernioPost,
   listBlogs,
   retryPost as zernioRetryPost,
   unpublishPost,
@@ -31,7 +32,8 @@ import { sendKey } from "./body"
 import { slugify, type TargetSettings } from "./constants"
 import { cleanArticleHtml, htmlToText } from "./sanitize"
 import { bodyFor, loadPost, localIssues, NEEDS_APPROVAL, sendPostWith } from "./send-post"
-import { articleStatusOf, setupWordPress, storeArticle, storePost, zernioProblem } from "./server"
+import { statusToStore } from "./in-flight"
+import { articleStatusOf, checkInFlight, findSentPost, setupWordPress, storeArticle, storePost, zernioProblem } from "./server"
 import { placementSoon } from "@/features/keyword-placement/soon"
 import { gitDelete, gitPublishNow, gitSchedule, gitUnpublish, gitUpdate } from "@/features/git-sites/article"
 import { wpcDelete, wpcPublishNow, wpcSchedule, wpcUnpublish, wpcUpdate } from "@/features/wp-connector/article"
@@ -204,21 +206,66 @@ export async function retryFailedPost(postId: string): Promise<ActionResult> {
   const problem = ready()
   if (problem) return { ok: false, error: problem }
   const post = isUuid(postId) ? await loadPost(g.db, postId) : null
-  if (!post?.zernio_post_id) return { ok: false, error: "Unknown post." }
+  if (!post) return { ok: false, error: "Unknown post." }
   if (!["failed", "partial"].includes(post.status)) return { ok: false, error: "Only a failed post can be tried again." }
   const db = admin()
+  // Look first: Zernio tries some failures again by itself, and a send that timed out may have
+  // gone through. Trying again blindly could post twice.
+  let zernioId: string
+  try {
+    const now = post.zernio_post_id ? await getZernioPost(post.zernio_post_id) : await findSentPost(postId)
+    if (!now) {
+      const r = await sendPost(g, postId, "now")
+      return r.ok ? { ok: true } : r
+    }
+    if (!["failed", "partial"].includes(now.status ?? "")) {
+      const status = statusToStore("publishing", now.status)
+      await storePost(db, postId, now, { force: true, actor: g.member.id, error: "", ...(status ? { status } : {}) })
+      refresh()
+      return { ok: true }
+    }
+    zernioId = now._id
+    if (!post.zernio_post_id) await storePost(db, postId, now)
+  } catch (error) {
+    if (error instanceof ZernioError && error.status === 404) {
+      return { ok: false, error: "Zernio no longer has this post. Duplicate it as a new draft and send it to the accounts that are missing." }
+    }
+    return { ok: false, error: zernioProblem(error) }
+  }
   const { data: claim } = await db.rpc("content_claim_send", { p_kind: "post", p_id: postId })
   if (!(claim as { ok: boolean } | null)?.ok) return { ok: false, error: "This post is being sent right now." }
   try {
     const minute = Math.floor(Date.now() / 60_000)
-    const result = await zernioRetryPost(post.zernio_post_id, sendKey("post", postId, post.version, `retry-${minute}`))
-    await storePost(db, postId, result, { retry: true, force: true, release: true, actor: g.member.id, event: "retried", error: "" })
+    const result = await zernioRetryPost(zernioId, sendKey("post", postId, post.version, `retry-${minute}`))
+    await storePost(db, postId, result, {
+      retry: true,
+      force: true,
+      release: true,
+      actor: g.member.id,
+      event: "retried",
+      error: "",
+      status: statusToStore("publishing", result.status) ?? "publishing",
+    })
     refresh()
     return { ok: true }
   } catch (error) {
     await storePost(db, postId, null, { release: true })
     return { ok: false, error: zernioProblem(error) }
   }
+}
+
+/** "Check now" on a post that is still publishing: asks Zernio and stores the answer. */
+export async function checkPostStatus(postId: string): Promise<ActionResult<{ status: string }>> {
+  const g = await guard("content.write")
+  if ("error" in g) return { ok: false, error: g.error }
+  const problem = ready()
+  if (problem) return { ok: false, error: problem }
+  const post = isUuid(postId) ? await loadPost(g.db, postId) : null
+  if (!post) return { ok: false, error: "Unknown post." }
+  const r = await checkInFlight(admin(), { postId, every: 0 })
+  if (r.failed) return { ok: false, error: "Zernio didn't give an answer. It's asked again every 5 minutes." }
+  refresh()
+  return { ok: true, data: { status: (await loadPost(g.db, postId))?.status ?? post.status } }
 }
 
 async function loadTarget(db: Db, targetId: string) {

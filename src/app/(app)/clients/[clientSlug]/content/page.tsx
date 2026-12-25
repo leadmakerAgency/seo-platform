@@ -44,6 +44,7 @@ import {
   type Page,
   type PostRow,
 } from "@/features/content/queries"
+import { RECHECK_OPEN_MS } from "@/features/content/in-flight"
 import { reconcileContent } from "@/features/content/server"
 import { formatInZone, utcToZoned } from "@/features/content/time"
 import { SettingsUpgrade } from "@/features/content/components/settings-upgrade"
@@ -132,7 +133,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   if (zernioReady && hasSupabaseSecretKey() && (await needsReconcile(client.id))) {
     after(async () => {
       try {
-        await reconcileContent(createSupabaseAdminClient() as unknown as Db, { clientId: client.id, budget: 30 })
+        await reconcileContent(createSupabaseAdminClient() as unknown as Db, { clientId: client.id, budget: 30, every: RECHECK_OPEN_MS })
       } catch (error) {
         console.error("[content] page reconcile failed", error)
       }

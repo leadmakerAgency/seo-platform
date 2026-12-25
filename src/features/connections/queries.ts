@@ -4,7 +4,7 @@ import { hasZernioApiKey, getZernioWebhookSecret } from "@/lib/env.server"
 import { requestOrigin } from "@/lib/origin"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
-import { listWebhooks, ZernioError } from "@/lib/zernio/client"
+import { findOurWebhook, listWebhooks, missingWebhookEvents, ZernioError } from "@/lib/zernio/client"
 import type { SocialAccountStatus, SocialPlatform } from "./constants"
 
 const nameOf = (m: { full_name: string; email: string } | null) =>
@@ -173,7 +173,7 @@ export type IntegrationStatus = {
   serviceKey: boolean
   origin: string
   isLocal: boolean
-  webhook: { id: string; active: boolean; failureCount: number; lastFiredAt: string | null } | null
+  webhook: { id: string; active: boolean; failureCount: number; lastFiredAt: string | null; missing: number; host: string | null } | null
   cron: { scheduled: boolean; lastRunAt: string | null; lastStatus: string | null } | null
   connectedAccounts: number
 }
@@ -206,13 +206,16 @@ export async function getIntegrationStatus(): Promise<IntegrationStatus> {
   if (status.apiKey === "ok") {
     try {
       const url = `${origin}/api/webhooks/zernio`
-      const hook = (await listWebhooks()).find((w) => w.url === url)
+      const hook = findOurWebhook(await listWebhooks(), url)
       if (hook) {
         status.webhook = {
           id: hook._id,
           active: hook.isActive !== false,
           failureCount: hook.failureCount ?? 0,
           lastFiredAt: hook.lastFiredAt ?? null,
+          missing: missingWebhookEvents(hook).filter((e) => !e.startsWith("review.")).length,
+          // Only named when it isn't this address.
+          host: hook.url === url ? null : new URL(hook.url).host,
         }
       }
     } catch (error) {

@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils"
 import {
   cancelPost,
   checkPost,
+  checkPostStatus,
   deletePost,
   duplicatePost,
   editPublishedText,
@@ -1171,6 +1172,8 @@ function SentPost({ post, contentHref, connectionsHref, settings, canWrite, even
   const byId = new Map(media.map((m) => [m.id, m]))
   const when = post.publishedAt ?? post.scheduledFor
 
+  const waiting = post.targets.filter((t) => t.status === "publishing" || t.status === "pending")
+
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
     try {
@@ -1183,6 +1186,38 @@ function SentPost({ post, contentHref, connectionsHref, settings, canWrite, even
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="flex min-w-0 flex-col gap-6">
+        {post.status === "publishing" && (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4 text-sm">
+            <p className="min-w-0 flex-1 basis-64">
+              {waiting.length
+                ? `Waiting for ${[...new Set(waiting.map((t) => PLATFORM_META[t.platform].label))].join(", ")} to confirm. This usually takes a minute; videos can take longer. `
+                : "Waiting for the platforms to confirm. "}
+              <span className="text-muted-foreground">
+                It&apos;s checked automatically, also when this page is closed. Don&apos;t post it again while it&apos;s waiting.
+                {post.lastSyncedAt ? ` Last checked ${formatInZone(post.lastSyncedAt, settings.timezone)}.` : ""}
+              </span>
+            </p>
+            {canWrite && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    const r = await checkPostStatus(post.id)
+                    if (!r.ok) toast.error(r.error)
+                    else if (r.data.status === "publishing") toast.info("Still publishing")
+                    else toast.success("Up to date")
+                    router.refresh()
+                  })
+                }
+              >
+                <RotateCcw />
+                Check now
+              </Button>
+            )}
+          </div>
+        )}
         <Card title="What went out" description={when ? formatInZone(when, settings.timezone, { year: "numeric", weekday: "short" }) : undefined}>
           <p className="text-[15px] leading-6 break-words whitespace-pre-wrap">{post.content || <span className="text-muted-foreground">No text</span>}</p>
           {post.mediaIds.length > 0 && (
@@ -1394,6 +1429,7 @@ const EVENT_WORDS: Record<string, string> = {
   failed: "failed",
   cancelled: "cancelled it",
   retried: "tried again",
+  still_publishing: "is still waiting for a platform after an hour",
   unpublished: "took it down",
   deleted_on_platform: "it was removed on the platform",
   draft: "moved it back to draft",

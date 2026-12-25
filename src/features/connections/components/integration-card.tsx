@@ -48,7 +48,7 @@ export function IntegrationCard({ status, nowIso }: { status: IntegrationStatus;
         <Line
           ok={
             status.webhook
-              ? status.webhook.active && status.webhook.failureCount === 0
+              ? status.webhook.active && status.webhook.failureCount === 0 && status.webhook.missing === 0
               : status.isLocal
                 ? null
                 : false
@@ -87,8 +87,10 @@ export function IntegrationCard({ status, nowIso }: { status: IntegrationStatus;
                     status.webhook.failureCount
                       ? `, ${status.webhook.failureCount} failed deliveries`
                       : ""
-                  }${status.webhook.lastFiredAt ? `, last event ${formatRelative(status.webhook.lastFiredAt, now)}` : ""}`
-                : "Webhook not registered: connections update only when someone opens this page"}
+                  }${status.webhook.lastFiredAt ? `, last event ${formatRelative(status.webhook.lastFiredAt, now)}` : ""}${
+                    status.webhook.host ? `, at the old address ${status.webhook.host}` : ""
+                  }${status.webhook.missing ? `. ${status.webhook.missing} kinds of events are missing: click Update` : ""}`
+                : "Webhook not registered: news from Zernio is only picked up by the regular checks"}
         </Line>
         <Line
           ok={

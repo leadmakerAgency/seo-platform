@@ -6,10 +6,11 @@ import { hasZernioApiKey } from "@/lib/env.server"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { ZernioError } from "@/lib/zernio/client"
 import { createPost, deletePost as zernioDeletePost, updatePost, validatePost } from "@/lib/zernio/content"
-import { issueText } from "@/lib/zernio/content-schemas"
+import { issueText, type ZernioPost } from "@/lib/zernio/content-schemas"
 import { buildPostBody, sendKey, type BodyTarget } from "./body"
 import { checkTarget, type Issue, type MediaLite, type PostPlatform, type TargetSettings } from "./constants"
-import { pushMediaToZernio, storePost, zernioProblem } from "./server"
+import { sendIsUncertain, statusToStore } from "./in-flight"
+import { findSentPost, pushMediaToZernio, storePost, zernioProblem } from "./server"
 import { utmRule } from "./utm"
 
 /**
@@ -148,6 +149,21 @@ export async function sendPostWith(
   if (!c?.ok || !c.version) return { ok: false, error: "This post is being sent right now. Give it a moment." }
   const version = c.version
 
+  const sent = async (result: ZernioPost): Promise<ActionResult<{ status: string }>> => {
+    // "Publish now" is never "scheduled" here, also when Zernio waits to try a platform again.
+    const status = mode === "now" ? (statusToStore("publishing", result.status) ?? "publishing") : result.status
+    await storePost(db, postId, result, {
+      release: true,
+      sent_version: version,
+      force: true,
+      actor,
+      ...(mode === "now" ? { scheduled_for: null } : {}),
+      ...(status ? { status } : {}),
+    })
+    refresh()
+    return { ok: true, data: { status: status ?? "scheduled" } }
+  }
+
   try {
     const body = await bodyFor(post, mode === "now" ? null : post.scheduled_for)
     // Zernio's own check first (free): a refusal stops here with its words, nothing half-sent.
@@ -170,17 +186,14 @@ export async function sendPostWith(
       if (post.zernio_post_id && post.status === "scheduled") await zernioDeletePost(post.zernio_post_id)
       result = await createPost(body, sendKey("post", postId, version, mode))
     }
-    await storePost(db, postId, result, {
-      release: true,
-      sent_version: version,
-      force: true,
-      actor,
-      ...(mode === "now" ? { scheduled_for: null } : {}),
-      ...(mode === "now" && !result.status ? { status: "publishing" } : {}),
-    })
-    refresh()
-    return { ok: true, data: { status: result.status ?? "scheduled" } }
+    return await sent(result)
   } catch (error) {
+    // No clear answer: Zernio may have the post all the same. Calling it failed would invite a
+    // second send, so look before saying so.
+    if (mode !== "update" && error instanceof ZernioError && sendIsUncertain(error.status)) {
+      const found = await findSentPost(postId, post.zernio_post_id).catch(() => null)
+      if (found) return await sent(found)
+    }
     const message = zernioProblem(error)
     // A failed publish-now is a failed post; a refused schedule leaves the draft as it was.
     const failed = mode === "now" && !(error instanceof ZernioError && error.status >= 400 && error.status < 500)

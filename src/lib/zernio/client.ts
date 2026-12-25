@@ -321,9 +321,28 @@ export async function listWebhooks(): Promise<ZernioWebhook[]> {
   return result.webhooks
 }
 
-/** Creates the LeadMaker webhook, or updates the one already pointing at this URL. */
+const pathOf = (url: string) => {
+  try {
+    return new URL(url).pathname
+  } catch {
+    return null
+  }
+}
+
+/** This app's webhook: the one at this URL, or ours from before the app moved to a new domain. */
+export function findOurWebhook(hooks: ZernioWebhook[], url: string): ZernioWebhook | null {
+  return hooks.find((w) => w.url === url) ?? hooks.find((w) => w.name === "LeadMaker" && pathOf(w.url) === pathOf(url)) ?? null
+}
+
+/** Events the app needs that Zernio doesn't send to this webhook. */
+export function missingWebhookEvents(hook: ZernioWebhook): string[] {
+  const has = new Set(hook.events ?? [])
+  return WEBHOOK_EVENTS.filter((e) => !has.has(e))
+}
+
+/** Creates the LeadMaker webhook, or updates the one we have (its address too). */
 export async function saveWebhook(url: string, secret: string): Promise<ZernioWebhook | null> {
-  const existing = (await listWebhooks()).find((w) => w.url === url)
+  const existing = findOurWebhook(await listWebhooks(), url)
   const save = (events: readonly string[]) => {
     const body = { name: "LeadMaker", url, secret, events: [...events], isActive: true }
     return existing

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 
 import { cleanInlineImages, publishApprovedPosts, refreshBestTimes, sendApprovalReminders, syncPostMetrics } from "@/features/content/jobs"
+import { checkInFlight, recoverLostSends } from "@/features/content/server"
 import { checkGitSites } from "@/features/content/site-sync/git"
 import { checkConnectorSites, checkZernioSites } from "@/features/content/site-sync/wordpress"
 import { checkGitDeploy } from "@/features/git-sites/deploy"
@@ -10,6 +11,7 @@ import { checkWpConnection } from "@/features/wp-connector/server"
 import { sendDueWpArticles } from "@/features/wp-connector/article"
 import { runConnectorJobs } from "@/features/wp-connector/sync"
 import type { Db } from "@/lib/dataforseo/client"
+import { hasZernioApiKey } from "@/lib/env.server"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 
 /**
@@ -23,6 +25,7 @@ import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/
  * 5. LeadMaker Connector sites: the daily health check and due page syncs (docs/plans/wp-connector/04).
  * In between, published articles are checked against their sites (docs/plans/site-sync): Git sites
  * every time, WordPress once an hour (Connector) or a day (Zernio).
+ * Social posts Zernio hasn't finished are asked about on every run (docs/plans/content/07-sync.md).
  * Each part has a time budget so one run stays well under a minute.
  */
 export const maxDuration = 60
@@ -76,6 +79,27 @@ export async function POST(request: Request) {
     out.checked++
     if (r === "live") out.live++
   }
+
+  // 2b. Social posts handed to Zernio and not finished: Instagram, TikTok and YouTube finish after
+  //     Zernio answers. Never left to webhooks alone (docs/plans/content/07-sync.md).
+  const social = { checked: 0, finished: 0, failed: 0, recovered: 0, stuck: null as unknown }
+  if (hasZernioApiKey() && left() > 20_000) {
+    const spare = () => left() - 18_000
+    Object.assign(
+      social,
+      await checkInFlight(db, { left: spare }).catch((error) => {
+        console.error("[content] checking unfinished posts failed", error)
+        return {}
+      }),
+    )
+    social.recovered = await recoverLostSends(db, { left: spare }).catch((error) => {
+      console.error("[content] looking for lost sends failed", error)
+      return 0
+    })
+  }
+  const { data: stuck, error: stuckError } = await db.rpc("content_flag_stuck_posts")
+  if (stuckError) console.error("[content] flagging stuck posts failed", stuckError.message)
+  else social.stuck = stuck
 
   // Are the published articles still on the Git sites? One small request per site.
   const addChecks = (r: { sites: number; changed: number }) => {
@@ -169,5 +193,5 @@ export async function POST(request: Request) {
   // Old one-time connect states.
   await db.from("git_connect_attempts").delete().lt("expires_at", new Date(Date.now() - 7 * 24 * 3600_000).toISOString())
 
-  return NextResponse.json({ ok: true, ...out, ...upgrade, ms: Date.now() - started })
+  return NextResponse.json({ ok: true, ...out, ...upgrade, social, ms: Date.now() - started })
 }

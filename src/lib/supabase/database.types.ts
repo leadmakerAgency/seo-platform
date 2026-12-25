@@ -9501,6 +9501,7 @@ export type Database = {
       }
       content_ai_problem: { Args: { p_client_id: string }; Returns: string }
       content_approval_due: { Args: Record<PropertyKey, never>; Returns: Json }
+      content_flag_stuck_posts: { Args: Record<PropertyKey, never>; Returns: Json }
       content_approval_reminders: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -10827,6 +10828,7 @@ export type Database = {
         | "site_unreadable"
         | "content_removed"
         | "content_removal_check"
+        | "content_stuck"
       onboarding_link_status: "active" | "revoked" | "expired"
       onboarding_status:
         | "not_started"
@@ -11263,6 +11265,7 @@ export const Constants = {
         "site_unreadable",
         "content_removed",
         "content_removal_check",
+        "content_stuck",
       ],
       onboarding_link_status: ["active", "revoked", "expired"],
       onboarding_status: [

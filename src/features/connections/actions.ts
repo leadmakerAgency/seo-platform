@@ -13,6 +13,7 @@ import {
   createInvite,
   deleteAccount,
   getConnectUrl,
+  findOurWebhook,
   listWebhooks,
   saveWebhook,
   testWebhook,
@@ -339,7 +340,7 @@ export async function sendTestWebhook(): Promise<ActionResult> {
   if (!hasZernioApiKey()) return { ok: false, error: NOT_SET_UP }
   const origin = await requestOrigin()
   try {
-    const hook = (await listWebhooks()).find((w) => w.url === `${origin}/api/webhooks/zernio`)
+    const hook = findOurWebhook(await listWebhooks(), `${origin}/api/webhooks/zernio`)
     if (!hook) return { ok: false, error: "Register the webhook first." }
     await testWebhook(hook._id)
     return { ok: true }

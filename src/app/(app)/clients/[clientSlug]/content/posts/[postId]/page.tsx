@@ -2,6 +2,7 @@ import { ArrowLeft } from "@/components/icons"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
+import { after } from "next/server"
 import { Suspense } from "react"
 
 import { StatusTag } from "@/components/common/status"
@@ -14,11 +15,15 @@ import { ItemPanels } from "@/features/content/components/item-panels"
 import { PostWorkspace } from "@/features/content/components/post-editor"
 import { postTitle } from "@/features/content/components/views"
 import { EDITABLE_STATUSES, STATUS_META } from "@/features/content/constants"
+import { needsCheck, RECHECK_OPEN_MS } from "@/features/content/in-flight"
 import { getContentBase, getEvents, getMedia, getPost } from "@/features/content/queries"
+import { checkInFlight } from "@/features/content/server"
 import { getRemovedLinks } from "@/features/content/site-sync/queries"
 import { zoneLabel } from "@/features/content/time"
 import { getComments, getContentTeam, getLabels, getMetrics, getSnippets, getVersions } from "@/features/content/upgrade-queries"
-import { hasAnthropicKey } from "@/lib/env.server"
+import { hasAnthropicKey, hasZernioApiKey } from "@/lib/env.server"
+import type { Db } from "@/features/connections/sync"
+import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { OverviewRefresher } from "@/features/overview/components/overview-refresher"
 import { getCurrentMember } from "@/lib/auth"
 import { clientHref, findClientSection } from "@/lib/navigation"
@@ -64,6 +69,16 @@ async function Body({ params, searchParams }: Pick<Props, "params" | "searchPara
   ])
   if (!isNew && !post) notFound()
   const nowIso = new Date().toISOString()
+  // Sent but not finished: ask Zernio after this page is sent; the refresh below shows the answer.
+  const sent = post && { status: post.status, zernio_post_id: post.zernioPostId, scheduled_for: post.scheduledFor, last_synced_at: post.lastSyncedAt }
+  const inFlight = Boolean(sent && needsCheck(sent, Date.parse(nowIso), 0))
+  if (sent && needsCheck(sent, Date.parse(nowIso), RECHECK_OPEN_MS) && hasZernioApiKey() && hasSupabaseSecretKey()) {
+    after(() =>
+      checkInFlight(createSupabaseAdminClient() as unknown as Db, { postId, every: RECHECK_OPEN_MS }).catch((error) =>
+        console.error("[content] checking the open post failed", error),
+      ),
+    )
+  }
   const canSkip = can(member.role, "content.approve_skip")
 
   const contentHref = clientHref(client.slug, "content")
@@ -131,7 +146,7 @@ async function Body({ params, searchParams }: Pick<Props, "params" | "searchPara
           nowIso={nowIso}
         />
       )}
-      {post?.status === "publishing" && <OverviewRefresher every={8_000} />}
+      {(inFlight || post?.status === "publishing") && <OverviewRefresher every={8_000} />}
     </ConfirmProvider>
   )
 }
