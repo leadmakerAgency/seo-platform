@@ -7,11 +7,15 @@ import type {
   CatalogKind,
   CatalogPricing,
   LinkKind,
+  OutreachStatus,
   SubmissionBlock,
   SubmissionStatus,
 } from "./constants"
 import type { KitProfile } from "./listing-kit"
-import type { CatalogSite } from "./match"
+import type { PostType } from "../links/constants"
+import type { DirectoryType, WhatToDo } from "../constants"
+import { stepFor } from "../constants"
+import type { Cadence, CatalogSite } from "./match"
 
 /** Reads for the Manual Search tab and the catalog page. Everything goes through RLS. */
 
@@ -19,6 +23,7 @@ const nameOf = (m: { full_name: string; email: string } | null) =>
   m ? m.full_name?.trim() || m.email : null
 
 type DirJoin = {
+  cost_type?: string
   id: string
   site_key: string
   name: string
@@ -54,6 +59,10 @@ type CatalogRow = {
   how_to: string | null
   warnings: string | null
   notes: string | null
+  cadence: string
+  post_types: PostType[]
+  rules_note: string | null
+  rules_url: string | null
   verified_at: string | null
   problem_note: string | null
   sort: number
@@ -62,7 +71,7 @@ type CatalogRow = {
 }
 
 const CATALOG_SELECT =
-  "id, directory_id, kind, category, name, home_url, submit_url, countries, reach, buyer, offering, industries, pricing, price_note, typical_link, priority, benefits, needs, how_to, warnings, notes, verified_at, problem_note, sort, directory:directories!inner(id, site_key, name, type, authority, authority_status, spam_score, submit_url), verifier:team_members!backlink_catalog_verified_by_fkey(full_name, email)"
+  "id, directory_id, kind, category, name, home_url, submit_url, countries, reach, buyer, offering, industries, pricing, price_note, typical_link, priority, benefits, needs, how_to, warnings, notes, cadence, post_types, rules_note, rules_url, verified_at, problem_note, sort, directory:directories!inner(id, site_key, name, type, authority, authority_status, spam_score, submit_url), verifier:team_members!backlink_catalog_verified_by_fkey(full_name, email)"
 
 export function toCatalogSite(r: CatalogRow): CatalogSite {
   return {
@@ -88,6 +97,10 @@ export function toCatalogSite(r: CatalogRow): CatalogSite {
     howTo: r.how_to,
     warnings: r.warnings,
     notes: r.notes,
+    cadence: r.cadence as Cadence,
+    postTypes: r.post_types,
+    rulesNote: r.rules_note,
+    rulesUrl: r.rules_url,
     verifiedAt: r.verified_at,
     verifiedBy: nameOf(r.verifier),
     problemNote: r.problem_note,
@@ -120,9 +133,30 @@ export type Submission = {
   login: { id: string; siteName: string; username: string; has2fa: boolean } | null
   costUsd: number | null
   costNote: string | null
+  /** What someone or the review said about the site: free, paid or unknown. */
+  costType: string
   notes: string | null
+  /** The step that gets the client onto the site; it decides whether there is someone to write to. */
+  step: WhatToDo | null
+  /** 1–5 from the search's review; null for catalog and hand-added sites. */
+  fit: number | null
+  matches: string | null
+  why: string | null
+  pageTitle: string | null
+  outreach: Outreach
   createdAt: string
   updatedAt: string
+}
+
+export type Outreach = {
+  status: OutreachStatus
+  name: string | null
+  email: string | null
+  url: string | null
+  contactedOn: string | null
+  priceAsked: number | null
+  subject: string | null
+  pitch: string | null
 }
 
 export type SubmissionEvent = {
@@ -244,7 +278,7 @@ export async function getManualData(clientId: string): Promise<ManualData> {
     supabase
       .from("backlink_submissions")
       .select(
-        "id, opportunity_id, status, block_reason, block_note, catalog_id, follow_up_on, listing_url, link_kind, submitted_on, live_on, cost_usd, cost_note, notes, created_at, updated_at, opportunity:backlink_opportunities!inner(source, found_url), directory:directories!inner(id, site_key, name, type, authority, authority_status, spam_score, submit_url), assignee:team_members!backlink_submissions_assigned_to_fkey(id, full_name, email), login:client_logins(id, site_name, username, has_2fa)",
+        "id, opportunity_id, status, block_reason, block_note, catalog_id, follow_up_on, listing_url, link_kind, submitted_on, live_on, cost_usd, cost_note, notes, contact_name, contact_email, contact_url, outreach_status, contacted_on, price_asked, pitch_subject, pitch, created_at, updated_at, opportunity:backlink_opportunities!inner(source, found_url, found_title, what_to_do, ai_fit, matches, ai_reason), directory:directories!inner(id, site_key, name, type, authority, authority_status, spam_score, submit_url, cost_type), assignee:team_members!backlink_submissions_assigned_to_fkey(id, full_name, email), login:client_logins(id, site_name, username, has_2fa)",
       )
       .eq("client_id", clientId)
       .order("created_at", { ascending: false })
@@ -312,9 +346,25 @@ export async function getManualData(clientId: string): Promise<ManualData> {
     cost_usd: number | null
     cost_note: string | null
     notes: string | null
+    contact_name: string | null
+    contact_email: string | null
+    contact_url: string | null
+    outreach_status: OutreachStatus
+    contacted_on: string | null
+    price_asked: number | null
+    pitch_subject: string | null
+    pitch: string | null
     created_at: string
     updated_at: string
-    opportunity: { source: string; found_url: string | null } | null
+    opportunity: {
+      source: string
+      found_url: string | null
+      found_title: string | null
+      what_to_do: string | null
+      ai_fit: number | null
+      matches: string | null
+      ai_reason: string | null
+    } | null
     directory: DirJoin | null
     assignee: { id: string; full_name: string; email: string } | null
     login: { id: string; site_name: string; username: string; has_2fa: boolean } | null
@@ -355,6 +405,22 @@ export async function getManualData(clientId: string): Promise<ManualData> {
     costUsd: s.cost_usd === null ? null : Number(s.cost_usd),
     costNote: s.cost_note,
     notes: s.notes,
+    costType: s.directory?.cost_type ?? "unknown",
+    step: stepFor(s.opportunity?.what_to_do ?? null, (s.directory?.type ?? "other") as DirectoryType),
+    fit: s.opportunity?.ai_fit ?? null,
+    matches: s.opportunity?.matches ?? null,
+    why: s.opportunity?.ai_reason ?? null,
+    pageTitle: s.opportunity?.found_title ?? null,
+    outreach: {
+      status: s.outreach_status,
+      name: s.contact_name,
+      email: s.contact_email,
+      url: s.contact_url,
+      contactedOn: s.contacted_on,
+      priceAsked: s.price_asked === null ? null : Number(s.price_asked),
+      subject: s.pitch_subject,
+      pitch: s.pitch,
+    },
     createdAt: s.created_at,
     updatedAt: s.updated_at,
   }))

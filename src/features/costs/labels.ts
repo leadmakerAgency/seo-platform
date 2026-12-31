@@ -32,6 +32,8 @@ const FEATURE_LABELS: Record<string, string> = {
   "backlinks.strength": "Site strength check",
   "backlinks.catalog": "Catalog site check",
   "backlinks.shortlist": "Backlink shortlist",
+  "backlinks.place_check": "Site relevance check",
+  "backlinks.pitch": "Outreach email draft",
   "setup.background": "Background check",
   "reports.narrative": "Report summary",
   "content.repurpose": "Posts from an article",

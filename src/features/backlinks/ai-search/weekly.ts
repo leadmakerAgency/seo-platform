@@ -4,9 +4,10 @@ import { claudeJsonWithUsage, claudeResearch, type CallUsage } from "@/lib/ai/cl
 import type { Json } from "@/lib/supabase/database.types"
 import type { DirectoryType } from "../constants"
 import { WEEKLY_CAP } from "../links/constants"
-import { decidePosting, recentPostOf, rulesLinkOf, type PostingPages } from "../links/posting"
+import { openPlaces, pagesText } from "../links/place-pages"
+import { decidePosting } from "../links/posting"
 import { spaceOf } from "../links/space"
-import { byRelevance, isGeneralPlatform, judge, opensForUs, siteName, suggestable } from "../relevance"
+import { byRelevance, isGeneralPlatform, judge, siteName, suggestable } from "../relevance"
 import { scoreOf } from "../scoring"
 import { siteKeyOf } from "../site-key"
 import { LIMITS, SEARCHES, WEEKLY_GROUPS, type PlannedTask, type WeeklyGroup } from "./config"
@@ -288,28 +289,12 @@ const FOUND_BY: Record<string, string> = {
 /** Opens each place, its rules page and one post, then Claude reads them and the code decides. */
 async function testPlaces(ctx: Ctx, taskId: string, batch: WeeklyPlace[]) {
   const address = (p: WeeklyPlace) => p.spaceUrl ?? p.url
-  const pages = await fetchMany(batch.filter((p) => opensForUs(p.domain)), address, LIMITS.fetchConcurrency)
-  const extra = [...pages].flatMap(([p, page]) =>
-    page.status === "ok"
-      ? [
-          { p, what: "rules" as const, url: rulesLinkOf(page) },
-          { p, what: "post" as const, url: recentPostOf(page) },
-        ].filter((x): x is typeof x & { url: string } => x.url !== null)
-      : [],
-  )
-  const more = await fetchMany(extra, (x) => x.url, LIMITS.fetchConcurrency)
-  const read = new Map<WeeklyPlace, PostingPages>(batch.map((p) => [p, { page: pages.get(p) ?? null, rules: null, post: null }]))
-  for (const [x, page] of more) read.get(x.p)![x.what] = page
-
-  const text = (label: string, page: PageSignals | null, max: number) =>
-    page?.status === "ok" ? `${label} (${page.finalUrl}):\n${page.title ?? ""}\n${page.text.slice(0, max)}` : ""
+  const read = await openPlaces(batch, (p) => ({ url: address(p), domain: p.domain }), LIMITS.fetchConcurrency)
   const r = await claudeJsonWithUsage(ctx.db, {
     schema: PostingSchema,
     system: P.system(["POSTING_PLACES", "TOXIC_SIGNALS"], client(ctx)),
     prompt: P.postingPrompt(
       batch.map((p, i) => {
-        const g = read.get(p)!
-        const seen = [text("The place", g.page, 3000), text("Its rules page", g.rules, 2500), text("One post there", g.post, 1200)].filter(Boolean)
         return {
           id: `p${i + 1}`,
           about: [
@@ -321,7 +306,7 @@ async function testPlaces(ctx: Ctx, taskId: string, batch: WeeklyPlace[]) {
           ]
             .filter(Boolean)
             .join("\n"),
-          page: seen.join("\n\n") || "(not opened)",
+          page: pagesText(read.get(p)!),
         }
       }),
       new Date().toISOString().slice(0, 10),

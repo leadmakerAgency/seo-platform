@@ -1,15 +1,12 @@
 "use client"
 
-import { ArrowUpRight, Ban, Eye, EyeOff, KeyRound, Flag, SkipForward } from "@/components/icons"
+import { ArrowUpRight, Ban, Flag, SkipForward } from "@/components/icons"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 
-import { StatusTag } from "@/components/common/status"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   Select,
   SelectContent,
@@ -25,7 +22,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
-import { revealLogin } from "@/features/onboarding/actions"
 import { cn } from "@/lib/utils"
 import { Strength, Spam } from "../../components/bits"
 import { MoveKindButton } from "../../links/components/move-button"
@@ -42,10 +38,13 @@ import {
   LINK_KINDS,
   LINK_LABELS,
   NEED_LABELS,
+  needsContact,
+  OUTREACH_LABELS,
   ORIGIN_LABELS,
   originOf,
   STATUS_META,
   type LinkKind,
+  type OutreachStatus,
   type SubmissionBlock,
   type SubmissionStatus,
 } from "../constants"
@@ -54,6 +53,8 @@ import type { CatalogSite } from "../match"
 import type { LoginOption, MemberOption, Submission, SubmissionEvent } from "../queries"
 import { Chip, formatPlainDay, formatStamp, LinkTag, PricingTag, StatusPill } from "./bits"
 import { ListingKit } from "./listing-kit"
+import { LoginSection } from "./login-section"
+import { OutreachPanel, PAID_LINK_RULE, type OutreachForm } from "./outreach-panel"
 
 const STEPS: SubmissionStatus[] = ["todo", "doing", "submitted", "live"]
 const NONE = "__none"
@@ -107,6 +108,19 @@ function Body({
   const [blockReason, setBlockReason] = useState<SubmissionBlock | "">(s.blockReason ?? "")
   const [blockNote, setBlockNote] = useState(s.blockNote ?? "")
   const [urlError, setUrlError] = useState<string | null>(null)
+  const [outreach, setOutreach] = useState<OutreachForm>({
+    status: s.outreach.status,
+    name: s.outreach.name ?? "",
+    email: s.outreach.email ?? "",
+    url: s.outreach.url ?? "",
+    contactedOn: s.outreach.contactedOn ?? "",
+    priceAsked: s.outreach.priceAsked === null ? "" : String(s.outreach.priceAsked),
+    subject: s.outreach.subject ?? "",
+    pitch: s.outreach.pitch ?? "",
+  })
+  // Someone has to say yes first: show who to ask and the email. Also when it was used before.
+  const asks = needsContact(s.step) || s.outreach.status !== "not_started" || Boolean(s.outreach.pitch)
+  const paid = s.step === "paid_listing" || Number(cost) > 0 || Number(outreach.priceAsked) > 0
 
   const origin = originOf(s.source, s.catalogId)
   const startUrl = site?.submitUrl || site?.homeUrl || s.site.submitUrl || s.foundUrl
@@ -131,7 +145,32 @@ function Body({
       cost_usd: cost.trim() === "" ? null : Number(cost),
       cost_note: costNote.trim() || null,
       notes: notes.trim() || null,
+      ...(asks
+        ? {
+            outreach_status: outreach.status,
+            contact_name: outreach.name.trim() || null,
+            contact_email: outreach.email.trim() || null,
+            contact_url: outreach.url.trim() || null,
+            contacted_on: outreach.contactedOn || null,
+            price_asked: outreach.priceAsked.trim() === "" ? null : Number(outreach.priceAsked),
+            pitch_subject: outreach.subject.trim() || null,
+            pitch: outreach.pitch.trim() || null,
+          }
+        : {}),
     }
+  }
+
+  /** The numbers typed as text; false (with a message) when one isn't a number. */
+  function numbersOk() {
+    if (cost.trim() !== "" && !Number.isFinite(Number(cost))) {
+      toast.error("The cost must be a number.")
+      return false
+    }
+    if (outreach.priceAsked.trim() !== "" && !Number.isFinite(Number(outreach.priceAsked))) {
+      toast.error("The price asked must be a number.")
+      return false
+    }
+    return true
   }
 
   function moveTo(status: SubmissionStatus) {
@@ -140,10 +179,7 @@ function Body({
       document.getElementById("sub-url")?.focus()
       return
     }
-    if (cost.trim() !== "" && !Number.isFinite(Number(cost))) {
-      toast.error("The cost must be a number.")
-      return
-    }
+    if (!numbersOk()) return
     setUrlError(null)
     save({ ...fieldsPatch(), status }, `Moved to ${STATUS_META[status].label}.`)
   }
@@ -153,6 +189,7 @@ function Body({
       toast.error("Pick why it's blocked.")
       return
     }
+    if (!numbersOk()) return
     save(
       {
         ...fieldsPatch(),
@@ -300,6 +337,27 @@ function Body({
           )}
         </section>
 
+        {(s.why || s.matches) && (
+          <section className="flex flex-col gap-1 text-sm" aria-label="Why it was chosen">
+            <h3 className="font-semibold">Why it was chosen</h3>
+            {s.why && <p>{s.why}</p>}
+            {s.matches && <p className="text-muted-foreground">Matches: {s.matches}</p>}
+          </section>
+        )}
+
+        {asks && (
+          <OutreachPanel
+            submissionId={s.id}
+            page={s.foundUrl ? { url: s.foundUrl, title: s.pageTitle } : null}
+            form={outreach}
+            onChange={(patch) => setOutreach((f) => ({ ...f, ...patch }))}
+            followUp={followUp}
+            onFollowUp={setFollowUp}
+            today={today}
+            canWork={canWork}
+          />
+        )}
+
         {/* Details */}
         <section className="flex flex-col gap-4" aria-label="Details">
           <Field data-invalid={Boolean(urlError) || undefined}>
@@ -359,17 +417,20 @@ function Body({
                 </SelectContent>
               </Select>
             </Field>
-            <Field>
-              <FieldLabel htmlFor="sub-follow">Follow up on</FieldLabel>
-              <Input
-                id="sub-follow"
-                type="date"
-                value={followUp}
-                onChange={(e) => setFollowUp(e.target.value)}
-                disabled={!canWork}
-              />
-              {followDue && <p className="text-[13px] text-warning">Follow-up is due.</p>}
-            </Field>
+            {/* With a contact panel, the follow-up date sits next to the contact. */}
+            {!asks && (
+              <Field>
+                <FieldLabel htmlFor="sub-follow">Follow up on</FieldLabel>
+                <Input
+                  id="sub-follow"
+                  type="date"
+                  value={followUp}
+                  onChange={(e) => setFollowUp(e.target.value)}
+                  disabled={!canWork}
+                />
+                {followDue && <p className="text-[13px] text-warning">Follow-up is due.</p>}
+              </Field>
+            )}
             <Field>
               <FieldLabel htmlFor="sub-submitted">Submitted on</FieldLabel>
               <Input
@@ -415,6 +476,11 @@ function Body({
               placeholder="Yearly, monthly, one-off, paid by the client…"
               disabled={!canWork}
             />
+            {paid && (
+              <p className={cn("text-[13px]", linkKind === "follow" ? "text-warning" : "text-muted-foreground")}>
+                {PAID_LINK_RULE}
+              </p>
+            )}
           </Field>
           <Field>
             <FieldLabel htmlFor="sub-notes">Notes</FieldLabel>
@@ -433,10 +499,7 @@ function Body({
               <Button
                 disabled={pending}
                 onClick={() => {
-                  if (cost.trim() !== "" && !Number.isFinite(Number(cost))) {
-                    toast.error("The cost must be a number.")
-                    return
-                  }
+                  if (!numbersOk()) return
                   save(fieldsPatch(), "Saved.")
                 }}
               >
@@ -447,7 +510,9 @@ function Body({
         </section>
 
         <LoginSection
-          submission={s}
+          current={s.login}
+          onLink={(login_id) => updateSubmission(s.id, { login_id })}
+          onAdd={(login) => addBacklinkLogin(s.id, login)}
           logins={logins}
           canWork={canWork}
           siteName={s.site.name}
@@ -504,171 +569,15 @@ function describeEvent(e: SubmissionEvent, members: MemberOption[]): string {
   if ("link_kind" in c && c.link_kind)
     parts.push(`link: ${LINK_LABELS[c.link_kind as LinkKind] ?? c.link_kind}`)
   if ("cost_usd" in c) parts.push(c.cost_usd === null ? "cost cleared" : `cost $${c.cost_usd}`)
+  if ("outreach_status" in c && c.outreach_status)
+    parts.push(`contact: ${(OUTREACH_LABELS[c.outreach_status as OutreachStatus] ?? String(c.outreach_status)).toLowerCase()}`)
+  if ("price_asked" in c) parts.push(c.price_asked === null ? "price asked cleared" : `they asked for $${c.price_asked}`)
   if ("login" in c) parts.push(c.login ? "login linked" : "login unlinked")
   if ("notes" in c) parts.push("notes edited")
   if ("submitted_on" in c && c.submitted_on && !e.to)
     parts.push(`submitted ${formatPlainDay(String(c.submitted_on))}`)
   if ("live_on" in c && c.live_on && !e.to) parts.push(`live ${formatPlainDay(String(c.live_on))}`)
   return parts.join(", ") || "Updated"
-}
-
-function LoginSection({
-  submission: s,
-  logins,
-  canWork,
-  siteName,
-  siteUrl,
-}: {
-  submission: Submission
-  logins: LoginOption[]
-  canWork: boolean
-  siteName: string
-  siteUrl: string
-}) {
-  const [pending, startTransition] = useTransition()
-  const [adding, setAdding] = useState(false)
-  const [form, setForm] = useState({ siteName, siteUrl, username: "", password: "", has2fa: false })
-  const [shown, setShown] = useState<string | null>(null)
-  const current = s.login
-
-  function link(id: string) {
-    startTransition(async () => {
-      const r = await updateSubmission(s.id, { login_id: id === NONE ? null : id })
-      if (!r.ok) toast.error(r.error)
-      else toast.success(id === NONE ? "Login unlinked." : "Login linked.")
-    })
-  }
-
-  function saveNew() {
-    startTransition(async () => {
-      const r = await addBacklinkLogin(s.id, form)
-      if (!r.ok) {
-        toast.error(r.error)
-        return
-      }
-      toast.success("Saved to the vault and linked.")
-      setAdding(false)
-      setForm({ siteName, siteUrl, username: "", password: "", has2fa: false })
-    })
-  }
-
-  function reveal() {
-    if (!current) return
-    if (shown) {
-      setShown(null)
-      return
-    }
-    startTransition(async () => {
-      const r = await revealLogin(current.id)
-      if (!r.ok) {
-        toast.error(r.error)
-        return
-      }
-      setShown(r.data.password)
-      setTimeout(() => setShown(null), 30_000)
-    })
-  }
-
-  return (
-    <section className="flex flex-col gap-2" aria-label="Login">
-      <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-        <KeyRound className="size-3.5 text-muted-foreground" aria-hidden /> Login for this site
-      </h3>
-      {current ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-[13px]">
-          <span className="font-medium">{current.siteName}</span>
-          <span className="text-muted-foreground">{current.username}</span>
-          {current.has2fa && <StatusTag tone="info">2FA</StatusTag>}
-          {shown && (
-            <code className="rounded bg-muted px-1.5 py-0.5 text-xs break-all">{shown}</code>
-          )}
-          <Button size="sm" variant="ghost" className="ml-auto" onClick={reveal} disabled={pending}>
-            {shown ? <EyeOff /> : <Eye />} {shown ? "Hide" : "Show password"}
-          </Button>
-        </div>
-      ) : (
-        <p className="text-[13px] text-muted-foreground">
-          No login linked. Passwords live only in the vault, never in notes.
-        </p>
-      )}
-      {canWork && (
-        <div className="flex flex-wrap items-center gap-2">
-          {logins.length > 0 && (
-            <Select value={current?.id ?? NONE} onValueChange={link} disabled={pending}>
-              <SelectTrigger size="sm" className="w-[240px]" aria-label="Link a saved login">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>No login</SelectItem>
-                {logins.map((l) => (
-                  <SelectItem key={l.id} value={l.id}>
-                    {l.siteName} · {l.username}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          <Button size="sm" variant="outline" onClick={() => setAdding((v) => !v)}>
-            {adding ? "Cancel" : "Save a new login"}
-          </Button>
-        </div>
-      )}
-      {adding && (
-        <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-2">
-          <Field>
-            <FieldLabel htmlFor="lg-site">Site</FieldLabel>
-            <Input
-              id="lg-site"
-              value={form.siteName}
-              onChange={(e) => setForm({ ...form, siteName: e.target.value })}
-              maxLength={120}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="lg-url">Login page</FieldLabel>
-            <Input
-              id="lg-url"
-              value={form.siteUrl}
-              onChange={(e) => setForm({ ...form, siteUrl: e.target.value })}
-              placeholder="https://"
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="lg-user">Username or email</FieldLabel>
-            <Input
-              id="lg-user"
-              value={form.username}
-              onChange={(e) => setForm({ ...form, username: e.target.value })}
-              autoComplete="off"
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="lg-pass">Password</FieldLabel>
-            <Input
-              id="lg-pass"
-              type="password"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              autoComplete="new-password"
-            />
-          </Field>
-          <div className="flex items-center gap-2 sm:col-span-2">
-            <Checkbox
-              id="lg-2fa"
-              checked={form.has2fa}
-              onCheckedChange={(v) => setForm({ ...form, has2fa: v === true })}
-            />
-            <Label htmlFor="lg-2fa" className="font-normal">
-              Has two-factor sign-in
-            </Label>
-            <Button size="sm" className="ml-auto" onClick={saveNew} disabled={pending}>
-              Save to the vault
-            </Button>
-          </div>
-        </div>
-      )}
-    </section>
-  )
 }
 
 function HowTo({ site, canWork }: { site: CatalogSite; canWork: boolean }) {

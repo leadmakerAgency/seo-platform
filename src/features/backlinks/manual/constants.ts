@@ -90,6 +90,24 @@ export const BLOCK_LABELS: Record<SubmissionBlock, string> = {
 }
 export const BLOCK_REASONS = Object.keys(BLOCK_LABELS) as SubmissionBlock[]
 
+/** Which tab a catalog site is offered in. */
+export const CADENCE_LABELS = { one_time: "One-time", weekly: "Weekly", both: "Both" } as const
+
+export const OUTREACH_LABELS = {
+  not_started: "Not contacted yet",
+  contacted: "Contacted",
+  replied: "Replied",
+  asked_to_pay: "Asked for money",
+  agreed: "Agreed",
+  declined: "Said no",
+} as const
+export type OutreachStatus = keyof typeof OUTREACH_LABELS
+export const OUTREACH_STATUSES = Object.keys(OUTREACH_LABELS) as OutreachStatus[]
+
+/** Steps where someone has to be asked first, so the listing gets the contact panel. */
+export const ASK_STEPS = ["ask_to_be_added", "pitch_article", "be_a_guest"] as const
+export const needsContact = (step: string | null) => (ASK_STEPS as readonly string[]).includes(step ?? "")
+
 export const LINK_LABELS: Record<LinkKind, string> = {
   follow: "Follow",
   nofollow: "Nofollow",

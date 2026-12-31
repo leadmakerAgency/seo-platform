@@ -1,7 +1,7 @@
 # 13 · One-time links, weekly links and the link report: master plan
 
-**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search) and 4 (Shockwave AI Search) are built**
-(the paid tests of Phases 3 and 4 are still open); Phase 5 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
+**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search), 4 (Shockwave AI Search) and 5 (Manual Search) are built**
+(the paid tests of Phases 3 and 4 are still open); Phase 6 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
 gets two tabs, **One-time** and **Weekly**.
 **Asked for by:** the client, in a video (transcript and 5 screenshots), 2026-12-31.
 **Builds on:** `08` (AI Search), `09` and `10` (Manual Search and catalog), `11` (competitor
@@ -517,9 +517,12 @@ New permissions: `backlinks.weekly` (admin, manager, VA) and `backlinks.weekly_r
 - `0129`: `backlink_footprints.links` (`onetime`, `weekly`) and the new Weekly templates (Phase 3).
 - `0130`: AI Search knows what to look for, relevance on its One-time finds, 20 extra searches for
   Weekly (Phase 4).
-- `0131`: catalog update: One-time, Weekly or both, post types, new weekly sites, warnings (Phase 5).
-- `0132`: `backlink_weekly_reports` and its functions (Phase 10).
-- `0133`: reminders and report schedule (Phases 9 and 10).
+- `0131`: contact fields and email draft on a work-list row, the catalog's rules and cadence, picking
+  from the weekly catalog, a login for a weekly site (Phase 5).
+- `0132`: a site added by hand keeps its relevance check (Phase 5).
+- `0133`: catalog data: One-time, Weekly or both, new weekly sites, warnings (Phase 5).
+- Next free numbers: `backlink_weekly_reports` and its functions (Phase 10), reminders and the report
+  schedule (Phases 9 and 10).
 
 ---
 
@@ -745,7 +748,7 @@ runs there with made-up answers (Both twice, One-time, Weekly). **Not tested yet
    planning comes in Phase 8.
 4. The same site can be used again and again, each time as its own link.
 
-**C. The catalog** (`0130`)
+**C. The catalog** (`0133`)
 1. Mark every existing row One-time, Weekly or both.
 2. Research and add weekly sites by industry and country, checked by hand against the 8 tests. Start with
    skincare and beauty (Philippines), insurance (US) and B2B outsourcing (Philippines, South Africa, US),
@@ -756,6 +759,29 @@ runs there with made-up answers (Both twice, One-time, Weekly). **Not tested yet
 live links counted.
 
 **Release B.** All three searches work with both tabs.
+
+**Built (2026-12-31).**
+- Database: `0131` and `0132` are live. **`0133` (the catalog data) is applied right after the deploy**: the
+  app before Phase 5 doesn't know Weekly rows and would offer them under One-time.
+- One-time: the Phase 3 columns, the contact panel with the email draft (`outreach-panel.tsx`,
+  `pitch.ts`) and "Check it fits this client" in the add dialog.
+- Weekly (`links/components/manual-weekly.tsx`): This week (`week-view.tsx`, `post-sheet.tsx`), My sites,
+  Add from catalog (`weekly-catalog.tsx`), Add by hand (`add-weekly-site.tsx`). The rules for weeks, gaps
+  and the 60% mix are pure (`links/week.ts`); one site's check is `links/place-check.ts`.
+- Catalog: 17 rows are "both" and 2 are weekly only. 14 new weekly sites: 3 for the Philippines, 4 for US insurance,
+  7 for B2B outsourcing. 9 weak sites are saved switched off, so their warning shows when someone adds one.
+
+**What differs from the text above.**
+- Reddit, Quora and Pinterest can't be ticked in the catalog: "Choose a place" leads to Add by hand.
+- Only sites whose rules page we opened went in. Left out: theAsianparent (refuses automated visits),
+  Reddit places and forums we couldn't open, and UK and Australian magazines (no client there yet).
+- Hardly any forum passed the tests; most new sites are magazines that take articles, often once or twice
+  a month, not weekly. The searches and Add by hand must bring the topic places.
+- Until Phase 9 sets a target, the week shows only how many of its own lines are done.
+
+**Tested:** a database test on a local copy, including two weeks on one site counted as two links,
+`tests/weekly-work.test.mjs`, and every screen with sample data. **Not tested yet:** the relevance check
+and the email draft with real answers (they use the AI budget).
 
 ### Phase 6 · Link report sheet
 
@@ -942,7 +968,7 @@ the app and the old page works as before; the saved links stay in the database.
 
 **New:** `src/features/backlinks/links/**`, `src/features/backlinks/weekly/**`,
 `components/link-kind-tabs.tsx`, `src/features/reports/weekly/**`, a public page for the weekly report,
-migrations `0125`–`0133`, tests.
+migrations from `0125`, tests.
 
 **Changed:** `backlinks/page.tsx`, `components/mode-tabs.tsx`, `constants.ts`, `classify.ts`, `scoring.ts`, `shortlist.ts`, `search-plan.ts`,
 `ai-search/{config,prompts,schemas,pipeline,fetcher}.ts` and its list view, `backlinks-view.tsx`,

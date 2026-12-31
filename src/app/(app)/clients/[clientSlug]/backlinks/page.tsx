@@ -13,6 +13,7 @@ import { SetupSheet } from "@/features/backlinks/components/setup-sheet"
 import { StandardSearch } from "@/features/backlinks/components/standard-search"
 import { ManualSearch } from "@/features/backlinks/manual/components/manual-search"
 import { LinkKindTabs } from "@/features/backlinks/links/components/link-kind-tabs"
+import { ManualWeekly } from "@/features/backlinks/links/components/manual-weekly"
 import { WeeklyTab } from "@/features/backlinks/links/components/weekly-tab"
 import { isLinksKind, type LinksKind } from "@/features/backlinks/links/constants"
 import { getLinkTabCounts } from "@/features/backlinks/links/queries"
@@ -101,7 +102,18 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     </>
   )
 
-  if (links === "weekly") {
+  if (links === "weekly" && mode === "manual") {
+    return (
+      <ManualWeekly
+        client={{ id: client.id, name: client.name }}
+        member={{ id: member.id, role: member.role }}
+        base={base}
+        search={search}
+        chrome={chrome}
+      />
+    )
+  }
+  if (links === "weekly" && mode !== "manual") {
     return (
       <WeeklyTab
         client={{ id: client.id, name: client.name, stage: client.stage }}

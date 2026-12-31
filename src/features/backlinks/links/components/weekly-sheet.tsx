@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowUpRight, Check, Play, PowerOff, RotateCcw, X } from "@/components/icons"
+import { ArrowUpRight, Check, Play, PowerOff, RotateCcw, ShieldCheck, X } from "@/components/icons"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 
@@ -19,7 +19,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { displayUrl } from "@/lib/format"
 import { formatDay, Spam, Strength } from "../../components/bits"
 import { REJECT_LABELS } from "../../constants"
-import { updateWeeklySite, type WeeklyDecision } from "../actions"
+import { LoginSection } from "../../manual/components/login-section"
+import type { LoginOption } from "../../manual/queries"
+import { addWeeklyLogin, linkWeeklyLogin, recheckWeeklySite, updateWeeklySite, type WeeklyDecision } from "../actions"
 import {
   FOUND_IN_LABELS,
   relevanceBand,
@@ -30,6 +32,7 @@ import {
   type WeeklyList,
 } from "../constants"
 import type { WeeklySite } from "../queries"
+import { EvidenceList } from "./evidence-list"
 import { MoveKindButton } from "./move-button"
 import { PostTypePicker } from "./weekly-dialogs"
 
@@ -50,6 +53,7 @@ export function WeeklySheet({
   list,
   canWork,
   pending,
+  logins,
   onDecide,
   onReject,
   onClose,
@@ -60,6 +64,8 @@ export function WeeklySheet({
   list: WeeklyList
   canWork: boolean
   pending: boolean
+  /** Null outside Manual Search: the login belongs to the posting work. */
+  logins: LoginOption[] | null
   onDecide: (decision: Exclude<WeeklyDecision, "reject">) => void
   onReject: () => void
   onClose: () => void
@@ -68,6 +74,17 @@ export function WeeklySheet({
   const blocked = s?.status === "hidden" && s.filterReason === "blocked"
   const relevance = relevanceBand(s?.topicFit ?? null)
   const verdict = s?.verdict ? VERDICT_META[s.verdict] : null
+  const [checking, startCheck] = useTransition()
+
+  function recheck() {
+    if (!s) return
+    startCheck(async () => {
+      const r = await recheckWeeklySite(clientId, s.id)
+      if (!r.ok) toast.error(r.error)
+      else if (r.data.note) toast.warning(r.data.note)
+      else toast.success("Checked again.")
+    })
+  }
   return (
     <Sheet open={Boolean(s)} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-lg">
@@ -130,6 +147,9 @@ export function WeeklySheet({
                       <RotateCcw /> Back to review
                     </Button>
                   )}
+                  <Button variant="ghost" onClick={recheck} disabled={pending || checking}>
+                    <ShieldCheck /> {checking ? "Reading the site…" : "Check this site"}
+                  </Button>
                   {s.spaceKey === "" && s.status !== "hidden" && (
                     <MoveKindButton from="weekly" id={s.id} onMoved={onClose} />
                   )}
@@ -160,27 +180,15 @@ export function WeeklySheet({
                 </Fact>
               </dl>
 
+              {relevance?.label === "Low" && (
+                <p className="text-warning">Low relevance: it doesn&apos;t match this client&apos;s setup well.</p>
+              )}
+              {s.warnings && <p className="text-warning">{s.warnings}</p>}
+
               {s.verdict && (
                 <section className="flex flex-col gap-1.5">
                   <h3 className="text-[13px] font-medium">The page</h3>
-                  {s.evidence.length > 0 && (
-                    <ul className="flex flex-col gap-1">
-                      {s.evidence.map((e) => (
-                        <li key={e.test} className="flex items-start gap-2">
-                          {e.ok === false ? (
-                            <X className="mt-0.5 size-4 shrink-0 text-danger" aria-label="No" />
-                          ) : e.ok ? (
-                            <Check className="mt-0.5 size-4 shrink-0 text-success" aria-label="Yes" />
-                          ) : (
-                            <span className="w-4 shrink-0 text-center text-muted-foreground" aria-hidden>
-                              –
-                            </span>
-                          )}
-                          <span>{e.note}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <EvidenceList items={s.evidence} />
                   {!s.checkedPage && (
                     <p className="text-muted-foreground">
                       Page not checked yet. Open it and check that posts are public and links show before you approve.
@@ -205,6 +213,25 @@ export function WeeklySheet({
                   <span className="truncate">The site&apos;s rules: {displayUrl(s.rulesUrl)}</span>
                   <ArrowUpRight className="size-3.5 shrink-0" aria-hidden />
                 </a>
+              )}
+
+              {s.howTo && (
+                <section className="flex flex-col gap-1.5">
+                  <h3 className="text-[13px] font-medium">How to post</h3>
+                  <p className="whitespace-pre-line">{s.howTo}</p>
+                </section>
+              )}
+              {logins && (s.status === "active" || s.status === "paused") && (
+                <LoginSection
+                  key={`login-${s.id}`}
+                  current={s.login}
+                  logins={logins}
+                  canWork={canWork}
+                  siteName={s.name}
+                  siteUrl={s.url}
+                  onLink={(id) => linkWeeklyLogin(clientId, s.id, id)}
+                  onAdd={(login) => addWeeklyLogin(s.id, login)}
+                />
               )}
 
               <Details key={s.id} site={s} clientId={clientId} canWork={canWork} />
@@ -240,6 +267,8 @@ function Details({
     postTypes: s.postTypes,
     rulesNote: s.rulesNote ?? "",
     notes: s.notes ?? "",
+    gap: String(s.minGapDays),
+    perWeek: String(s.maxPerWeek),
   })
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({})
   const [pending, startTransition] = useTransition()
@@ -248,7 +277,13 @@ function Details({
   function save() {
     setErrors({})
     startTransition(async () => {
-      const r = await updateWeeklySite(clientId, { id: s.id, ...form })
+      const { gap, perWeek, ...rest } = form
+      const r = await updateWeeklySite(clientId, {
+        id: s.id,
+        ...rest,
+        minGapDays: gap.trim() === "" ? NaN : Number(gap),
+        maxPerWeek: perWeek.trim() === "" ? NaN : Number(perWeek),
+      })
       if (r.ok) toast.success("Saved.")
       else setErrors(r.fieldErrors ?? { form: r.error })
     })
@@ -292,6 +327,30 @@ function Details({
         />
         {errors.rulesNote && <FieldError>{errors.rulesNote}</FieldError>}
       </Field>
+      <div className="grid grid-cols-2 gap-4">
+        <Field data-invalid={Boolean(errors.minGapDays) || undefined}>
+          <FieldLabel htmlFor="weekly-edit-gap">Days between posts</FieldLabel>
+          <Input
+            id="weekly-edit-gap"
+            inputMode="numeric"
+            value={form.gap}
+            disabled={!canWork}
+            onChange={(e) => set({ gap: e.target.value })}
+          />
+          {errors.minGapDays && <FieldError>{errors.minGapDays}</FieldError>}
+        </Field>
+        <Field data-invalid={Boolean(errors.maxPerWeek) || undefined}>
+          <FieldLabel htmlFor="weekly-edit-max">Most posts a week</FieldLabel>
+          <Input
+            id="weekly-edit-max"
+            inputMode="numeric"
+            value={form.perWeek}
+            disabled={!canWork}
+            onChange={(e) => set({ perWeek: e.target.value })}
+          />
+          {errors.maxPerWeek && <FieldError>{errors.maxPerWeek}</FieldError>}
+        </Field>
+      </div>
       <Field data-invalid={Boolean(errors.notes) || undefined}>
         <FieldLabel htmlFor="weekly-edit-notes">Notes</FieldLabel>
         <Textarea

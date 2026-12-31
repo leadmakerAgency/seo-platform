@@ -10,11 +10,18 @@ import type { Json } from "@/lib/supabase/database.types"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { DIRECTORY_TYPES } from "../constants"
 import { setupProblem } from "../setup"
+import { loginSchema } from "./login-schema"
+import { writePitch } from "./pitch"
+import type { Pitch } from "./pitch-text"
+import { listingCheckSchema, type ListingCheck } from "../links/check-schema"
+import { WEEKLY_POST_TYPES } from "../links/constants"
+import { checkListing } from "../links/place-check"
 import { siteKeyOf } from "../site-key"
 import {
   BLOCK_REASONS,
   CATEGORIES,
   LINK_KINDS,
+  OUTREACH_STATUSES,
   PRICINGS,
   SUBMISSION_STATUSES,
   MAX_PICK,
@@ -81,8 +88,23 @@ const addSiteSchema = z.object({
   costType: z.enum(["free", "paid", "unknown"]),
   note: z.string().trim().max(1000, "Keep the note under 1,000 characters.").optional(),
   suggest: z.boolean(),
+  /** What "Check this site" said, saved along with it. */
+  check: listingCheckSchema.nullable().optional(),
 })
 export type AddSiteInput = z.input<typeof addSiteSchema>
+
+/** Does a site found by hand fit this client's setup? Saves nothing. */
+export async function checkManualSite(clientId: string, rawUrl: string, name: string): Promise<ActionResult<ListingCheck>> {
+  const denied = await guard("backlinks.manual")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
+  const raw = String(rawUrl).trim().slice(0, 1000)
+  const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+  if (!siteKeyOf(url)) return { ok: false, error: "That doesn't look like a website address." }
+  const notReady = await setupProblem(clientId)
+  if (notReady) return { ok: false, error: notReady }
+  return { ok: true, data: await checkListing(clientId, url, String(name).trim().slice(0, 120)) }
+}
 
 export async function addManualSite(
   clientId: string,
@@ -123,6 +145,11 @@ export async function addManualSite(
       cost_type: v.costType,
       note: v.note || null,
       suggest: v.suggest,
+      // Relevance from "Check this site"; null when it wasn't checked.
+      ai_fit: v.check?.fit ?? null,
+      matches: v.check?.matches ?? null,
+      ai_reason: v.check?.why ?? null,
+      what_to_do: v.check?.whatToDo ?? null,
     } as Json,
   })
   if (error) return { ok: false, error: dbError(error, "Couldn't add the site. Try again.") }
@@ -158,6 +185,19 @@ const patchSchema = z
     cost_usd: z.number().min(0, "Can't be negative.").max(100000).nullable(),
     cost_note: z.string().trim().max(200, "Keep it under 200 characters.").nullable(),
     notes: z.string().trim().max(4000, "Keep notes under 4,000 characters.").nullable(),
+    contact_name: z.string().trim().max(120, "Keep the name under 120 characters.").nullable(),
+    contact_email: z.union([z.literal(""), z.email("That doesn't look like an email address.").max(200)]).nullable(),
+    contact_url: z
+      .string()
+      .trim()
+      .max(1000)
+      .refine((s) => s === "" || /^https?:\/\/\S+$/i.test(s), "Use a full link starting with https://")
+      .nullable(),
+    outreach_status: z.enum(OUTREACH_STATUSES as [string, ...string[]]),
+    contacted_on: day.nullable(),
+    price_asked: z.number().min(0, "Can't be negative.").max(100000).nullable(),
+    pitch_subject: z.string().trim().max(200, "Keep the subject under 200 characters.").nullable(),
+    pitch: z.string().trim().max(4000, "Keep the email under 4,000 characters.").nullable(),
   })
   .partial()
 export type SubmissionPatch = z.input<typeof patchSchema>
@@ -174,6 +214,14 @@ export async function updateSubmission(id: string, patch: SubmissionPatch): Prom
   if (error) return { ok: false, error: dbError(error, "Couldn't save. Try again.") }
   refresh()
   return { ok: true }
+}
+
+/** A short email draft asking the site to add the client. Nothing is saved or sent. */
+export async function draftPitch(submissionId: string): Promise<ActionResult<Pitch>> {
+  const denied = await guard("backlinks.manual")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(submissionId)) return { ok: false, error: "Unknown listing." }
+  return writePitch(submissionId)
 }
 
 const bulkSchema = z
@@ -204,21 +252,6 @@ export async function bulkUpdateSubmissions(
   refresh()
   return { ok: true, data: { changed: Number(data ?? 0) } }
 }
-
-const loginSchema = z.object({
-  siteName: z.string().trim().min(1, "Name the site.").max(120),
-  siteUrl: z
-    .string()
-    .trim()
-    .max(500)
-    .refine(
-      (s) => s === "" || /^https?:\/\/\S+$/i.test(s),
-      "Use a full link starting with https://",
-    ),
-  username: z.string().trim().min(1, "Enter the username or email.").max(200),
-  password: z.string().min(1, "Enter the password.").max(500),
-  has2fa: z.boolean(),
-})
 
 /** Save the account a VA made on a directory to the vault and link it to the listing. */
 export async function addBacklinkLogin(
@@ -287,6 +320,14 @@ const catalogSchema = z.object({
   howTo: z.string().trim().max(2000, "Keep the steps under 2,000 characters."),
   warnings: z.string().trim().max(500, "Keep warnings under 500 characters."),
   notes: z.string().trim().max(1000, "Keep notes under 1,000 characters."),
+  cadence: z.enum(["one_time", "weekly", "both"]),
+  postTypes: z.array(z.enum(WEEKLY_POST_TYPES as [string, ...string[]])).max(9),
+  rulesNote: z.string().trim().max(1000, "Keep the rules under 1,000 characters."),
+  rulesUrl: z
+    .string()
+    .trim()
+    .max(1000)
+    .refine((s) => s === "" || /^https?:\/\/\S+$/i.test(s), "Use a full link starting with https://"),
   active: z.boolean(),
 })
 export type CatalogInput = z.input<typeof catalogSchema>
@@ -319,6 +360,10 @@ export async function saveCatalogSite(input: CatalogInput): Promise<ActionResult
     how_to: v.howTo,
     warnings: v.warnings,
     notes: v.notes,
+    cadence: v.cadence,
+    post_types: v.postTypes,
+    rules_note: v.rulesNote,
+    rules_url: v.rulesUrl,
     active: v.active,
   }
   if (!v.id) {

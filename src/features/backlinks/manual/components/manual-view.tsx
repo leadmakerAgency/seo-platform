@@ -27,11 +27,14 @@ import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { CheckStrengthButton } from "../../components/backlink-dialogs"
 import { Strength } from "../../components/bits"
+import { COLUMN_HELP, HeadHelp, RelevanceTag } from "../../components/table-parts"
+import { COST_LABELS, costOf, WHAT_TO_DO_LABELS } from "../../constants"
 import { bulkUpdateSubmissions } from "../actions"
 import {
   ORIGIN_LABELS,
   ORIGINS,
   originOf,
+  OUTREACH_LABELS,
   stageHas,
   STAGE_LABELS,
   type Origin,
@@ -47,7 +50,7 @@ import type {
   SubmissionEvent,
 } from "../queries"
 import { AddSiteDialog } from "./add-site-dialog"
-import { Chip, formatPlainDay, LinkTag, money, PricingTag, StatusPill } from "./bits"
+import { Chip, formatPlainDay, money, PricingTag, StatusPill } from "./bits"
 import { CatalogPicker } from "./catalog-picker"
 import { SubmissionSheet } from "./submission-sheet"
 
@@ -372,6 +375,8 @@ export function ManualView(p: ManualViewProps) {
                     </span>
                     <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       {s.site.host && <span>{s.site.host}</span>}
+                      {s.step && <span>· {WHAT_TO_DO_LABELS[s.step]}</span>}
+                      {s.fit !== null && <RelevanceTag fit={s.fit} />}
                       {c && <PricingTag pricing={c.pricing} note={c.priceNote} />}
                       {s.assignedTo && <span>· {s.assignedTo.name}</span>}
                       {s.followUpOn && (
@@ -403,13 +408,21 @@ export function ManualView(p: ManualViewProps) {
                     </TableHead>
                   )}
                   <TableHead>Site</TableHead>
+                  <TableHead>
+                    <HeadHelp help={COLUMN_HELP.whatToDo}>What to do</HeadHelp>
+                  </TableHead>
+                  <TableHead>
+                    <HeadHelp help={COLUMN_HELP.relevance}>Relevance</HeadHelp>
+                  </TableHead>
+                  <TableHead>
+                    <HeadHelp help={COLUMN_HELP.strength}>Site strength</HeadHelp>
+                  </TableHead>
+                  <TableHead>
+                    <HeadHelp help={COLUMN_HELP.cost}>Cost</HeadHelp>
+                  </TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Cost</TableHead>
-                  <TableHead>Link</TableHead>
-                  <TableHead>Strength</TableHead>
                   <TableHead>Assigned</TableHead>
                   <TableHead>Follow up</TableHead>
-                  <TableHead>Listing</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -450,34 +463,59 @@ export function ManualView(p: ManualViewProps) {
                             {s.site.host && <span className="truncate">{s.site.host}</span>}
                             {origin !== "catalog" && <Chip>{ORIGIN_LABELS[origin]}</Chip>}
                           </span>
+                          {s.why && (
+                            <span className="line-clamp-2 text-xs whitespace-normal text-muted-foreground" title={s.why}>
+                              {s.why}
+                            </span>
+                          )}
                         </div>
                       </TableCell>
-                      <TableCell>
-                        <StatusPill status={s.status} />
-                      </TableCell>
-                      <TableCell className="text-[13px]">
-                        {s.costUsd !== null ? (
-                          <span className="tabular-nums">{money(s.costUsd)}</span>
-                        ) : c ? (
-                          <PricingTag pricing={c.pricing} note={c.priceNote} />
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
+                      <TableCell className="text-[13px] whitespace-nowrap">
+                        {s.step ? WHAT_TO_DO_LABELS[s.step] : <span className="text-muted-foreground">—</span>}
+                        {s.outreach.status !== "not_started" && (
+                          <span className="block text-xs text-muted-foreground">{OUTREACH_LABELS[s.outreach.status]}</span>
                         )}
                       </TableCell>
                       <TableCell>
-                        {s.linkKind ? (
-                          <LinkTag kind={s.linkKind} actual />
-                        ) : c ? (
-                          <LinkTag kind={c.typicalLink} />
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
+                        <RelevanceTag fit={s.fit} />
                       </TableCell>
                       <TableCell>
                         <Strength
                           place={{ authority: s.authority, authorityStatus: s.authorityStatus }}
                           className="text-[13px]"
                         />
+                      </TableCell>
+                      <TableCell className="text-[13px]">
+                        {s.costUsd !== null ? (
+                          <span className="tabular-nums">{money(s.costUsd)}</span>
+                        ) : s.outreach.priceAsked !== null ? (
+                          <span className="tabular-nums" title="What the site asked for">
+                            {money(s.outreach.priceAsked)} asked
+                          </span>
+                        ) : c ? (
+                          <PricingTag pricing={c.pricing} note={c.priceNote} />
+                        ) : (
+                          <span className="text-muted-foreground">
+                            {COST_LABELS[costOf(s.costType, s.step)]}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col items-start gap-0.5">
+                          <StatusPill status={s.status} />
+                          {s.listingUrl && (
+                            <a
+                              href={s.listingUrl}
+                              target="_blank"
+                              rel="noopener noreferrer nofollow"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 text-xs text-brand hover:underline"
+                            >
+                              {s.liveOn ? formatPlainDay(s.liveOn) : "Open"}{" "}
+                              <ArrowUpRight className="size-3" aria-hidden />
+                            </a>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="text-[13px]">
                         {s.assignedTo?.name ?? <span className="text-muted-foreground">—</span>}
@@ -489,21 +527,6 @@ export function ManualView(p: ManualViewProps) {
                         )}
                       >
                         {s.followUpOn ? formatPlainDay(s.followUpOn) : "—"}
-                      </TableCell>
-                      <TableCell onClick={(e) => e.stopPropagation()} className="text-[13px]">
-                        {s.listingUrl ? (
-                          <a
-                            href={s.listingUrl}
-                            target="_blank"
-                            rel="noopener noreferrer nofollow"
-                            className="inline-flex items-center gap-1 text-brand underline underline-offset-2"
-                          >
-                            {s.liveOn ? formatPlainDay(s.liveOn) : "Open"}{" "}
-                            <ArrowUpRight className="size-3" aria-hidden />
-                          </a>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
                       </TableCell>
                     </TableRow>
                   )

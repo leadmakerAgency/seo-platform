@@ -31,11 +31,19 @@ import {
   type SearchMode,
   type WeeklyList,
 } from "../constants"
+import { formatPlainDay } from "../../manual/components/bits"
+import type { LoginOption } from "../../manual/queries"
 import type { WeeklySite } from "../queries"
+import { nextPossible } from "../week"
 import { RejectWeeklyDialog } from "./weekly-dialogs"
 import { WeeklySheet } from "./weekly-sheet"
 
 const PAGE = 50
+
+const FOUND_COLUMNS =
+  "@3xl:grid-cols-[1.25rem_minmax(0,1.5fr)_minmax(0,1fr)_5.5rem_6.5rem_6.5rem_minmax(0,1.3fr)_1.75rem]"
+const POSTING_COLUMNS =
+  "@3xl:grid-cols-[1.25rem_minmax(0,1.5fr)_minmax(0,1.1fr)_5.5rem_5.5rem_6.5rem_6.5rem_minmax(0,0.9fr)_1.75rem]"
 
 const DONE: Record<Exclude<WeeklyDecision, "reject">, string> = {
   approve: "Approved",
@@ -63,13 +71,18 @@ export function WeeklyView({
   list,
   mode,
   canWork,
+  work,
 }: {
   clientId: string
   sites: WeeklySite[]
   list: WeeklyList
   mode: SearchMode
   canWork: boolean
+  /** Manual Search: when each site was last used, for the posting columns, and the client's logins. */
+  work?: { last: Record<string, string>; today: string; logins: LoginOption[] }
 }) {
+  // Sites the client posts on show when they can be used again instead of why they were chosen.
+  const posting = work && (list === "approved" || list === "paused") ? work : null
   const [query, setQuery] = useState("")
   const [type, setType] = useState<PostType | "all">("all")
   const [relevance, setRelevance] = useState<(typeof RELEVANCE_FILTERS)[number] | "all">("all")
@@ -227,7 +240,12 @@ export function WeeklyView({
       )}
 
       <div className="overflow-hidden rounded-lg border bg-card">
-        <div className="hidden items-center gap-3 bg-muted px-3 py-2 text-xs font-medium text-muted-foreground @3xl:grid @3xl:grid-cols-[1.25rem_minmax(0,1.5fr)_minmax(0,1fr)_5.5rem_6.5rem_6.5rem_minmax(0,1.3fr)_1.75rem]">
+        <div
+          className={cn(
+            "hidden items-center gap-3 bg-muted px-3 py-2 text-xs font-medium text-muted-foreground @3xl:grid",
+            posting ? POSTING_COLUMNS : FOUND_COLUMNS,
+          )}
+        >
           {canWork ? (
             <Checkbox
               checked={allSelected}
@@ -245,13 +263,23 @@ export function WeeklyView({
           <span>
             <HeadHelp help={COLUMN_HELP.relevance}>Relevance</HeadHelp>
           </span>
-          <span>
-            <HeadHelp help={COLUMN_HELP.strength}>Site strength</HeadHelp>
-          </span>
+          {!posting && (
+            <span>
+              <HeadHelp help={COLUMN_HELP.strength}>Site strength</HeadHelp>
+            </span>
+          )}
           <span>
             <HeadHelp help={COLUMN_HELP.verdict}>Verdict</HeadHelp>
           </span>
-          <span>{list === "hidden" ? "Why hidden" : list === "rejected" ? "Why rejected" : "Why"}</span>
+          {posting && (
+            <>
+              <span>Last posted</span>
+              <span>
+                <HeadHelp help="The first day a new post there keeps the site's gap between posts.">Next possible</HeadHelp>
+              </span>
+            </>
+          )}
+          <span>{posting ? "Login" : list === "hidden" ? "Why hidden" : list === "rejected" ? "Why rejected" : "Why"}</span>
           <span />
         </div>
         <ul className="divide-y">
@@ -261,6 +289,7 @@ export function WeeklyView({
               site={s}
               list={list}
               mode={mode}
+              posting={posting}
               canWork={canWork}
               selected={selected.has(s.id)}
               active={openId === s.id}
@@ -290,6 +319,7 @@ export function WeeklyView({
         list={list}
         canWork={canWork}
         pending={pending}
+        logins={work?.logins ?? null}
         onDecide={(d) => open && decide([open.id], d)}
         onReject={() => open && setRejecting([open.id])}
         onClose={() => setOpenId(null)}
@@ -312,6 +342,7 @@ function Row({
   site: s,
   list,
   mode,
+  posting,
   canWork,
   selected,
   active,
@@ -323,6 +354,7 @@ function Row({
   site: WeeklySite
   list: WeeklyList
   mode: SearchMode
+  posting: { last: Record<string, string>; today: string } | null
   canWork: boolean
   selected: boolean
   active: boolean
@@ -332,6 +364,8 @@ function Row({
   pending: boolean
 }) {
   const verdict = s.verdict ? VERDICT_META[s.verdict] : null
+  const last = posting?.last[s.id]
+  const next = nextPossible(last, s.minGapDays)
   const others = s.foundIn.filter((f) => f !== mode)
   const why =
     list === "hidden" && s.filterReason
@@ -342,7 +376,8 @@ function Row({
   return (
     <li
       className={cn(
-        "relative grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-3 py-2.5 text-sm hover:bg-muted/60 @3xl:grid-cols-[1.25rem_minmax(0,1.5fr)_minmax(0,1fr)_5.5rem_6.5rem_6.5rem_minmax(0,1.3fr)_1.75rem]",
+        "relative grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-3 py-2.5 text-sm hover:bg-muted/60",
+        posting ? POSTING_COLUMNS : FOUND_COLUMNS,
         (selected || active) && "bg-brand-soft hover:bg-brand-soft",
       )}
     >
@@ -403,10 +438,12 @@ function Row({
           <NarrowLabel>Relevance</NarrowLabel>
           <RelevanceTag fit={s.topicFit} />
         </span>
-        <span>
-          <NarrowLabel>Strength</NarrowLabel>
-          <Strength place={s} />
-        </span>
+        {!posting && (
+          <span>
+            <NarrowLabel>Strength</NarrowLabel>
+            <Strength place={s} />
+          </span>
+        )}
         <span>
           <NarrowLabel>Verdict</NarrowLabel>
           {verdict ? (
@@ -422,10 +459,27 @@ function Row({
             <span className="text-[13px] text-muted-foreground">Not checked</span>
           )}
         </span>
+        {posting && (
+          <>
+            <span className="text-[13px] tabular-nums">
+              <NarrowLabel>Last posted</NarrowLabel>
+              {last ? formatPlainDay(last) : <span className="text-muted-foreground">Never</span>}
+            </span>
+            <span className="text-[13px] tabular-nums">
+              <NarrowLabel>Next possible</NarrowLabel>
+              {next && next > posting.today ? formatPlainDay(next) : <span className="text-success">Now</span>}
+            </span>
+          </>
+        )}
       </span>
-      <p className="col-start-2 line-clamp-3 text-[13px] text-muted-foreground @3xl:col-start-auto">
-        {why ?? "—"}
-      </p>
+      {posting ? (
+        <span className="col-start-2 truncate text-[13px] text-muted-foreground @3xl:col-start-auto">
+          <NarrowLabel>Login</NarrowLabel>
+          {s.login ? s.login.username : "None saved"}
+        </span>
+      ) : (
+        <p className="col-start-2 line-clamp-3 text-[13px] text-muted-foreground @3xl:col-start-auto">{why ?? "—"}</p>
+      )}
       <span className="absolute top-1.5 right-2 @3xl:static @3xl:-my-0.5 @3xl:justify-self-end">
         <RowMenu name={s.name} actions={actions} disabled={pending} />
       </span>

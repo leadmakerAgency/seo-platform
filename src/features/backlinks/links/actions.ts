@@ -9,9 +9,15 @@ import type { Permission } from "@/lib/roles"
 import type { Json } from "@/lib/supabase/database.types"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { REJECT_REASONS, type RejectReason } from "../constants"
+import { loginSchema } from "../manual/login-schema"
 import { setupProblem } from "../setup"
-import { displayHost, siteKeyOf } from "../site-key"
-import { WEEKLY_POST_TYPES, type SearchMode } from "./constants"
+import { displayHost, siteKeyOf, type SiteKey } from "../site-key"
+import { weeklyMarks } from "../manual/match"
+import { checkFields, checkSchema, type PlaceCheck } from "./check-schema"
+import { WEEKLY_POST_TYPES, MAX_WEEKLY_PICK, POST_TYPE_LABELS, type SearchMode } from "./constants"
+import type { Evidence } from "./page-check"
+import { checkPlace } from "./place-check"
+import { getWeeklyCatalog } from "./queries"
 import { spaceOf, spaceProblem } from "./space"
 
 /**
@@ -80,8 +86,18 @@ const addSchema = z.object({
   postTypes,
   rulesNote,
   notes,
+  /** What "Check this site" said, saved along with it. */
+  check: checkSchema.nullable().optional(),
 })
-const editSchema = z.object({ id: z.uuid(), spaceName, postTypes, rulesNote, notes })
+const editSchema = z.object({
+  id: z.uuid(),
+  spaceName,
+  postTypes,
+  rulesNote,
+  notes,
+  minGapDays: z.number("Use 0 to 90 days.").int("Use whole days.").min(0, "Use 0 to 90 days.").max(90, "Use 0 to 90 days.").optional(),
+  maxPerWeek: z.number("Use 1 to 7.").int("Use 1 to 7.").min(1, "Use 1 to 7.").max(7, "Use 1 to 7.").optional(),
+})
 export type AddWeeklySiteInput = z.input<typeof addSchema>
 export type EditWeeklySiteInput = z.input<typeof editSchema>
 
@@ -89,6 +105,106 @@ function formError(error: z.ZodError): { ok: false; error: string; fieldErrors: 
   const first = error.issues[0]
   const message = first?.message ?? "Check the form."
   return { ok: false, error: message, fieldErrors: { [String(first?.path[0] ?? "form")]: message } }
+}
+
+/** The pasted address as a place we can save, or what's wrong with it. */
+function readAddress(raw: string): { problem: string } | { url: string; key: SiteKey } {
+  const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+  const key = siteKeyOf(url)
+  if (!key) return { problem: "That doesn't look like a website address." }
+  const whole = spaceProblem(url)
+  return whole ? { problem: whole } : { url, key }
+}
+
+/** Opens a place and tests it against the client's setup. Saves nothing. */
+export async function checkWeeklySite(clientId: string, rawUrl: string, name: string): Promise<ActionResult<PlaceCheck>> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
+  const place = readAddress(String(rawUrl).trim().slice(0, 1000))
+  if ("problem" in place) return { ok: false, error: place.problem, fieldErrors: { url: place.problem } }
+  const notReady = await setupProblem(clientId)
+  if (notReady) return { ok: false, error: notReady }
+  return { ok: true, data: await checkPlace(clientId, place.url, String(name).trim().slice(0, 160)) }
+}
+
+/** The same check on a site that's already saved; the new answer replaces the old one. */
+export async function recheckWeeklySite(clientId: string, id: string): Promise<ActionResult<PlaceCheck>> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(clientId) || !isUuid(id)) return { ok: false, error: "Unknown site." }
+  const notReady = await setupProblem(clientId)
+  if (notReady) return { ok: false, error: notReady }
+  const supabase = await createSupabaseServerClient()
+  const { data: s } = await supabase
+    .from("backlink_post_sites")
+    .select("space_name, space_url, found_url, rules_note, directory:directories!inner(name, site_key)")
+    .eq("id", id)
+    .eq("client_id", clientId)
+    .maybeSingle()
+  if (!s) return { ok: false, error: "This site no longer exists. Reload the page." }
+  const place = readAddress(s.space_url ?? s.found_url ?? s.directory.site_key)
+  if ("problem" in place) return { ok: false, error: place.problem }
+  const check = await checkPlace(clientId, place.url, s.space_name ?? s.directory.name)
+  // Only the page was read: keep the relevance an earlier check found.
+  if (check.note) return { ok: true, data: check }
+  const { error } = await supabase.rpc("save_post_site", {
+    p_client_id: clientId,
+    p: {
+      id,
+      ...checkFields({ ...check, rulesUrl: check.rulesUrl }),
+      // The team's own note about the rules stays.
+      ...(check.rulesNote && !s.rules_note ? { rules_note: check.rulesNote } : {}),
+    } as Json,
+  })
+  if (error) return { ok: false, error: dbError(error, "Couldn't save the check. Try again.") }
+  refresh()
+  return { ok: true, data: check }
+}
+
+export type CatalogAddResult = { added: number; refused: { name: string; why: string }[] }
+
+/** Weekly sites picked from the catalog, with the marks this client's setup gives them. */
+export async function addWeeklyFromCatalog(clientId: string, catalogIds: string[]): Promise<ActionResult<CatalogAddResult>> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  const ids = [...new Set(catalogIds)].filter(isUuid)
+  if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
+  if (ids.length === 0) return { ok: false, error: "Tick at least one site." }
+  if (ids.length > MAX_WEEKLY_PICK) return { ok: false, error: `Add at most ${MAX_WEEKLY_PICK} sites at a time.` }
+  const notReady = await setupProblem(clientId)
+  if (notReady) return { ok: false, error: notReady }
+  const { matches, context } = await getWeeklyCatalog(clientId)
+  const picked = matches.filter((m) => ids.includes(m.site.id))
+  if (picked.length === 0) return { ok: false, error: "These sites are no longer in the catalog. Reload the page." }
+
+  const supabase = await createSupabaseServerClient()
+  const out: CatalogAddResult = { added: 0, refused: [] }
+  for (const m of picked) {
+    const marks = weeklyMarks(m, context)
+    const evidence: Evidence[] = [
+      { test: "topic", ok: marks.topicFit >= 3, note: marks.matches ? `Matches ${marks.matches.toLowerCase()}` : "A general site, not about one subject" },
+      { test: "country", ok: marks.countryFit >= 3, note: marks.countryFit >= 3 ? "Right country, or international" : "Made for another country or area" },
+    ]
+    const { error } = await supabase.rpc("save_post_site", {
+      p_client_id: clientId,
+      p: {
+        catalog_id: m.site.id,
+        topic_fit: marks.topicFit,
+        country_fit: marks.countryFit,
+        verdict: marks.verdict,
+        matches: marks.matches,
+        why: m.misfit ? `From the catalog. ${m.misfit}.` : "From the agency's catalog of weekly sites.",
+        evidence,
+        checked_page: Boolean(m.site.verifiedAt),
+      } as Json,
+    })
+    if (error) out.refused.push({ name: m.site.name, why: dbError(error, "Couldn't be added.") })
+    else out.added++
+  }
+  if (out.added === 0) return { ok: false, error: out.refused.map((r) => `${r.name}: ${r.why}`).join(" ") }
+  refresh()
+  return { ok: true, data: out }
 }
 
 /** A site or topic place someone found by hand: approved straight away, like a hand-added listing. */
@@ -102,12 +218,9 @@ export async function addWeeklySite(
   const parsed = addSchema.safeParse(input)
   if (!parsed.success) return formError(parsed.error)
   const v = parsed.data
-  const url = /^https?:\/\//i.test(v.url) ? v.url : `https://${v.url}`
-  const bad = (message: string) => ({ ok: false as const, error: message, fieldErrors: { url: message } })
-  const key = siteKeyOf(url)
-  if (!key) return bad("That doesn't look like a website address.")
-  const whole = spaceProblem(url)
-  if (whole) return bad(whole)
+  const place = readAddress(v.url)
+  if ("problem" in place) return { ok: false, error: place.problem, fieldErrors: { url: place.problem } }
+  const { url, key } = place
   const notReady = await setupProblem(clientId)
   if (notReady) return { ok: false, error: notReady }
 
@@ -124,6 +237,7 @@ export async function addWeeklySite(
       name: space ? site : v.name || site,
       ...(space ? { space_key: space.key, space_name: v.name || space.name, space_url: space.url } : {}),
       post_types: v.postTypes,
+      ...(v.check ? checkFields(v.check) : {}),
       ...(v.rulesNote ? { rules_note: v.rulesNote } : {}),
       ...(v.notes ? { notes: v.notes } : {}),
     } as Json,
@@ -152,6 +266,8 @@ export async function updateWeeklySite(
       post_types: v.postTypes,
       rules_note: v.rulesNote,
       notes: v.notes,
+      ...(v.minGapDays === undefined ? {} : { min_gap_days: v.minGapDays }),
+      ...(v.maxPerWeek === undefined ? {} : { max_per_week: v.maxPerWeek }),
     } as Json,
   })
   if (error) return { ok: false, error: dbError(error, "Couldn't save. Try again.") }
@@ -171,6 +287,126 @@ export async function moveLinkKind(
   const supabase = await createSupabaseServerClient()
   const { error } = await supabase.rpc("move_link_kind", { p_from: from, p_id: id })
   if (error) return { ok: false, error: dbError(error, "Couldn't move it. Try again.") }
+  refresh()
+  return { ok: true }
+}
+
+const url = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, "That link is too long.")
+    .refine((s) => s === "" || /^https?:\/\/\S+$/i.test(s), "Use a full link starting with https://")
+const optionalDay = z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date.")])
+
+const postSchema = z.object({
+  id: z.uuid().optional(),
+  siteId: z.uuid("Pick the site.").nullable(),
+  type: z.enum(Object.keys(POST_TYPE_LABELS) as [string, ...string[]], "Pick what kind of post it is."),
+  weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  status: z.enum(["planned", "doing", "live", "gone", "skipped"]),
+  title: z.string().trim().max(300, "Keep it under 300 characters."),
+  brief: z.string().trim().max(1000, "Keep it under 1,000 characters."),
+  draft: z.string().trim().max(8000, "Keep the text under 8,000 characters."),
+  targetUrl: url(1000),
+  anchor: z.string().trim().max(200, "Keep it under 200 characters."),
+  assignedTo: z.uuid().nullable(),
+  dueOn: optionalDay,
+  liveUrl: url(2000),
+  liveOn: optionalDay,
+  costUsd: z.number("Use a number.").min(0, "Can't be negative.").max(100000).nullable(),
+  notes: z.string().trim().max(2000, "Keep the notes under 2,000 characters."),
+})
+export type WeeklyPostInput = z.input<typeof postSchema>
+
+/** One line of the week: a site, what to post, who does it, and in the end its live link. */
+export async function saveWeeklyPost(clientId: string, input: WeeklyPostInput): Promise<ActionResult<{ id: string }>> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
+  const parsed = postSchema.safeParse(input)
+  if (!parsed.success) return formError(parsed.error)
+  const v = parsed.data
+  if (!v.id && !v.siteId) return { ok: false, error: "Pick the site.", fieldErrors: { siteId: "Pick the site." } }
+  if (v.status === "live" && !v.liveUrl)
+    return { ok: false, error: "Paste the live link first.", fieldErrors: { liveUrl: "Paste the live link first." } }
+  if (!v.id) {
+    const notReady = await setupProblem(clientId)
+    if (notReady) return { ok: false, error: notReady }
+  }
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase.rpc("save_backlink_post", {
+    p_client_id: clientId,
+    p: {
+      ...(v.id ? { id: v.id } : {}),
+      // An older line may have lost its site; it keeps the name it was saved with.
+      ...(v.siteId ? { post_site_id: v.siteId } : {}),
+      type: v.type,
+      week_start: v.weekStart,
+      status: v.status,
+      title: v.title,
+      brief: v.brief,
+      draft: v.draft,
+      target_url: v.targetUrl,
+      anchor: v.anchor,
+      assigned_to: v.assignedTo,
+      due_on: v.dueOn,
+      live_url: v.liveUrl,
+      live_on: v.liveOn,
+      cost_usd: v.costUsd,
+      notes: v.notes,
+    } as Json,
+  })
+  if (error) return { ok: false, error: dbError(error, "Couldn't save the post. Try again.") }
+  refresh()
+  return { ok: true, data: { id: String(data) } }
+}
+
+export async function deleteWeeklyPost(id: string): Promise<ActionResult> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(id)) return { ok: false, error: "Unknown post." }
+  const supabase = await createSupabaseServerClient()
+  const { error } = await supabase.rpc("delete_backlink_post", { p_id: id })
+  if (error) return { ok: false, error: dbError(error, "Couldn't delete it. Try again.") }
+  refresh()
+  return { ok: true }
+}
+
+/** Link a saved login to a weekly site, or take it off (null). */
+export async function linkWeeklyLogin(clientId: string, siteId: string, loginId: string | null): Promise<ActionResult> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(clientId) || !isUuid(siteId) || (loginId !== null && !isUuid(loginId)))
+    return { ok: false, error: "Unknown login." }
+  const supabase = await createSupabaseServerClient()
+  const { error } = await supabase.rpc("save_post_site", {
+    p_client_id: clientId,
+    p: { id: siteId, login_id: loginId } as Json,
+  })
+  if (error) return { ok: false, error: dbError(error, "Couldn't save. Try again.") }
+  refresh()
+  return { ok: true }
+}
+
+/** Save the account made on a weekly site to the vault and link it. */
+export async function addWeeklyLogin(siteId: string, input: z.input<typeof loginSchema>): Promise<ActionResult> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(siteId)) return { ok: false, error: "Unknown site." }
+  const parsed = loginSchema.safeParse(input)
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form." }
+  const v = parsed.data
+  const supabase = await createSupabaseServerClient()
+  const { error } = await supabase.rpc("add_post_site_login", {
+    p_post_site_id: siteId,
+    p_site_name: v.siteName,
+    p_site_url: v.siteUrl || "",
+    p_username: v.username,
+    p_password: v.password,
+    p_has_2fa: v.has2fa,
+  })
+  if (error) return { ok: false, error: dbError(error, "Couldn't save the login. Try again.") }
   refresh()
   return { ok: true }
 }

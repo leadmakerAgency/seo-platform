@@ -19,26 +19,25 @@ import { getRunState, type RunState } from "../../queries"
 import type { BacklinkSetup } from "../../setup"
 import { isWeeklyList, listsOf, WEEKLY_LIST_LABELS, weeklyListOf, type WeeklyList } from "../constants"
 import { getWeeklySites, type WeeklySite } from "../queries"
-import { AddWeeklySiteButton } from "./weekly-dialogs"
 import { WeeklyView } from "./weekly-view"
 
 /**
  * The Weekly tab of a search (?links=weekly): the sites where the client can post something new
- * again and again. Standard and AI Search show what that search found; Manual Search shows every
- * approved site, because that is where the posting happens (plan 13, 4.2 and 4.2b).
+ * again and again. Shows what Standard or AI Search found; the posting itself happens in Manual
+ * Search (manual-weekly.tsx; plan 13, 4.2 and 4.2b).
  */
 
-const DESCRIPTION: Record<Mode, string> = {
+type SearchTab = Exclude<Mode, "manual">
+
+const DESCRIPTION: Record<SearchTab, string> = {
   standard: "Sites found by Google searches where this client can post again and again",
   ai: "Sites found by Shockwave AI where this client can post again and again",
-  manual: "The sites and topic places where this client posts every week",
 }
 
 const NOTES: Partial<Record<WeeklyList, string>> = {
   review: "Best first",
   more: "Kept, outside the top list",
   approved: "Also in Manual Search",
-  paused: "Not posting there for now",
   hidden: "Filtered out, with the reason",
 }
 
@@ -46,7 +45,7 @@ type Props = {
   client: { id: string; name: string; stage: string }
   setup: BacklinkSetup
   member: { role: AppRole }
-  mode: Mode
+  mode: SearchTab
   /** ?tab= from the URL. */
   tab: string | undefined
   base: string
@@ -84,30 +83,19 @@ export function WeeklyTabContent({
   })
   const count = (l: WeeklyList) => rows.filter((r) => r.list === l).length
 
-  // Manual Search has nothing "to decide" unless a rejected listing was moved here.
-  const lists = listsOf(mode).filter((l) => mode !== "manual" || l !== "more" || count("more") > 0)
+  const lists = listsOf(mode)
   const list: WeeklyList = isWeeklyList(tab) && lists.includes(tab) ? tab : lists[0]
   const href = (l: WeeklyList) => `${linksHref(base, mode, "weekly")}&tab=${l}`
-  const label = (l: WeeklyList) => (mode === "manual" && l === "more" ? "To decide" : WEEKLY_LIST_LABELS[l])
 
   const waiting = count("review")
   const stats: StatItem[] = lists.map((l) => ({
     key: l,
-    label: label(l),
+    label: WEEKLY_LIST_LABELS[l],
     count: count(l),
     href: href(l),
     selected: l === list,
     tone: l === "review" ? "warning" : l === "approved" ? "success" : undefined,
-    note:
-      mode === "manual"
-        ? l === "approved"
-          ? "Where the client posts"
-          : l === "more"
-            ? undefined
-            : NOTES[l]
-        : l === "review" && waiting > 0
-          ? `${formatNumber(waiting)} worth your time, best first`
-          : NOTES[l],
+    note: l === "review" && waiting > 0 ? `${formatNumber(waiting)} worth your time, best first` : NOTES[l],
   }))
 
   return (
@@ -120,8 +108,6 @@ export function WeeklyTabContent({
             <StandardRunActions {...controls} />
           ) : aiControls ? (
             <AiRunButton {...aiControls} />
-          ) : mode === "manual" && canWork ? (
-            <AddWeeklySiteButton clientId={client.id} />
           ) : null
         }
       />
@@ -135,9 +121,7 @@ export function WeeklyTabContent({
           <div className="flex flex-col gap-1">
             <p className="font-medium">No weekly sites yet</p>
             <p className="max-w-[68ch] text-muted-foreground">
-              {mode === "manual"
-                ? "Add a site or a topic place where this client can post again and again: a forum about its subject, a subreddit, a Quora Space, a Pinterest board, a blog that takes articles."
-                : mode === "standard"
+              {mode === "standard"
                   ? "Find places searches Google for forums, subreddits, groups, Quora Spaces and blogs about the client's topics. Up to 30 that match the setup land here with a reason each."
                   : "Shockwave AI looks for subreddits, Quora Spaces, groups, forums and blogs that match the client's setup, reads their rules and says where a business can post. Up to 30 land here with a reason each."}
             </p>
@@ -146,9 +130,7 @@ export function WeeklyTabContent({
             <StandardFindButton {...controls} />
           ) : aiControls ? (
             <AiRunButton {...aiControls} />
-          ) : (
-            canWork && <AddWeeklySiteButton clientId={client.id} />
-          )}
+          ) : null}
         </div>
       ) : (
         <>

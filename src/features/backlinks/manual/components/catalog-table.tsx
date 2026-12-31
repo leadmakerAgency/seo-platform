@@ -38,6 +38,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Strength } from "../../components/bits"
+import { PostTypePicker } from "../../links/components/weekly-dialogs"
+import type { PostType } from "../../links/constants"
 import {
   reviewCatalogSuggestion,
   saveCatalogSite,
@@ -47,6 +49,7 @@ import {
 import {
   BENEFIT_LABELS,
   BENEFITS,
+  CADENCE_LABELS,
   CATEGORIES,
   CATEGORY_LABELS,
   LINK_KINDS,
@@ -58,6 +61,7 @@ import {
   PRIORITY_LABELS,
   type CatalogCategory,
 } from "../constants"
+import { forTab } from "../match"
 import type { CatalogEntry, CatalogUsage } from "../queries"
 import { Chip, formatStamp, LinkTag, PricingTag } from "./bits"
 
@@ -78,6 +82,7 @@ export function CatalogTable({
   const [view, setView] = useState<View>("active")
   const [category, setCategory] = useState<"all" | CatalogCategory>("all")
   const [country, setCountry] = useState("all")
+  const [cadence, setCadence] = useState<"all" | "onetime" | "weekly">("all")
   const [editing, setEditing] = useState<CatalogEntry | "new" | null>(null)
 
   const countries = useMemo(() => [...new Set(sites.flatMap((s) => s.countries))].sort(), [sites])
@@ -97,6 +102,7 @@ export function CatalogTable({
       if (view === "problems" && !s.problemNote) return false
       if (view === "unchecked" && (!s.active || s.verifiedAt)) return false
       if (view === "retired" && (s.active || s.suggestionStatus === "pending")) return false
+      if (cadence !== "all" && !forTab([s], cadence).length) return false
       if (category !== "all" && s.category !== category) return false
       if (country === "any" && s.countries.length > 0) return false
       if (country !== "all" && country !== "any" && !s.countries.includes(country)) return false
@@ -104,7 +110,7 @@ export function CatalogTable({
         return false
       return true
     })
-  }, [sites, view, category, country, q])
+  }, [sites, view, category, country, cadence, q])
 
   function exportCsv() {
     const head = [
@@ -112,6 +118,7 @@ export function CatalogTable({
       "Host",
       "Category",
       "Kind",
+      "Used for",
       "Countries",
       "Cost",
       "Price note",
@@ -126,6 +133,7 @@ export function CatalogTable({
         s.host,
         CATEGORY_LABELS[s.category],
         s.kind,
+        CADENCE_LABELS[s.cadence],
         s.countries.join(" ") || "Any",
         PRICING_META[s.pricing].label,
         s.priceNote,
@@ -195,6 +203,16 @@ export function CatalogTable({
             </>
           )}
         </ToggleGroup>
+        <Select value={cadence} onValueChange={(v) => setCadence(v as typeof cadence)}>
+          <SelectTrigger size="sm" className="w-[160px]" aria-label="One-time or weekly">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">One-time and weekly</SelectItem>
+            <SelectItem value="onetime">One-time</SelectItem>
+            <SelectItem value="weekly">Weekly</SelectItem>
+          </SelectContent>
+        </Select>
         <Select value={category} onValueChange={(v) => setCategory(v as typeof category)}>
           <SelectTrigger size="sm" className="w-[200px]" aria-label="Category">
             <SelectValue />
@@ -262,6 +280,7 @@ export function CatalogTable({
               <TableRow>
                 <TableHead>Site</TableHead>
                 <TableHead>Category</TableHead>
+                <TableHead>Used for</TableHead>
                 <TableHead>Countries</TableHead>
                 <TableHead>Cost</TableHead>
                 <TableHead>Usual link</TableHead>
@@ -304,6 +323,7 @@ export function CatalogTable({
                       </div>
                     </TableCell>
                     <TableCell className="text-[13px]">{CATEGORY_LABELS[s.category]}</TableCell>
+                    <TableCell className="text-[13px] whitespace-nowrap">{CADENCE_LABELS[s.cadence]}</TableCell>
                     <TableCell className="text-[13px] text-muted-foreground">
                       {s.countries.join(", ") || "Any"}
                     </TableCell>
@@ -382,6 +402,10 @@ function toInput(e: CatalogEntry | null): CatalogInput {
     howTo: e?.howTo ?? "",
     warnings: e?.warnings ?? "",
     notes: e?.notes ?? "",
+    cadence: e?.cadence ?? "one_time",
+    postTypes: e?.postTypes ?? [],
+    rulesNote: e?.rulesNote ?? "",
+    rulesUrl: e?.rulesUrl ?? "",
     active: e?.active ?? true,
   }
 }
@@ -544,7 +568,10 @@ function EditBody({ entry, onClose }: { entry: CatalogEntry | null; onClose: () 
             <FieldLabel>Kind</FieldLabel>
             <Select
               value={f.kind}
-              onValueChange={(v) => set("kind", v as "site" | "play")}
+              onValueChange={(v) => {
+                set("kind", v as "site" | "play")
+                if (v === "play") set("cadence", "one_time")
+              }}
               disabled={Boolean(entry)}
             >
               <SelectTrigger className="w-full">
@@ -716,6 +743,62 @@ function EditBody({ entry, onClose }: { entry: CatalogEntry | null; onClose: () 
           value={f.needs}
           onChange={(v) => set("needs", v)}
         />
+        <Field>
+          <FieldLabel>Used for</FieldLabel>
+          <Select
+            value={f.cadence}
+            onValueChange={(v) => set("cadence", v as CatalogInput["cadence"])}
+            disabled={f.kind === "play"}
+          >
+            <SelectTrigger className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(CADENCE_LABELS) as (keyof typeof CADENCE_LABELS)[]).map((k) => (
+                <SelectItem key={k} value={k}>
+                  {CADENCE_LABELS[k]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <FieldDescription>
+            {f.kind === "play"
+              ? "A play is always one-time: it has no fixed site to post on."
+              : "Weekly means a client can post something new there again and again."}
+          </FieldDescription>
+        </Field>
+        {f.cadence !== "one_time" && (
+          <>
+            <Field>
+              <FieldLabel id="cat-types">What to post</FieldLabel>
+              <PostTypePicker
+                labelledBy="cat-types"
+                value={f.postTypes as PostType[]}
+                onChange={(v) => set("postTypes", v)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="cat-rules">The site&apos;s rules</FieldLabel>
+              <Textarea
+                id="cat-rules"
+                value={f.rulesNote}
+                onChange={(e) => set("rulesNote", e.target.value)}
+                rows={2}
+                maxLength={1000}
+                placeholder="How often a business may post, and what isn't allowed"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="cat-rules-url">Rules page</FieldLabel>
+              <Input
+                id="cat-rules-url"
+                value={f.rulesUrl}
+                onChange={(e) => set("rulesUrl", e.target.value)}
+                placeholder="https://"
+              />
+            </Field>
+          </>
+        )}
         <Field>
           <FieldLabel htmlFor="cat-how">How to get listed</FieldLabel>
           <Textarea

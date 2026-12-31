@@ -3,7 +3,12 @@ import "server-only"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import type { RejectReason } from "../constants"
 import { displayHost } from "../site-key"
-import type { LinksKind, PostSiteStatus, PostType, SearchMode } from "./constants"
+import { countryName } from "@/lib/countries"
+import { snapshotOf } from "../brief"
+import { forTab, matchCatalog, matchContext, type Match, type MatchContext } from "../manual/match"
+import { getCatalog, type LoginOption, type MemberOption } from "../manual/queries"
+import { targetOf } from "../setup"
+import type { LinksKind, PostSiteStatus, PostStatus, PostType, SearchMode } from "./constants"
 import type { Evidence } from "./page-check"
 
 /** Reads for the One-time and Weekly tabs. Everything goes through RLS (VAs see only their clients). */
@@ -38,6 +43,12 @@ export type WeeklySite = {
   rulesNote: string | null
   rulesUrl: string | null
   notes: string | null
+  minGapDays: number
+  maxPerWeek: number
+  login: { id: string; siteName: string; username: string; has2fa: boolean } | null
+  /** Written once in the catalog, for every client that posts there. */
+  howTo: string | null
+  warnings: string | null
   authority: number | null
   authorityStatus: string | null
   spam: number | null
@@ -52,7 +63,7 @@ export async function getWeeklySites(clientId: string): Promise<WeeklySite[]> {
     supabase
       .from("backlink_post_sites")
       .select(
-        "id, status, space_name, space_key, space_url, post_types, found_in, rank_standard, rank_ai, filter_reason, reject_reason, reject_note, topic_fit, country_fit, verdict, checked_page, evidence, matches, why, rules_note, rules_url, notes, found_url, created_at, directory:directories!inner(name, site_key, authority, authority_status, spam_score)",
+        "id, status, space_name, space_key, space_url, post_types, found_in, rank_standard, rank_ai, filter_reason, reject_reason, reject_note, topic_fit, country_fit, verdict, checked_page, evidence, matches, why, rules_note, rules_url, notes, min_gap_days, max_per_week, found_url, created_at, login:client_logins(id, site_name, username, has_2fa), catalog:backlink_catalog(how_to, warnings), directory:directories!inner(name, site_key, authority, authority_status, spam_score)",
       )
       .eq("client_id", clientId)
       .order("created_at", { ascending: false })
@@ -96,12 +107,124 @@ export async function getWeeklySites(clientId: string): Promise<WeeklySite[]> {
       rulesNote: r.rules_note,
       rulesUrl: r.rules_url,
       notes: r.notes,
+      minGapDays: r.min_gap_days,
+      maxPerWeek: r.max_per_week,
+      login: r.login && { id: r.login.id, siteName: r.login.site_name, username: r.login.username, has2fa: r.login.has_2fa },
+      howTo: r.catalog?.how_to ?? null,
+      warnings: r.catalog?.warnings ?? null,
       authority: d.authority,
       authorityStatus: d.authority_status,
       spam: d.spam_score,
       createdAt: r.created_at,
     }
   })
+}
+
+export type WeeklyPost = {
+  id: string
+  siteId: string | null
+  siteName: string
+  type: PostType
+  status: PostStatus
+  weekStart: string
+  title: string | null
+  brief: string | null
+  draft: string | null
+  targetUrl: string | null
+  anchor: string | null
+  assignedTo: { id: string; name: string } | null
+  dueOn: string | null
+  liveUrl: string | null
+  liveOn: string | null
+  /** Counted in the month's delivered work (set by the database). */
+  counted: boolean
+  costUsd: number | null
+  notes: string | null
+}
+
+/** Every weekly post of the client, newest week first. */
+export async function getWeeklyPosts(clientId: string): Promise<WeeklyPost[]> {
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase
+    .from("backlink_posts")
+    .select(
+      "id, post_site_id, site_name, type, status, week_start, title, brief, draft, target_url, anchor, due_on, live_url, live_on, counted, cost_usd, notes, assignee:team_members!backlink_posts_assigned_to_fkey(id, full_name, email)",
+    )
+    .eq("client_id", clientId)
+    .order("week_start", { ascending: false })
+    .order("created_at")
+    .limit(1000)
+  if (error) throw new Error(error.message)
+  return data.map((r) => ({
+    id: r.id,
+    siteId: r.post_site_id,
+    siteName: r.site_name,
+    type: r.type,
+    status: r.status,
+    weekStart: r.week_start,
+    title: r.title,
+    brief: r.brief,
+    draft: r.draft,
+    targetUrl: r.target_url,
+    anchor: r.anchor,
+    assignedTo: r.assignee && { id: r.assignee.id, name: r.assignee.full_name?.trim() || r.assignee.email },
+    dueOn: r.due_on,
+    liveUrl: r.live_url,
+    liveOn: r.live_on,
+    counted: r.counted,
+    costUsd: r.cost_usd === null ? null : Number(r.cost_usd),
+    notes: r.notes,
+  }))
+}
+
+/** What the week's work list needs besides the sites and posts. */
+export async function getWeeklyWorkOptions(clientId: string): Promise<{
+  target: number
+  website: string | null
+  logins: LoginOption[]
+  members: MemberOption[]
+}> {
+  const supabase = await createSupabaseServerClient()
+  const [{ data: c }, { data: logins }, { data: members }] = await Promise.all([
+    supabase.from("clients").select("website, weekly_links_target").eq("id", clientId).single(),
+    supabase.from("client_logins").select("id, site_name, site_url, username, has_2fa").eq("client_id", clientId).order("site_name"),
+    supabase
+      .from("team_members")
+      .select("id, full_name, email, role")
+      .eq("status", "active")
+      .in("role", ["admin", "manager", "va"])
+      .order("full_name"),
+  ])
+  return {
+    target: c?.weekly_links_target ?? 0,
+    website: c?.website ?? null,
+    logins: (logins ?? []).map((l) => ({ id: l.id, siteName: l.site_name, siteUrl: l.site_url, username: l.username, has2fa: l.has_2fa })),
+    members: (members ?? []).map((m) => ({ id: m.id, name: m.full_name?.trim() || m.email, role: m.role })),
+  }
+}
+
+/** The catalog's weekly sites, matched to this client's setup, best first. */
+export async function getWeeklyCatalog(clientId: string): Promise<{ matches: Match[]; context: MatchContext }> {
+  const supabase = await createSupabaseServerClient()
+  const [catalog, { data: brief }, { data: setup }, { data: client }, { data: profile }] = await Promise.all([
+    getCatalog(),
+    supabase.from("backlink_briefs").select("*").eq("client_id", clientId).maybeSingle(),
+    supabase.rpc("backlink_setup", { p_client_id: clientId }),
+    supabase.from("clients").select("industry").eq("id", clientId).maybeSingle(),
+    supabase
+      .from("client_business_profiles")
+      .select("primary_category, other_categories, services, street, service_area_business")
+      .eq("client_id", clientId)
+      .maybeSingle(),
+  ])
+  const targets = ((setup as Record<string, unknown> | null)?.targets as Record<string, unknown>[] | null) ?? []
+  const context = matchContext({
+    brief: snapshotOf(brief),
+    countries: targets.map(targetOf).filter((t) => t.active).map((t) => t.countryIso),
+    industry: client?.industry ?? null,
+    profile,
+  })
+  return { matches: matchCatalog(forTab(catalog, "weekly"), context, countryName), context }
 }
 
 /**

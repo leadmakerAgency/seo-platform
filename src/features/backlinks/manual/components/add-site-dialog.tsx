@@ -1,5 +1,6 @@
 "use client"
 
+import { ShieldCheck } from "@/components/icons"
 import { useMemo, useState, useTransition } from "react"
 import { toast } from "sonner"
 
@@ -26,7 +27,9 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { DIRECTORY_TYPES, TYPE_LABELS, type DirectoryType } from "../../constants"
 import { siteKeyOf, displayHost } from "../../site-key"
-import { addManualSite } from "../actions"
+import { addManualSite, checkManualSite } from "../actions"
+import { RelevanceTag } from "../../components/table-parts"
+import type { ListingCheck } from "../../links/check-schema"
 
 /** Add a site a VA found by hand: it goes straight onto the work list (approved). */
 export function AddSiteDialog({
@@ -46,6 +49,8 @@ export function AddSiteDialog({
   const [cost, setCost] = useState<"free" | "paid" | "unknown">("unknown")
   const [note, setNote] = useState("")
   const [suggest, setSuggest] = useState(false)
+  const [check, setCheck] = useState<ListingCheck | null>(null)
+  const [checking, startCheck] = useTransition()
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({})
   const [pending, startTransition] = useTransition()
 
@@ -63,6 +68,16 @@ export function AddSiteDialog({
     setNote("")
     setSuggest(false)
     setErrors({})
+    setCheck(null)
+  }
+
+  function runCheck() {
+    setErrors({})
+    startCheck(async () => {
+      const r = await checkManualSite(clientId, url, name)
+      if (!r.ok) setErrors({ form: r.error })
+      else setCheck(r.data)
+    })
   }
 
   function submit() {
@@ -75,6 +90,7 @@ export function AddSiteDialog({
         costType: cost,
         note,
         suggest,
+        check: check && { fit: check.fit, matches: check.matches, why: check.why, whatToDo: check.whatToDo },
       })
       if (!r.ok) {
         setErrors(r.fieldErrors ?? { form: r.error })
@@ -115,7 +131,10 @@ export function AddSiteDialog({
             <Input
               id="add-url"
               value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              onChange={(e) => {
+                setUrl(e.target.value)
+                setCheck(null)
+              }}
               placeholder="https://www.example.com/add-your-business"
               autoFocus
             />
@@ -127,6 +146,33 @@ export function AddSiteDialog({
               </FieldDescription>
             ) : null}
             {errors.url && <FieldError>{errors.url}</FieldError>}
+            {check ? (
+              <div className="flex flex-col gap-1.5 rounded-lg border p-3 text-[13px]" aria-live="polite">
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="text-muted-foreground">Relevance</span> <RelevanceTag fit={check.fit} />
+                </p>
+                {check.why && <p>{check.why}</p>}
+                {check.note && <p className="text-muted-foreground">{check.note}</p>}
+                {check.gone && <p className="text-warning">This page no longer opens.</p>}
+                {check.warning && <p className="text-warning">{check.warning}</p>}
+                {check.fit !== null && check.fit <= 2 && (
+                  <p className="text-warning">
+                    It doesn&apos;t match this client&apos;s setup. You can still add it.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="self-start"
+                onClick={runCheck}
+                disabled={checking || pending || !key}
+              >
+                <ShieldCheck /> {checking ? "Reading the site…" : "Check it fits this client"}
+              </Button>
+            )}
           </Field>
           <Field data-invalid={Boolean(errors.name) || undefined}>
             <FieldLabel htmlFor="add-name">Site name</FieldLabel>
@@ -200,7 +246,7 @@ export function AddSiteDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={pending || !key}>
+          <Button onClick={submit} disabled={pending || checking || !key}>
             {pending ? "Adding…" : "Add to the work list"}
           </Button>
         </DialogFooter>

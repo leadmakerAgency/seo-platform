@@ -262,7 +262,9 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   (`?links=weekly`; missing = One-time). Weekly sites (`backlink_post_sites`) change only through
   `review_post_sites` / `save_post_site`, and places move between the tabs only through
   `move_link_kind`. Reddit, Quora and Pinterest are weekly only, always as one topic place
-  (`space.ts`). Plan: `docs/plans/backlinks/13-one-time-and-weekly-links.md`.
+  (`space.ts`). Posts (`backlink_posts`) change only through `save_backlink_post`; the database counts
+  one when it is Live with a new link. Manual → Weekly is where posting happens (`?tab=`). A catalog row's
+  `cadence` says which tab offers it (`forTab`). The app writes drafts; a person sends and posts. Plan: `docs/plans/backlinks/13-one-time-and-weekly-links.md`.
 - **Clients and countries:** create clients only through `createClient` → `public.create_client`
   (one transaction with the profile and onboarding link); `/clients/new` is a route, so
   `slugify` never returns `new`. Countries come only from `src/lib/countries.ts` (every ISO

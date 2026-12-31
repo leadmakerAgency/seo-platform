@@ -11,7 +11,7 @@ import type { BacklinkSetup } from "../../setup"
 import { hasLocal } from "../../brief"
 import { isStage, ORIGINS, stageHas, STAGE_LABELS, type Origin, type Stage } from "../constants"
 import { listingKit } from "../listing-kit"
-import { matchCatalog, type MatchContext } from "../match"
+import { forTab, matchCatalog, matchContext } from "../match"
 import { getManualData } from "../queries"
 import { searchHelpers } from "../search-helpers"
 import { ListingKitPanel } from "./listing-kit"
@@ -67,26 +67,8 @@ export async function ManualSearch({
   const placeCountries = [...new Set(activePlaces.map((pl) => pl.countryIso.toUpperCase()))]
   const brief = setup.brief
   const p = data.profile
-  const ctx: MatchContext = {
-    countries: placeCountries,
-    reach: brief?.reach ?? [],
-    buyer: brief?.buyer ?? [],
-    offering: brief?.offering ?? [],
-    words: [
-      data.client.industry,
-      p?.primary_category,
-      ...(p?.other_categories ?? []),
-      ...(p?.services ?? []),
-      ...(brief?.core_topics ?? []),
-      ...(brief?.adjacent_topics ?? []),
-    ]
-      .filter(Boolean)
-      .join(" | ")
-      .toLowerCase(),
-    hasStreet: Boolean(p?.street),
-    serviceArea: Boolean(p?.service_area_business),
-  }
-  const matches = matchCatalog(data.catalog, ctx, countryName)
+  const ctx = matchContext({ brief, countries: placeCountries, industry: data.client.industry, profile: p })
+  const matches = matchCatalog(forTab(data.catalog, "onetime"), ctx, countryName)
   const suggestedLeft = matches.filter(
     (m) => m.suggested && !data.submissions.some((s) => s.site.id === m.site.directoryId),
   ).length
@@ -220,8 +202,8 @@ export async function ManualSearch({
           <p>
             <span className="text-foreground">1. Pick.</span> The catalog is the agency&apos;s list
             of trusted sites. It&apos;s sorted for this client from the strategy brief: the
-            countries of its places, local or national, who buys, what they sell and the industry.
-            Picking a site approves it for the client.
+            countries of its places, local or national, who buys, what they sell, the industry, the
+            kinds of site and the words to leave out. Picking a site approves it for the client.
           </p>
           <p>
             <span className="text-foreground">2. Work.</span> Every approved place lands here,
@@ -233,6 +215,11 @@ export async function ManualSearch({
             <span className="text-foreground">3. Live counts.</span> A listing counts once toward
             the month&apos;s backlinks when it&apos;s Live with its URL. Taking it off Live takes
             the count back. Backlink tasks no longer count on their own.
+          </p>
+          <p>
+            <span className="text-foreground">Asking a site.</span> Best-of lists, articles and
+            podcasts need someone to say yes. Their panel keeps the contact, the price they ask and
+            a short email you can send yourself.
           </p>
           <p>
             <span className="text-foreground">4. Follow-ups.</span> Set a follow-up date on anything

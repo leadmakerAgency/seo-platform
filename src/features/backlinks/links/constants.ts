@@ -10,6 +10,7 @@ import { FILTER_LABELS, type FilterReason } from "../constants"
 type Enums = Database["public"]["Enums"]
 export type PostType = Enums["backlink_post_type"]
 export type PostSiteStatus = Enums["post_site_status"]
+export type PostStatus = Enums["backlink_post_status"]
 
 /** The two tabs under each search (?links=…). One-time is the default, so old links keep working. */
 export const LINK_KINDS = ["onetime", "weekly"] as const
@@ -49,6 +50,9 @@ export const POST_TYPE_LABELS: Record<PostType, string> = {
 export const WEEKLY_POST_TYPES = (Object.keys(POST_TYPE_LABELS) as PostType[]).filter(
   (t) => t !== "profile_creation",
 )
+
+/** Weekly sites added from the catalog in one go. */
+export const MAX_WEEKLY_PICK = 30
 
 /** Each search's own top list holds at most this many weekly sites. */
 export const WEEKLY_CAP = 30
@@ -115,6 +119,24 @@ export const VERDICT_META: Record<string, { label: string; tone: Tone }> = {
   post_here: { label: "Post here", tone: "success" },
   ok: { label: "OK", tone: "neutral" },
   avoid: { label: "Avoid", tone: "danger" },
+}
+
+export const POST_STATUS_META: Record<PostStatus, { label: string; tone: Tone }> = {
+  planned: { label: "Planned", tone: "neutral" },
+  doing: { label: "Doing", tone: "info" },
+  live: { label: "Live", tone: "success" },
+  gone: { label: "Gone", tone: "danger" },
+  skipped: { label: "Skipped", tone: "neutral" },
+}
+
+/** The tabs of Manual Search → Weekly (?tab=…), where the posting happens. */
+export const WORK_TABS = ["week", "sites", "catalog", "add"] as const
+export type WorkTab = (typeof WORK_TABS)[number]
+export const WORK_TAB_LABELS: Record<WorkTab, string> = {
+  week: "This week",
+  sites: "My sites",
+  catalog: "Add from catalog",
+  add: "Add by hand",
 }
 
 /** How well a site's subject fits the client (1–5 from the review). */

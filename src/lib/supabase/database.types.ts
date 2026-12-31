@@ -1691,6 +1691,8 @@ export type Database = {
           problem_by: string | null
           problem_note: string | null
           reach: string[]
+          rules_note: string | null
+          rules_url: string | null
           sort: number
           submit_url: string | null
           suggested_by: string | null
@@ -1731,6 +1733,8 @@ export type Database = {
           problem_by?: string | null
           problem_note?: string | null
           reach?: string[]
+          rules_note?: string | null
+          rules_url?: string | null
           sort?: number
           submit_url?: string | null
           suggested_by?: string | null
@@ -1770,6 +1774,8 @@ export type Database = {
           problem_by?: string | null
           problem_note?: string | null
           reach?: string[]
+          rules_note?: string | null
+          rules_url?: string | null
           sort?: number
           submit_url?: string | null
           suggested_by?: string | null
@@ -2942,6 +2948,9 @@ export type Database = {
           opportunity_id: string
           outreach_status: string
           page_state: Database["public"]["Enums"]["link_page_state"] | null
+          pitch: string | null
+          pitch_subject: string | null
+          price_asked: number | null
           status: Database["public"]["Enums"]["submission_status"]
           submitted_on: string | null
           updated_at: string
@@ -2982,6 +2991,9 @@ export type Database = {
           opportunity_id: string
           outreach_status?: string
           page_state?: Database["public"]["Enums"]["link_page_state"] | null
+          pitch?: string | null
+          pitch_subject?: string | null
+          price_asked?: number | null
           status?: Database["public"]["Enums"]["submission_status"]
           submitted_on?: string | null
           updated_at?: string
@@ -3021,6 +3033,9 @@ export type Database = {
           opportunity_id?: string
           outreach_status?: string
           page_state?: Database["public"]["Enums"]["link_page_state"] | null
+          pitch?: string | null
+          pitch_subject?: string | null
+          price_asked?: number | null
           status?: Database["public"]["Enums"]["submission_status"]
           submitted_on?: string | null
           updated_at?: string
@@ -9832,6 +9847,17 @@ export type Database = {
         Returns: Json
       }
       add_manual_site: { Args: { p: Json; p_client_id: string }; Returns: Json }
+      add_post_site_login: {
+        Args: {
+          p_has_2fa: boolean
+          p_password: string
+          p_post_site_id: string
+          p_site_name: string
+          p_site_url: string
+          p_username: string
+        }
+        Returns: string
+      }
       add_rank_market: {
         Args: {
           p_check_all?: boolean
