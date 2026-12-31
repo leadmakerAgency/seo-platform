@@ -18,6 +18,7 @@ import {
 } from "./constants"
 import { onlyLocal, snapshotOf } from "./brief"
 import { cleanTerm, normQuery } from "./footprints"
+import { badBatches, MAX_BAD_BATCHES, OUTAGE_MESSAGE, type SearchOutcome } from "./outage"
 import { ruleScore, topicMatch } from "./scoring"
 import { spaceOf } from "./links/space"
 import { applyShortlist, type FoundSpace } from "./shortlist"
@@ -218,7 +219,7 @@ async function cached(
   ctx: Context,
 ) {
   const since = new Date(Date.now() - CACHE_DAYS * 86_400_000).toISOString()
-  const { data } = await db
+  let saved = db
     .from("serp_result_cache")
     .select("id, items_count")
     .eq("engine", engine)
@@ -228,6 +229,9 @@ async function cached(
     .eq("device", DEVICE)
     .gte("depth", SEARCH_DEPTH)
     .gte("fetched_at", since)
+  // An empty Google page is never reused: it was an outage, not an answer (Maps rows hold no items).
+  if (engine === "google_organic") saved = saved.gt("items_count", 0)
+  const { data } = await saved
     .order("fetched_at", { ascending: false })
     .limit(1)
     .maybeSingle()
@@ -269,7 +273,7 @@ async function saveCache(
 }
 
 /** One search, run from its place: from the cache when anyone ran it there lately, else Live. */
-async function runQuery(db: Db, run: Run, q: QueryRow, ctx: Context): Promise<void> {
+async function runQuery(db: Db, run: Run, q: QueryRow, ctx: Context): Promise<SearchOutcome> {
   const locationCode = placeOf(ctx, q.target_id).locationCode
   const hit = await cached(db, "google_organic", q.query_norm, locationCode, ctx)
   if (hit) {
@@ -283,7 +287,7 @@ async function runQuery(db: Db, run: Run, q: QueryRow, ctx: Context): Promise<vo
         error: null,
       })
       .eq("id", q.id)
-    return
+    return "cached"
   }
   try {
     const res = await googleOrganicLive(
@@ -296,6 +300,19 @@ async function runQuery(db: Db, run: Run, q: QueryRow, ctx: Context): Promise<vo
       },
       { clientId: run.client_id, ref: run.id },
     )
+    if (res.items.length === 0 && res.dropped > 0) {
+      // Charged, but no result had a real address: not an answer, so it is never saved as one.
+      await db
+        .from("backlink_run_queries")
+        .update({
+          status: "failed",
+          cost_usd: res.cost,
+          error: "Google answered, but without the sites' addresses.",
+          done_at: new Date().toISOString(),
+        })
+        .eq("id", q.id)
+      return "failed"
+    }
     const cacheId = await saveCache(
       db,
       "google_organic",
@@ -317,6 +334,7 @@ async function runQuery(db: Db, run: Run, q: QueryRow, ctx: Context): Promise<vo
         error: null,
       })
       .eq("id", q.id)
+    return "answered"
   } catch (e) {
     // No funds, bad login: stop the whole run. Anything else: this search failed, go on.
     if (e instanceof DfsError && (e.kind === "funds" || e.kind === "auth")) throw e
@@ -325,6 +343,7 @@ async function runQuery(db: Db, run: Run, q: QueryRow, ctx: Context): Promise<vo
       .from("backlink_run_queries")
       .update({ status: "failed", error: message.slice(0, 500), done_at: new Date().toISOString() })
       .eq("id", q.id)
+    return "failed"
   }
 }
 
@@ -549,28 +568,33 @@ export async function runDiscovery(db: Db, run: Run): Promise<void> {
     }
 
     // 3. Run what is left, a few at a time, re-checking the budget before each batch.
+    // Two batches in a row without an answer: DataForSEO is down, so stop instead of waiting an hour.
     const todo = queries.filter((q) => q.status === "queued")
+    let bad = 0
     for (let i = 0; i < todo.length; i += SEARCH_CONCURRENCY) {
       const problem = await budgetProblem(db)
       if (problem) throw new StopRun(problem)
-      await Promise.all(
+      const batch = await Promise.all(
         todo.slice(i, i + SEARCH_CONCURRENCY).map((q) => runQuery(db, run, q, ctx!)),
       )
+      bad = badBatches(bad, batch)
       const { count } = await db
         .from("backlink_run_queries")
         .select("id", { count: "exact", head: true })
         .eq("run_id", run.id)
         .neq("status", "queued")
       await step(3, { queries_done: count ?? 0 })
+      if (bad >= MAX_BAD_BATCHES) throw new StopRun(OUTAGE_MESSAGE)
     }
 
-    // Searches DataForSEO couldn't answer are tried once more (failed ones aren't charged).
+    // Searches DataForSEO couldn't answer are tried once more. Charged ones aren't: that would pay twice.
     if (!counts.retried) {
       const { data: failedRows } = await db
         .from("backlink_run_queries")
         .select("*")
         .eq("run_id", run.id)
         .eq("status", "failed")
+        .eq("cost_usd", 0)
       counts.retried = failedRows?.length ?? 0
       if (failedRows?.length) {
         await db
@@ -578,10 +602,22 @@ export async function runDiscovery(db: Db, run: Run): Promise<void> {
           .update({ status: "queued", error: null, done_at: null })
           .in("id", failedRows.map((q) => q.id))
         const again = failedRows.map((q) => ({ ...q, status: "queued" as const }))
-        for (let i = 0; i < again.length; i += SEARCH_CONCURRENCY) {
+        // Still no answers: keep what the first round found and finish.
+        let badAgain = 0
+        for (let i = 0; i < again.length && badAgain < MAX_BAD_BATCHES; i += SEARCH_CONCURRENCY) {
           const problem = await budgetProblem(db)
           if (problem) throw new StopRun(problem)
-          await Promise.all(again.slice(i, i + SEARCH_CONCURRENCY).map((q) => runQuery(db, run, q, ctx!)))
+          badAgain = badBatches(
+            badAgain,
+            await Promise.all(again.slice(i, i + SEARCH_CONCURRENCY).map((q) => runQuery(db, run, q, ctx!))),
+          )
+        }
+        if (badAgain >= MAX_BAD_BATCHES) {
+          await db
+            .from("backlink_run_queries")
+            .update({ status: "failed", error: "DataForSEO wasn't answering.", done_at: new Date().toISOString() })
+            .eq("run_id", run.id)
+            .eq("status", "queued")
         }
         await step(3)
       }

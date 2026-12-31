@@ -122,7 +122,7 @@ export function FindPlacesButton({
         return
       }
       setOpen(false)
-      toast.success("Searching Google now. The results appear here in a few minutes.")
+      toast.success("Searching Google now. The results appear here in about 20 to 40 minutes.")
     })
   }
 

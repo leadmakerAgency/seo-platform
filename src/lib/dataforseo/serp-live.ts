@@ -41,6 +41,8 @@ export type OrganicResult = {
   /** Business domains in the local pack: competitors, not places to get listed on. */
   competitors: string[]
   cost: number
+  /** Results left out because their site couldn't be told (an unresolved Google redirect). */
+  dropped: number
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null)
@@ -107,6 +109,36 @@ function taskOf(env: Awaited<ReturnType<typeof dfsCall<Record<string, unknown>>>
   return { task, result: (task.result?.[0] ?? null) as Record<string, unknown> | null }
 }
 
+/** The raw items of one answer: organic results with a real address, and local-pack domains. */
+export function readOrganic(raws: Record<string, unknown>[] | null | undefined): Omit<OrganicResult, "cost"> {
+  const items: OrganicRow[] = []
+  const competitors = new Set<string>()
+  let dropped = 0
+  for (const raw of raws ?? []) {
+    if (!raw || typeof raw !== "object") continue
+    if (raw.type === "organic") {
+      const url = resultUrl(raw)
+      if (!url) {
+        dropped++
+        continue
+      }
+      items.push({
+        p: num(raw.rank_group) ?? items.length + 1,
+        url: url.slice(0, 2000),
+        title: str(raw.title)?.slice(0, 300) ?? null,
+        desc: str(raw.description)?.slice(0, 600) ?? null,
+        d: hostOf(str(raw.domain)),
+        n: str(raw.website_name)?.slice(0, 120) ?? null,
+      })
+    } else if (raw.type === "local_pack") {
+      const link = str(raw.url)
+      const host = hostOf(str(raw.domain) ?? (isGoogleRedirect(link) ? null : link))
+      if (host && !/(^|\.)google\.[a-z.]+$/i.test(host)) competitors.add(host)
+    }
+  }
+  return { items, competitors: [...competitors], dropped }
+}
+
 /** Organic results (desktop) plus local-pack business domains. */
 export async function googleOrganicLive(db: Db, s: LiveSearch, ctx: Ctx): Promise<OrganicResult> {
   const env = await dfsCall<Record<string, unknown>>(
@@ -133,28 +165,20 @@ export async function googleOrganicLive(db: Db, s: LiveSearch, ctx: Ctx): Promis
     },
   )
   const { task, result } = taskOf(env)
-  const items: OrganicRow[] = []
-  const competitors = new Set<string>()
-  for (const raw of (result?.items as Record<string, unknown>[] | null | undefined) ?? []) {
-    if (!raw || typeof raw !== "object") continue
-    if (raw.type === "organic") {
-      const url = resultUrl(raw)
-      if (!url) continue
-      items.push({
-        p: num(raw.rank_group) ?? items.length + 1,
-        url: url.slice(0, 2000),
-        title: str(raw.title)?.slice(0, 300) ?? null,
-        desc: str(raw.description)?.slice(0, 600) ?? null,
-        d: hostOf(str(raw.domain)),
-        n: str(raw.website_name)?.slice(0, 120) ?? null,
-      })
-    } else if (raw.type === "local_pack") {
-      const link = str(raw.url)
-      const host = hostOf(str(raw.domain) ?? (isGoogleRedirect(link) ? null : link))
-      if (host && !/(^|\.)google\.[a-z.]+$/i.test(host)) competitors.add(host)
-    }
+  const raws = result?.items as Record<string, unknown>[] | null | undefined
+  const read = readOrganic(raws)
+  if (read.items.length === 0 && raws?.length) {
+    // Says why nothing was usable: which kinds came back, and what the addresses looked like.
+    const sample = raws.find((r) => r?.type === "organic") ?? raws[0]
+    console.error("[dataforseo] no usable results", {
+      keyword: s.keyword,
+      types: [...new Set(raws.map((r) => String(r?.type)))],
+      url: str(sample?.url)?.slice(0, 200) ?? null,
+      domain: str(sample?.domain),
+      breadcrumb: str(sample?.breadcrumb)?.slice(0, 200) ?? null,
+    })
   }
-  return { items, competitors: [...competitors], cost: num(task.cost) ?? num(env.cost) ?? 0 }
+  return { ...read, cost: num(task.cost) ?? num(env.cost) ?? 0 }
 }
 
 /** Google Maps business domains for one search: the competitors in that city. */
@@ -187,5 +211,5 @@ export async function googleMapsLive(db: Db, s: LiveSearch, ctx: Ctx): Promise<O
     const host = hostOf(str(raw?.domain) ?? (isGoogleRedirect(link) ? null : link))
     if (host && !/(^|\.)google\.[a-z.]+$/i.test(host)) competitors.add(host)
   }
-  return { items: [], competitors: [...competitors], cost: num(task.cost) ?? num(env.cost) ?? 0 }
+  return { items: [], competitors: [...competitors], dropped: 0, cost: num(task.cost) ?? num(env.cost) ?? 0 }
 }

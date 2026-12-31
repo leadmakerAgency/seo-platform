@@ -662,6 +662,13 @@ few cents more.
 - Tests with made-up answers cover the search plan, the relevance rules and both lists. **Not tested yet
   with a real search**: that costs up to about $0.36 for Google plus about $0.06.
 
+**First paid test (2026-12-31, Philippine Leads): not a fair test.** DataForSEO had an open outage
+(since 11:50 UTC): most searches timed out, and 4 were charged but came back without the sites'
+addresses. Run it again when https://status.dataforseo.com is clear. What it changed in the code:
+- an answer without usable addresses is never saved as "0 results", and is not retried (it was charged);
+- two batches in a row without an answer stop the search with a clear message (`outage.ts`);
+- the progress card says 20 to 40 minutes, which is what real searches have taken.
+
 **Left for later phases.**
 - 4.8 step 5 (the relevance check on sites added by hand): Phase 5, Manual Search.
 - Search words suggested by AI from the buyer description: Phase 4. Today the searches use the topics,

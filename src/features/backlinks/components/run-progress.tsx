@@ -184,7 +184,7 @@ export function RunProgress({ kind, status, step, done, total, places, startedAt
         </ol>
 
         <p className="text-xs text-muted-foreground tabular-nums">
-          Usually a few minutes; this page updates by itself.
+          Usually {kind === "rerank" ? "a minute or two" : "20 to 40 minutes"}; this page updates by itself.
           {elapsed && <span> · {elapsed}</span>}
         </p>
       </div>
