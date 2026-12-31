@@ -5,7 +5,7 @@ import type { RejectReason } from "../constants"
 import { displayHost } from "../site-key"
 import { countryName } from "@/lib/countries"
 import { snapshotOf } from "../brief"
-import { forTab, matchCatalog, matchContext, type Match, type MatchContext } from "../manual/match"
+import { forTab, matchCatalog, matchContext, weeklyOrder, type Match, type MatchContext } from "../manual/match"
 import { getCatalog, type LoginOption, type MemberOption } from "../manual/queries"
 import { targetOf } from "../setup"
 import type { LinksKind, PostSiteStatus, PostStatus, PostType, SearchMode } from "./constants"
@@ -203,7 +203,7 @@ export async function getWeeklyWorkOptions(clientId: string): Promise<{
   }
 }
 
-/** The catalog's weekly sites, matched to this client's setup, best first. */
+/** The catalog's weekly sites, matched to this client's setup, the most related first. */
 export async function getWeeklyCatalog(clientId: string): Promise<{ matches: Match[]; context: MatchContext }> {
   const supabase = await createSupabaseServerClient()
   const [catalog, { data: brief }, { data: setup }, { data: client }, { data: profile }] = await Promise.all([
@@ -224,7 +224,7 @@ export async function getWeeklyCatalog(clientId: string): Promise<{ matches: Mat
     industry: client?.industry ?? null,
     profile,
   })
-  return { matches: matchCatalog(forTab(catalog, "weekly"), context, countryName), context }
+  return { matches: weeklyOrder(matchCatalog(forTab(catalog, "weekly"), context, countryName), context), context }
 }
 
 /**

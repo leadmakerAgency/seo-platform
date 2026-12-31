@@ -204,7 +204,7 @@ export function CatalogTable({
           )}
         </ToggleGroup>
         <Select value={cadence} onValueChange={(v) => setCadence(v as typeof cadence)}>
-          <SelectTrigger size="sm" className="w-[160px]" aria-label="One-time or weekly">
+          <SelectTrigger size="sm" className="w-[184px]" aria-label="One-time or weekly">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

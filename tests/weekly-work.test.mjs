@@ -10,7 +10,7 @@ import {
   weekMix,
   weekStart,
 } from "@/features/backlinks/links/week"
-import { forTab, matchCatalog, matchContext, weeklyMarks } from "@/features/backlinks/manual/match"
+import { forTab, matchCatalog, matchContext, weeklyMarks, weeklyOrder } from "@/features/backlinks/manual/match"
 import { cleanPitch, mailLink } from "@/features/backlinks/manual/pitch-text"
 
 const post = (o) => ({ id: "p", siteId: "s", status: "live", weekStart: "2026-12-28", liveOn: null, ...o })
@@ -121,6 +121,20 @@ test("a catalog site's relevance comes from the client's topics", () => {
   assert.equal(marks({ name: "Well", industries: ["wellness"] }).matches, "Related topic: wellness")
   assert.equal(marks({ name: "Anything" }).topicFit, 3)
   assert.equal(marks({ name: "Cars", industries: ["cars"] }).verdict, "avoid")
+})
+
+test("the weekly catalog lists related sites before general ones, and misfits last", () => {
+  const all = [
+    cat({ name: "Big general", priority: 3, authority: 90, benefits: ["ranking"] }),
+    cat({ name: "General", priority: 1 }),
+    cat({ name: "Related, small", priority: 1, industries: ["wellness"] }),
+    cat({ name: "Related, better", priority: 2, industries: ["skincare"] }),
+    cat({ name: "Cars", priority: 3, industries: ["cars"] }),
+  ]
+  assert.deepEqual(
+    weeklyOrder(matchCatalog(all, ctx, (c) => c), ctx).map((m) => m.site.name),
+    ["Related, better", "Related, small", "Big general", "General", "Cars"],
+  )
 })
 
 test("an email draft has no placeholders and opens safely in a mail program", () => {

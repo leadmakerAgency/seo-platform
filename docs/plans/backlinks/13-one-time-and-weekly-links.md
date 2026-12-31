@@ -761,8 +761,8 @@ live links counted.
 **Release B.** All three searches work with both tabs.
 
 **Built (2026-12-31).**
-- Database: `0131` and `0132` are live. **`0133` (the catalog data) is applied right after the deploy**: the
-  app before Phase 5 doesn't know Weekly rows and would offer them under One-time.
+- Database: `0131` to `0133` are live. `0133` (the catalog data) went in right after the deploy, because the
+  app before Phase 5 didn't know Weekly rows and would have offered them under One-time.
 - One-time: the Phase 3 columns, the contact panel with the email draft (`outreach-panel.tsx`,
   `pitch.ts`) and "Check it fits this client" in the add dialog.
 - Weekly (`links/components/manual-weekly.tsx`): This week (`week-view.tsx`, `post-sheet.tsx`), My sites,
@@ -775,6 +775,7 @@ live links counted.
 - Reddit, Quora and Pinterest can't be ticked in the catalog: "Choose a place" leads to Add by hand.
 - Only sites whose rules page we opened went in. Left out: theAsianparent (refuses automated visits),
   Reddit places and forums we couldn't open, and UK and Australian magazines (no client there yet).
+- Add from catalog lists sites about the client's subject first, then general ones (`weeklyOrder`).
 - Hardly any forum passed the tests; most new sites are magazines that take articles, often once or twice
   a month, not weekly. The searches and Add by hand must bring the topic places.
 - Until Phase 9 sets a target, the week shows only how many of its own lines are done.

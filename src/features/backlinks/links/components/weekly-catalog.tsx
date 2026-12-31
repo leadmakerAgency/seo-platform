@@ -40,7 +40,7 @@ export function WeeklyCatalog({
 }: {
   clientId: string
   clientName: string
-  /** Best first; `fit` is what the relevance will be once it's added. */
+  /** The most related first; `fit` is what the relevance will be once it's added. */
   rows: { match: Match; fit: number }[]
   /** Site → its state for this client, for sites already saved as a whole. */
   taken: Record<string, PostSiteStatus>

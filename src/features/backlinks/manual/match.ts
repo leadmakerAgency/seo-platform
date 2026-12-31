@@ -298,3 +298,12 @@ export function weeklyMarks(m: Match, ctx: MatchContext) {
     !m.fits ? "avoid" : s.verifiedAt && topicFit >= 4 && countryFit >= 4 && !s.warnings ? "post_here" : "ok"
   return { topicFit, countryFit, verdict, matches }
 }
+
+/**
+ * The weekly catalog's order: sites about the client's subject come before general platforms, however
+ * well known those are. Sites that are equally related keep the best-first order.
+ */
+export function weeklyOrder(matches: Match[], ctx: MatchContext): Match[] {
+  const fit = new Map(matches.map((m) => [m, weeklyMarks(m, ctx).topicFit]))
+  return [...matches].sort((a, b) => fit.get(b)! - fit.get(a)!)
+}
