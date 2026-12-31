@@ -42,6 +42,8 @@ export type PageSignals = {
   outbound: { total: number; dofollow: number; nofollow: number; sponsored: number; ugc: number }
   /** A robots nofollow on the page (meta or X-Robots-Tag): every link on it counts as nofollow. */
   pageNofollow: boolean
+  /** The page asks search engines not to list it (meta or X-Robots-Tag), so a link there is worth little. */
+  noindex: boolean
   /** Links that look like a way in: submit, add listing, join, contact, advertise, suggest… (≤ 12). */
   actionLinks: { url: string; label: string }[]
   hasForm: boolean
@@ -145,6 +147,7 @@ const empty = (status: FetchStatus, extra: Partial<PageSignals> = {}): PageSigna
   words: 0,
   outbound: { total: 0, dofollow: 0, nofollow: 0, sponsored: 0, ugc: 0 },
   pageNofollow: false,
+  noindex: false,
   actionLinks: [],
   hasForm: false,
   internalLinks: [],
@@ -196,7 +199,7 @@ export async function fetchPage(rawUrl: string): Promise<PageSignals> {
     if (type && !/html|xml/i.test(type)) return empty("not_html", { httpStatus: res.status, finalUrl })
     const html = await readCapped(res).catch(() => "")
     const robotsHeader = res.headers.get("x-robots-tag") ?? ""
-    return parseHtml(html, url, res.status, /nofollow|none/i.test(robotsHeader))
+    return parseHtml(html, url, res.status, robotsHeader)
   }
   return empty("error", { error: "Too many redirects." })
 }
@@ -221,14 +224,22 @@ const attr = (tag: string, name: string) => {
 const ACTION_WORDS =
   /\b(submit|add (your|a|my)? ?(business|company|listing|site|tool|product|agency)|get listed|list (your|my) (business|company)|claim (your|this)? ?(listing|business|profile)|suggest|nominate|apply|join|become a member|membership|contact|write for us|contribute|advertis|sponsor|partner with|pitch|get featured|request (a )?(review|listing))\b/i
 
+const NOFOLLOW = /\bnofollow\b|(^|[,\s])none([,\s]|$)/i
+const NOINDEX = /\bnoindex\b|(^|[,\s])none([,\s]|$)/i
+
 /** Parse HTML without dependencies: title, meta, language, main text and links. */
-export function parseHtml(html: string, base: URL, httpStatus: number, headerNofollow = false): PageSignals {
+export function parseHtml(html: string, base: URL, httpStatus: number, robotsHeader = ""): PageSignals {
   const head = html.slice(0, 200_000)
   const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1]
   const metaTags = head.match(/<meta\b[^>]*>/gi) ?? []
   const meta = (name: string) =>
     metaTags.map((t) => ((attr(t, "name") ?? attr(t, "property") ?? "").toLowerCase() === name ? attr(t, "content") : null)).find(Boolean) ?? null
-  const robots = meta("robots") ?? ""
+  // "none" means noindex and nofollow. A rule for one named bot ("otherbot: noindex") isn't for everyone.
+  const forAll = robotsHeader.split(",").filter((r) => !/^\s*(?!googlebot)[\w-]+\s*:/i.test(r) || /^\s*(max-|unavailable)/i.test(r))
+  const robots = [meta("robots"), meta("googlebot"), ...forAll]
+    .filter(Boolean)
+    .join(",")
+    .replace(/max-[\w-]+\s*:\s*[\w-]+/gi, "")
   const lang = /<html\b[^>]*\blang\s*=\s*["']?([a-zA-Z-]{2,12})/i.exec(head)?.[1]?.toLowerCase() ?? null
 
   const body = html
@@ -302,7 +313,8 @@ export function parseHtml(html: string, base: URL, httpStatus: number, headerNof
     text,
     words,
     outbound,
-    pageNofollow: headerNofollow || /nofollow|none/i.test(robots),
+    pageNofollow: NOFOLLOW.test(robots),
+    noindex: NOINDEX.test(robots),
     actionLinks,
     hasForm: /<form\b/i.test(body),
     internalLinks,

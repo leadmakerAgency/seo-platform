@@ -98,7 +98,14 @@ const pct = (v: number, total: number) => (total > 0 ? Math.round((v / total) * 
 function outcome(e: RunEntry): string[] {
   const c = e.counts
   const sl = c.shortlist as
-    | { review?: number; more?: number; hidden?: number; ai?: string; aiNote?: string | null }
+    | {
+        review?: number
+        more?: number
+        hidden?: number
+        weekly?: { suggested?: number; more?: number }
+        ai?: string
+        aiNote?: string | null
+      }
     | undefined
   const parts: string[] = []
   if (e.kind === "ai_visibility") {
@@ -128,7 +135,11 @@ function outcome(e: RunEntry): string[] {
     )
   }
   if (sl) {
-    parts.push(`${formatNumber(sl.review ?? 0)} to Review, ${formatNumber(sl.more ?? 0)} to More, ${formatNumber(sl.hidden ?? 0)} hidden`)
+    parts.push(
+      `${sl.weekly ? "One-time: " : ""}${formatNumber(sl.review ?? 0)} to review, ${formatNumber(sl.more ?? 0)} in More, ${formatNumber(sl.hidden ?? 0)} hidden`,
+    )
+    if (sl.weekly)
+      parts.push(`Weekly: ${formatNumber(sl.weekly.suggested ?? 0)} to review, ${formatNumber(sl.weekly.more ?? 0)} in More`)
     if (sl.ai && sl.ai !== "used") parts.push(`Claude's review skipped${sl.aiNote ? `: ${sl.aiNote}` : ""}`)
   }
   if (c.no_services) parts.push("no services in the business profile")

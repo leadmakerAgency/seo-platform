@@ -15,8 +15,8 @@ import { syncCountryLocations } from "@/features/rankings/locations"
 import { countryName, isCountryCode } from "@/lib/countries"
 import { countryShort } from "@/lib/format"
 import { regionCode, regionList } from "@/lib/regions"
-import { briefSchema, snapshotOf, type BriefInput } from "./brief"
-import { buildSearchPlan, SEARCH_COST, type PlanFootprint, type PlanPlace } from "./search-plan"
+import { briefSchema, snapshotOf, type BriefInput, type BriefSnapshot } from "./brief"
+import { buildSearchPlan, LOOKS_FOR, SEARCH_COST, type LooksFor, type PlanFootprint, type PlanPlace } from "./search-plan"
 import { DIRECTORY_TYPES, REJECT_REASONS, type DirectoryType, type RejectReason } from "./constants"
 import { processBacklinkRuns } from "./discovery"
 import { runStrengthCheck } from "./strength"
@@ -47,7 +47,7 @@ function dbError(error: { code?: string; message?: string } | null, fallback: st
 }
 
 /** The planned searches for the ticked places, from the saved brief (no side effects). */
-async function planFor(clientId: string, targetIds: string[]) {
+async function planFor(clientId: string, targetIds: string[], looksFor: LooksFor) {
   const supabase = await createSupabaseServerClient()
   const [{ data: briefRow }, { data: targets }, { data: fps }, { data: client }, { data: profile }] = await Promise.all([
     supabase.from("backlink_briefs").select("*").eq("client_id", clientId).maybeSingle(),
@@ -58,7 +58,7 @@ async function planFor(clientId: string, targetIds: string[]) {
       .in("id", targetIds.length ? targetIds : ["00000000-0000-0000-0000-000000000000"]),
     supabase
       .from("backlink_footprints")
-      .select("id, template, scope, reach, buyer, offering, site_type, priority")
+      .select("id, template, scope, reach, buyer, offering, site_type, priority, links")
       .eq("active", true),
     supabase.from("clients").select("industry").eq("id", clientId).maybeSingle(),
     supabase.from("client_business_profiles").select("services, primary_category").eq("client_id", clientId).maybeSingle(),
@@ -85,6 +85,7 @@ async function planFor(clientId: string, targetIds: string[]) {
     places,
     services,
     industry: profile?.primary_category ?? client?.industry ?? null,
+    looksFor,
   })
   return { brief, places, plan } as const
 }
@@ -95,6 +96,10 @@ export type PlanPreview = {
   groups: Record<string, number>
   perPlace: Record<string, number>
   dropped: number
+  /** Labels of ticked places that would get no search: too many places for one run. */
+  uncovered: string[]
+  /** What is thin in the setup, so the results would be weak (plan 13, 4.8 step 8). */
+  thin: string | null
   queries: { place: string; query: string; group: string }[]
 }
 
@@ -102,12 +107,13 @@ export type PlanPreview = {
 export async function previewSearchPlan(
   clientId: string,
   targetIds: string[],
+  looksFor: LooksFor = "both",
 ): Promise<{ ok: true; data: PlanPreview } | { ok: false; error: string }> {
   const denied = await guard("backlinks.discover")
   if (denied) return { ok: false, error: denied }
-  if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
+  if (!isUuid(clientId) || !LOOKS_FOR.includes(looksFor)) return { ok: false, error: "Unknown client." }
   const ids = [...new Set(targetIds)].filter(isUuid).slice(0, 25)
-  const r = await planFor(clientId, ids)
+  const r = await planFor(clientId, ids, looksFor)
   if ("error" in r) return { ok: false, error: r.error! }
   const labels = new Map(r.places.map((p) => [p.id, p.label]))
   return {
@@ -118,21 +124,38 @@ export async function previewSearchPlan(
       groups: r.plan.groups,
       perPlace: r.plan.perPlace,
       dropped: r.plan.dropped,
+      uncovered: r.plan.uncovered.map((id) => labels.get(id) ?? "").filter(Boolean),
+      thin: thinSetup(r.brief),
       queries: r.plan.queries.map((q) => ({ place: labels.get(q.target_id) ?? "", query: q.query, group: q.group })),
     },
   }
 }
 
+/** A thin setup gives weak results: say so before anything is spent. */
+function thinSetup(brief: BriefSnapshot): string | null {
+  const gaps = [
+    brief.core_topics.length < 2 ? "only one core topic" : null,
+    brief.audience.trim().length < 10 ? "nothing about who the buyers are" : null,
+  ].filter(Boolean)
+  return gaps.length ? gaps.join(" and ") : null
+}
+
 /** Find places: build the plan from the brief, the database checks and saves it (≤ 60). */
-export async function findPlaces(clientId: string, targetIds: string[]): Promise<ActionResult> {
+export async function findPlaces(
+  clientId: string,
+  targetIds: string[],
+  looksFor: LooksFor = "both",
+): Promise<ActionResult> {
   const denied = await guard("backlinks.discover")
   if (denied) return { ok: false, error: denied }
   if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
   const ids = [...new Set(targetIds)].filter(isUuid).slice(0, 25)
+  if (!LOOKS_FOR.includes(looksFor)) return { ok: false, error: "Choose what to look for." }
   if (ids.length === 0) return { ok: false, error: "Tick at least one place to search." }
   if (!hasDataForSeo() || !hasSupabaseSecretKey()) return { ok: false, error: NOT_CONNECTED }
-  const r = await planFor(clientId, ids)
+  const r = await planFor(clientId, ids, looksFor)
   if ("error" in r) return { ok: false, error: r.error! }
+  if (r.plan.uncovered.length) return { ok: false, error: "That's too many places for one search. Untick some." }
   if (r.plan.queries.length === 0) {
     return { ok: false, error: "Nothing to search with this brief. Check its topics and kinds of sites." }
   }
@@ -147,6 +170,7 @@ export async function findPlaces(clientId: string, targetIds: string[]): Promise
       query,
     })) as unknown as Json,
     p_brief_version: r.brief.version,
+    p_looks_for: looksFor,
   })
   if (error) return { ok: false, error: dbError(error, "Couldn't start the search. Try again.") }
   startJob()
@@ -154,7 +178,7 @@ export async function findPlaces(clientId: string, targetIds: string[]): Promise
   return { ok: true }
 }
 
-/** Redo the top 30 from the saved results with the current brief (AI review only, no searches). */
+/** Sort both top lists again from the saved results with the current brief (AI review only, no searches). */
 export async function rerankPlaces(clientId: string): Promise<ActionResult> {
   const denied = await guard("backlinks.discover")
   if (denied) return { ok: false, error: denied }

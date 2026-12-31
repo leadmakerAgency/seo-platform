@@ -1,7 +1,7 @@
 # 13 · One-time links, weekly links and the link report: master plan
 
-**Status:** version 2, 2026-12-31. **Phases 1 (database) and 2 (the two tabs) are built**;
-Phase 3 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
+**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs) and 3 (Standard Search) are built** (Phase 3's paid test is still open);
+Phase 4 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
 gets two tabs, **One-time** and **Weekly**.
 **Asked for by:** the client, in a video (transcript and 5 screenshots), 2026-12-31.
 **Builds on:** `08` (AI Search), `09` and `10` (Manual Search and catalog), `11` (competitor
@@ -603,7 +603,7 @@ Weekly tab opens empty with a helpful message.
 - To change in Phases 3 and 4: the empty Weekly text under Standard and AI says the search doesn't fill
   the list yet, and Find places and the run progress show only under One-time.
 
-### Phase 3 · Standard Search fills both tabs
+### Phase 3 · Standard Search fills both tabs (built 2026-12-31, paid test open)
 
 **A. Searching**
 1. The Find places window gets **Look for: Both · One-time · Weekly**.
@@ -651,6 +651,22 @@ in a top list, the Google cost is unchanged, and the AI part costs only a
 few cents more.
 
 **Release A.** The new layout is live and Standard Search fills both tabs.
+
+**Built (2026-12-31).**
+- Database: `0129_weekly_links_standard_search.sql` (footprints say which tab they fill, the run knows
+  what to look for, Re-rank fills both tabs).
+- Rules: `relevance.ts` (match with the setup, country, order), `search-plan.ts` (36 + 24),
+  `shortlist.ts` (review and both lists), `links/page-check.ts` (what the page showed).
+- Screens: `components/table-parts.tsx` (shared columns, filters, row menu) and
+  `components/standard-run.tsx` (Find places, Re-rank, progress and notices on both tabs).
+- Tests with made-up answers cover the search plan, the relevance rules and both lists. **Not tested yet
+  with a real search**: that costs up to about $0.36 for Google plus about $0.06.
+
+**Left for later phases.**
+- 4.8 step 5 (the relevance check on sites added by hand): Phase 5, Manual Search.
+- Search words suggested by AI from the buyer description: Phase 4. Today the searches use the topics,
+  services, industries and places in the setup.
+- The AI and Manual One-time tables get the new columns in Phases 4 and 5. Every Weekly table has them.
 
 ### Phase 4 · Shockwave AI Search fills both tabs
 

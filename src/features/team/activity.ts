@@ -338,7 +338,7 @@ export function describeActivity(entry: ActivityLike): string {
     case "backlink.ai_reviewed":
       return `${str(m.decision) === "approve" ? "approved" : str(m.decision) === "reject" ? "rejected" : "restored"} ${num(m.count) || 1} AI-found ${Number(m.count) === 1 ? "place" : "places"}`
     case "backlink.reranked":
-      return `re-ranked the backlink places: ${num(m.review) || 0} in the top 30`
+      return `re-ranked the backlink places: ${num(m.review) || 0} One-time and ${num(m.weekly) || 0} Weekly to review`
     case "backlink.target_removed":
       return `removed ${str(m.place) || "a place"} from the places for backlinks`
     case "backlink.discovery_finished": {

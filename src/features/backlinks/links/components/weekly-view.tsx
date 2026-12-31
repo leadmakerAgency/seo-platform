@@ -1,24 +1,26 @@
 "use client"
 
-import { ArrowUpRight, Check, Play, RotateCcw, Search, X } from "@/components/icons"
+import { ArrowUpRight, Check, GitCompareArrows, Play, RotateCcw, Search, X } from "@/components/icons"
 import { useMemo, useState, useTransition } from "react"
 import { toast } from "sonner"
 
 import { StatusTag } from "@/components/common/status"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { displayUrl, formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Strength } from "../../components/bits"
+import {
+  COLUMN_HELP,
+  HeadHelp,
+  ListFilter,
+  RELEVANCE_FILTERS,
+  RelevanceTag,
+  RowMenu,
+  type RowAction,
+} from "../../components/table-parts"
 import { REJECT_LABELS } from "../../constants"
-import { reviewWeeklySites, type WeeklyDecision } from "../actions"
+import { moveLinkKind, reviewWeeklySites, type WeeklyDecision } from "../actions"
 import {
   FOUND_IN_LABELS,
   POST_TYPE_LABELS,
@@ -70,6 +72,7 @@ export function WeeklyView({
 }) {
   const [query, setQuery] = useState("")
   const [type, setType] = useState<PostType | "all">("all")
+  const [relevance, setRelevance] = useState<(typeof RELEVANCE_FILTERS)[number] | "all">("all")
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [openId, setOpenId] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<string[] | null>(null)
@@ -84,6 +87,7 @@ export function WeeklyView({
       .filter(
         (s) =>
           (type === "all" || s.postTypes.includes(type)) &&
+          (relevance === "all" || relevanceBand(s.topicFit)?.label === relevance) &&
           (!q || s.name.toLowerCase().includes(q) || s.site.includes(q)),
       )
       .sort(
@@ -93,7 +97,7 @@ export function WeeklyView({
           (b.authority ?? -1) - (a.authority ?? -1) ||
           a.name.localeCompare(b.name),
       )
-  }, [sites, query, type, mode])
+  }, [sites, query, type, relevance, mode])
 
   const visible = rows.slice(0, shown)
   const ids = rows.filter((r) => selected.has(r.id)).map((r) => r.id)
@@ -123,6 +127,30 @@ export function WeeklyView({
     })
   }
 
+  function move(id: string) {
+    startTransition(async () => {
+      const r = await moveLinkKind("weekly", id)
+      if (!r.ok) toast.error(r.error)
+      else toast.success("Moved to One-time.")
+    })
+  }
+
+  function actionsFor(s: WeeklySite): RowAction[] {
+    if (s.status === "hidden" && s.filterReason === "blocked") return []
+    const out: RowAction[] = []
+    if (s.status !== "active" && s.status !== "paused")
+      out.push({ label: "Approve", icon: Check, run: () => decide([s.id], "approve") })
+    if (s.status === "paused") out.push({ label: "Post again", icon: Play, run: () => decide([s.id], "resume") })
+    if (s.status !== "rejected" && s.status !== "hidden")
+      out.push({ label: "Reject…", icon: X, run: () => setRejecting([s.id]) })
+    if (list === "more" && mode !== "manual")
+      out.push({ label: "Move to the top list", icon: RotateCcw, run: () => decide([s.id], "promote") })
+    // A topic place inside a big site has no One-time side.
+    if (s.spaceKey === "" && s.status !== "hidden")
+      out.push({ label: "Move to One-time", icon: GitCompareArrows, run: () => move(s.id) })
+    return out
+  }
+
   const waiting = list === "review" || list === "more"
   const back = list === "rejected" || list === "hidden"
 
@@ -143,21 +171,24 @@ export function WeeklyView({
             className="h-8 w-full rounded-lg border border-input bg-card pr-3 pl-8 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35"
           />
         </div>
-        {types.length > 1 && (
-          <Select value={type} onValueChange={(v) => setType(v as PostType | "all")}>
-            <SelectTrigger size="sm" className="w-48" aria-label="What to post">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Every kind of post</SelectItem>
-              {types.map((t) => (
-                <SelectItem key={t} value={t}>
-                  {POST_TYPE_LABELS[t]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+        <ListFilter
+          label="Relevance"
+          every="Every relevance"
+          value={relevance}
+          options={RELEVANCE_FILTERS.filter((r) => sites.some((s) => relevanceBand(s.topicFit)?.label === r)).map((r) => ({
+            value: r,
+            label: r,
+          }))}
+          onChange={setRelevance}
+        />
+        <ListFilter
+          label="What to post"
+          every="Every kind of post"
+          value={type}
+          options={types.map((t) => ({ value: t, label: POST_TYPE_LABELS[t] }))}
+          onChange={setType}
+          className="w-48"
+        />
         <p className="ml-auto text-[13px] text-muted-foreground tabular-nums">{siteCount(rows.length)}</p>
       </div>
 
@@ -196,7 +227,7 @@ export function WeeklyView({
       )}
 
       <div className="overflow-hidden rounded-lg border bg-card">
-        <div className="hidden items-center gap-3 bg-muted px-3 py-2 text-xs font-medium text-muted-foreground @3xl:grid @3xl:grid-cols-[1.25rem_minmax(0,1.5fr)_minmax(0,1fr)_5.5rem_7rem_5.5rem_minmax(0,1.3fr)]">
+        <div className="hidden items-center gap-3 bg-muted px-3 py-2 text-xs font-medium text-muted-foreground @3xl:grid @3xl:grid-cols-[1.25rem_minmax(0,1.5fr)_minmax(0,1fr)_5.5rem_6.5rem_6.5rem_minmax(0,1.3fr)_1.75rem]">
           {canWork ? (
             <Checkbox
               checked={allSelected}
@@ -208,11 +239,20 @@ export function WeeklyView({
             <span />
           )}
           <span>Site or topic place</span>
-          <span>What to post</span>
-          <span title="How closely the site's subject fits this client">Relevance</span>
-          <span title="DataForSEO Domain Rank, 0–100">Site strength</span>
-          <span title="Whether this is a good place to post">Verdict</span>
+          <span>
+            <HeadHelp help={COLUMN_HELP.whatToPost}>What to post</HeadHelp>
+          </span>
+          <span>
+            <HeadHelp help={COLUMN_HELP.relevance}>Relevance</HeadHelp>
+          </span>
+          <span>
+            <HeadHelp help={COLUMN_HELP.strength}>Site strength</HeadHelp>
+          </span>
+          <span>
+            <HeadHelp help={COLUMN_HELP.verdict}>Verdict</HeadHelp>
+          </span>
           <span>{list === "hidden" ? "Why hidden" : list === "rejected" ? "Why rejected" : "Why"}</span>
+          <span />
         </div>
         <ul className="divide-y">
           {visible.map((s) => (
@@ -226,6 +266,8 @@ export function WeeklyView({
               active={openId === s.id}
               onSelect={(on) => toggle(s.id, on)}
               onOpen={() => setOpenId(s.id)}
+              actions={canWork ? actionsFor(s) : []}
+              pending={pending}
             />
           ))}
           {rows.length === 0 && (
@@ -275,6 +317,8 @@ function Row({
   active,
   onSelect,
   onOpen,
+  actions,
+  pending,
 }: {
   site: WeeklySite
   list: WeeklyList
@@ -284,8 +328,9 @@ function Row({
   active: boolean
   onSelect: (on: boolean) => void
   onOpen: () => void
+  actions: RowAction[]
+  pending: boolean
 }) {
-  const relevance = relevanceBand(s.topicFit)
   const verdict = s.verdict ? VERDICT_META[s.verdict] : null
   const others = s.foundIn.filter((f) => f !== mode)
   const why =
@@ -297,7 +342,7 @@ function Row({
   return (
     <li
       className={cn(
-        "grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-3 py-2.5 text-sm hover:bg-muted/60 @3xl:grid-cols-[1.25rem_minmax(0,1.5fr)_minmax(0,1fr)_5.5rem_7rem_5.5rem_minmax(0,1.3fr)]",
+        "relative grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-3 py-2.5 text-sm hover:bg-muted/60 @3xl:grid-cols-[1.25rem_minmax(0,1.5fr)_minmax(0,1fr)_5.5rem_6.5rem_6.5rem_minmax(0,1.3fr)_1.75rem]",
         (selected || active) && "bg-brand-soft hover:bg-brand-soft",
       )}
     >
@@ -311,7 +356,7 @@ function Row({
       ) : (
         <span />
       )}
-      <div className="flex min-w-0 flex-col items-start gap-0.5">
+      <div className="flex min-w-0 flex-col items-start gap-0.5 pr-8 @3xl:pr-0">
         <button
           type="button"
           onClick={onOpen}
@@ -356,11 +401,7 @@ function Row({
       <span className="col-start-2 flex flex-wrap items-center gap-x-4 gap-y-1 @3xl:contents">
         <span>
           <NarrowLabel>Relevance</NarrowLabel>
-          {relevance ? (
-            <StatusTag tone={relevance.tone}>{relevance.label}</StatusTag>
-          ) : (
-            <span className="text-[13px] text-muted-foreground">Not checked</span>
-          )}
+          <RelevanceTag fit={s.topicFit} />
         </span>
         <span>
           <NarrowLabel>Strength</NarrowLabel>
@@ -369,7 +410,14 @@ function Row({
         <span>
           <NarrowLabel>Verdict</NarrowLabel>
           {verdict ? (
-            <StatusTag tone={verdict.tone}>{verdict.label}</StatusTag>
+            <>
+              <StatusTag tone={verdict.tone}>{verdict.label}</StatusTag>
+              {!s.checkedPage && list === "review" && (
+                <span className="ml-1.5 text-xs text-muted-foreground @3xl:ml-0 @3xl:mt-0.5 @3xl:block">
+                  Page not checked yet
+                </span>
+              )}
+            </>
           ) : (
             <span className="text-[13px] text-muted-foreground">Not checked</span>
           )}
@@ -378,6 +426,9 @@ function Row({
       <p className="col-start-2 line-clamp-3 text-[13px] text-muted-foreground @3xl:col-start-auto">
         {why ?? "—"}
       </p>
+      <span className="absolute top-1.5 right-2 @3xl:static @3xl:-my-0.5 @3xl:justify-self-end">
+        <RowMenu name={s.name} actions={actions} disabled={pending} />
+      </span>
     </li>
   )
 }

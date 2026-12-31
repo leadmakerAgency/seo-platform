@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server"
 import type { RejectReason } from "../constants"
 import { displayHost } from "../site-key"
 import type { LinksKind, PostSiteStatus, PostType, SearchMode } from "./constants"
+import type { Evidence } from "./page-check"
 
 /** Reads for the One-time and Weekly tabs. Everything goes through RLS (VAs see only their clients). */
 
@@ -27,7 +28,11 @@ export type WeeklySite = {
   rejectReason: RejectReason | null
   rejectNote: string | null
   topicFit: number | null
+  countryFit: number | null
   verdict: string | null
+  /** The page was opened once; until then the verdict comes from the search result alone. */
+  checkedPage: boolean
+  evidence: Evidence[]
   matches: string | null
   why: string | null
   rulesNote: string | null
@@ -47,7 +52,7 @@ export async function getWeeklySites(clientId: string): Promise<WeeklySite[]> {
     supabase
       .from("backlink_post_sites")
       .select(
-        "id, status, space_name, space_key, space_url, post_types, found_in, rank_standard, rank_ai, filter_reason, reject_reason, reject_note, topic_fit, verdict, matches, why, rules_note, rules_url, notes, found_url, created_at, directory:directories!inner(name, site_key, authority, authority_status, spam_score)",
+        "id, status, space_name, space_key, space_url, post_types, found_in, rank_standard, rank_ai, filter_reason, reject_reason, reject_note, topic_fit, country_fit, verdict, checked_page, evidence, matches, why, rules_note, rules_url, notes, found_url, created_at, directory:directories!inner(name, site_key, authority, authority_status, spam_score)",
       )
       .eq("client_id", clientId)
       .order("created_at", { ascending: false })
@@ -82,7 +87,10 @@ export async function getWeeklySites(clientId: string): Promise<WeeklySite[]> {
       rejectReason: r.reject_reason,
       rejectNote: r.reject_note,
       topicFit: r.topic_fit,
+      countryFit: r.country_fit,
       verdict: r.verdict,
+      checkedPage: r.checked_page,
+      evidence: Array.isArray(r.evidence) ? (r.evidence as unknown as Evidence[]) : [],
       matches: r.matches,
       why: r.why,
       rulesNote: r.rules_note,

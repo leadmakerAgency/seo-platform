@@ -120,7 +120,17 @@ const words = (s: string) =>
     .trim()
 const has = (hay: string, needle: string) => needle.length > 1 && ` ${hay} `.includes(` ${needle} `)
 
-export function classify(row: ResultRow, sk: SiteKey, ctx: ClassifyContext): Classified {
+/**
+ * `links`: what the search was looking for. A Weekly search wants articles, forums and company
+ * blogs, so the rules that hide those don't apply; documents, excluded words, own site, other
+ * clients, blocked sites, competitors and other states stay hidden for both.
+ */
+export function classify(
+  row: ResultRow,
+  sk: SiteKey,
+  ctx: ClassifyContext,
+  links: "onetime" | "weekly" = "onetime",
+): Classified {
   const path = (() => {
     try {
       return new URL(row.url).pathname.toLowerCase()
@@ -186,6 +196,7 @@ export function classify(row: ResultRow, sk: SiteKey, ctx: ClassifyContext): Cla
   if (ctx.competitorDomains.has(sk.domain) || ctx.competitorDomains.has(sk.host))
     return hide("competitor")
   if (otherState) return hide("other_state")
+  if (links === "weekly") return { type, filterReason: null, isLocal }
   const directoryish = DIRECTORY_WORDS.test(text) || type !== "other"
   const serviceWord = ctx.serviceTerms.some(
     (t) => has(title, words(t)) || hostWords.replace(/ /g, "").includes(words(t).replace(/ /g, "")),

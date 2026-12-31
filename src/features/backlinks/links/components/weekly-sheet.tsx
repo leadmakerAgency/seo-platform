@@ -160,6 +160,33 @@ export function WeeklySheet({
                 </Fact>
               </dl>
 
+              {s.verdict && (
+                <section className="flex flex-col gap-1.5">
+                  <h3 className="text-[13px] font-medium">The page</h3>
+                  {s.checkedPage && s.evidence.length > 0 ? (
+                    <ul className="flex flex-col gap-1">
+                      {s.evidence.map((e) => (
+                        <li key={e.test} className="flex items-start gap-2">
+                          {e.ok === false ? (
+                            <X className="mt-0.5 size-4 shrink-0 text-danger" aria-label="No" />
+                          ) : e.ok ? (
+                            <Check className="mt-0.5 size-4 shrink-0 text-success" aria-label="Yes" />
+                          ) : (
+                            <span className="w-4 shrink-0 text-center text-muted-foreground" aria-hidden>
+                              –
+                            </span>
+                          )}
+                          <span>{e.note}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-muted-foreground">
+                      Page not checked yet. Open it and check that posts are public and links show before you approve.
+                    </p>
+                  )}
+                </section>
+              )}
               {(s.why || s.matches) && (
                 <section className="flex flex-col gap-1.5">
                   <h3 className="text-[13px] font-medium">Why it was chosen</h3>

@@ -19,8 +19,9 @@ import {
 import { onlyLocal, snapshotOf } from "./brief"
 import { cleanTerm, normQuery } from "./footprints"
 import { ruleScore, topicMatch } from "./scoring"
-import { applyShortlist } from "./shortlist"
-import { registrableDomain, siteKeyOf, type SiteKey } from "./site-key"
+import { spaceOf } from "./links/space"
+import { applyShortlist, type FoundSpace } from "./shortlist"
+import { displayHost, registrableDomain, siteKeyOf, type SiteKey } from "./site-key"
 
 /**
  * "Find places" (docs/plans/backlinks/02-find-places.md). One run per client at a time,
@@ -413,6 +414,56 @@ async function inChunks<T>(
   return out
 }
 
+/** Topic places inside big sites (a subreddit, a Quora Space, a Facebook group…), once each. */
+function collectSpaces(rows: { query: string; targetId: string | null; item: OrganicRow; sk: SiteKey }[]): FoundSpace[] {
+  const out = new Map<string, FoundSpace>()
+  for (const { query, targetId, item, sk } of rows) {
+    const space = spaceOf(item.url)
+    if (!space) continue
+    const f = out.get(space.key) ?? {
+      space,
+      sk,
+      title: item.title,
+      snippet: item.desc,
+      url: item.url,
+      bestPosition: item.p,
+      queries: [],
+      targetIds: [],
+    }
+    if (item.p < f.bestPosition) Object.assign(f, { title: item.title, snippet: item.desc, url: item.url, bestPosition: item.p })
+    if (!f.queries.includes(query)) f.queries.push(query)
+    if (targetId && !f.targetIds.includes(targetId)) f.targetIds.push(targetId)
+    out.set(space.key, f)
+  }
+  return [...out.values()]
+}
+
+/** For Re-rank: the topic places in the client's saved results, so no new search is needed. */
+async function savedSpaces(db: Db, clientId: string): Promise<FoundSpace[]> {
+  const { data: queries } = await db
+    .from("backlink_run_queries")
+    .select("query, target_id, cache_id")
+    .eq("client_id", clientId)
+    .in("status", ["done", "cached"])
+    .not("cache_id", "is", null)
+    .order("done_at", { ascending: false })
+    .limit(300)
+  const byCache = new Map((queries ?? []).map((q) => [q.cache_id!, q]))
+  const saved = await inChunks([...byCache.keys()], 25, async (chunk) => {
+    const { data } = await db.from("serp_result_cache").select("id, items").in("id", chunk)
+    return data ?? []
+  })
+  return collectSpaces(
+    saved.flatMap((c) => {
+      const q = byCache.get(c.id)!
+      return ((c.items ?? []) as unknown as OrganicRow[]).flatMap((item) => {
+        const sk = item?.url ? siteKeyOf(item.url) : null
+        return sk ? [{ query: q.query, targetId: q.target_id, item, sk }] : []
+      })
+    }),
+  )
+}
+
 export async function runDiscovery(db: Db, run: Run): Promise<void> {
   const counts: Rec = { ...(run.counts as Rec) }
   let ctx: Context | null = null
@@ -448,10 +499,10 @@ export async function runDiscovery(db: Db, run: Run): Promise<void> {
       matchText: ctx.matchText,
     }
 
-    // Re-rank: no searches, just the top 30 again with the current brief.
+    // Re-rank: no searches, both top lists again from the saved results with the current brief.
     if (run.kind === "rerank") {
       await step(4)
-      const sl = await applyShortlist(db, run, brief, shortlistCtx)
+      const sl = await applyShortlist(db, run, brief, shortlistCtx, await savedSpaces(db, run.client_id))
       counts.shortlist = sl
       const cost = await runCost(db, run.id)
       await db
@@ -470,7 +521,7 @@ export async function runDiscovery(db: Db, run: Run): Promise<void> {
         actor_id: run.created_by,
         client_id: run.client_id,
         action: "backlink.reranked",
-        meta: { review: sl.review, more: sl.more, hidden: sl.hidden, ai: sl.ai } as Json,
+        meta: { review: sl.review, more: sl.more, hidden: sl.hidden, weekly: sl.weekly.suggested, ai: sl.ai } as Json,
       })
       return
     }
@@ -619,11 +670,20 @@ export async function runDiscovery(db: Db, run: Run): Promise<void> {
       ]),
     )
 
+    const { data: footprints } = await db.from("backlink_footprints").select("id, links")
+    const weeklyFootprints = new Set((footprints ?? []).filter((f) => f.links === "weekly").map((f) => f.id))
+
+    // A subreddit or a group is a weekly place of its own, not the whole of Reddit or Facebook.
+    const spaces = collectSpaces(rows.map((r) => ({ query: r.q.query, targetId: r.q.target_id, item: r.item, sk: r.sk })))
+    counts.topic_places = spaces.length
+
     const places = new Map<string, Found>()
     for (const { q, item, sk } of rows) {
+      if (spaceOf(item.url)) continue
       const place = placeOf(ctx, q.target_id)
-      const c = classify(item, sk, contexts.get(place.id)!)
-      const p =
+      const lookingFor = q.footprint_id && weeklyFootprints.has(q.footprint_id) ? "weekly" : "onetime"
+      const c = classify(item, sk, contexts.get(place.id)!, lookingFor)
+      const p: Found =
         places.get(sk.siteKey) ??
         ({
           sk,
@@ -656,6 +716,7 @@ export async function runDiscovery(db: Db, run: Run): Promise<void> {
         p.foundSnippet = item.desc
       }
       const prev = p.hits.get(q.id)
+      p.name ??= item.n ?? null
       if (!prev || item.p < prev.position) {
         p.hits.set(q.id, {
           query_id: q.id,
@@ -696,7 +757,8 @@ export async function runDiscovery(db: Db, run: Run): Promise<void> {
       site_key: p.sk.siteKey,
       domain: p.sk.domain,
       rank_target: p.sk.rankTarget,
-      name: (p.foundTitle ?? p.sk.siteKey).split(/\s[|\-–—:]\s/)[0]?.slice(0, 120) || p.sk.siteKey,
+      // Google's own name for the site; a page title is not a name. The review corrects it if needed.
+      name: p.name ?? displayHost(p.sk.siteKey),
       type: p.type,
       geo_scope: p.localPlace ? "city" : "unknown",
       country_code: p.localPlace?.countryIso ?? null,
@@ -739,9 +801,9 @@ export async function runDiscovery(db: Db, run: Run): Promise<void> {
     counts.new = fresh
     counts.known = known
 
-    // 5b. The top 30 (rules, site strength, Claude's review) and the Basics.
+    // 5b. Both top lists (rules, Claude's review, site strength, one look at weekly pages) and the Basics.
     await step(5, { counts: counts as Json })
-    counts.shortlist = await applyShortlist(db, run, brief, shortlistCtx)
+    counts.shortlist = await applyShortlist(db, run, brief, shortlistCtx, spaces)
 
     // 6. Done.
     const cost = await runCost(db, run.id)

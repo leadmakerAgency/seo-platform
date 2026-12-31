@@ -29,6 +29,8 @@ export type OrganicRow = {
   desc: string | null
   /** The site's domain as Google showed it (kept since goto links hide it in the url). */
   d?: string | null
+  /** The site's name as Google shows it above the result. */
+  n?: string | null
 }
 
 /** Live searches that resolve goto links can take up to 260 s at DataForSEO. */
@@ -144,6 +146,7 @@ export async function googleOrganicLive(db: Db, s: LiveSearch, ctx: Ctx): Promis
         title: str(raw.title)?.slice(0, 300) ?? null,
         desc: str(raw.description)?.slice(0, 600) ?? null,
         d: hostOf(str(raw.domain)),
+        n: str(raw.website_name)?.slice(0, 120) ?? null,
       })
     } else if (raw.type === "local_pack") {
       const link = str(raw.url)

@@ -56,7 +56,7 @@ export const FILTER_LABELS: Record<FilterReason, string> = {
   pdf: "A document, not a site",
   ai_rejected: "Not a fit (Claude's review)",
   excluded_term: "Excluded by the brief",
-  not_relevant: "Not related to this client",
+  not_relevant: "Not related enough to this client",
   moved: "Moved to Weekly",
 }
 
@@ -72,6 +72,45 @@ export const REJECT_LABELS: Record<RejectReason, string> = {
 }
 
 export const REJECT_REASONS = Object.keys(REJECT_LABELS) as RejectReason[]
+
+/** What to do to get a One-time link (backlink_opportunities.what_to_do). */
+export const WHAT_TO_DO_LABELS = {
+  submit_listing: "Submit a listing",
+  claim_profile: "Claim profile",
+  join: "Join",
+  ask_to_be_added: "Ask to be added",
+  pitch_article: "Pitch an article",
+  be_a_guest: "Be a guest",
+  paid_listing: "Paid listing",
+} as const
+export type WhatToDo = keyof typeof WHAT_TO_DO_LABELS
+export const WHAT_TO_DO = Object.keys(WHAT_TO_DO_LABELS) as WhatToDo[]
+
+/** The usual step for a kind of site, when no review has said it yet. */
+const USUAL_STEP: Partial<Record<DirectoryType, WhatToDo>> = {
+  business_directory: "submit_listing",
+  industry_directory: "submit_listing",
+  maps: "claim_profile",
+  marketplace: "submit_listing",
+  aggregator: "submit_listing",
+  review_site: "claim_profile",
+  social: "claim_profile",
+  chamber: "join",
+  association: "join",
+  community: "join",
+  news_blog: "pitch_article",
+  guest_post: "pitch_article",
+  podcast: "be_a_guest",
+  sponsorship: "paid_listing",
+  resource_page: "ask_to_be_added",
+}
+export const stepFor = (said: string | null, type: DirectoryType): WhatToDo | null =>
+  WHAT_TO_DO.find((w) => w === said) ?? USUAL_STEP[type] ?? null
+
+export type CostKind = "free" | "paid" | "unknown"
+/** What someone checked, else what the step itself says. */
+export const costOf = (saved: string, step: WhatToDo | null): CostKind =>
+  saved === "free" || saved === "paid" ? saved : step === "paid_listing" ? "paid" : "unknown"
 
 export const COST_LABELS: Record<string, string> = {
   free: "Free",
@@ -112,7 +151,7 @@ export function spamBand(spam: number | null): Band | null {
 export const TABS = ["review", "more", "basics", "approved", "rejected", "hidden"] as const
 export type Tab = (typeof TABS)[number]
 
-/** Review holds at most this many searched places at once (the top 30). */
+/** Review holds at most this many searched places at once. */
 export const REVIEW_CAP = 30
 
 /** Which tab a place shows in. Basics: core listings and the brief's trusted sites. */
@@ -126,7 +165,7 @@ export function tabOf(p: { status: OpportunityStatus; source: string }): Tab {
 }
 
 export const TAB_LABELS: Record<Tab, string> = {
-  review: "Top 30 to review",
+  review: "Up to 30 to review",
   more: "More",
   basics: "Basics",
   approved: "Approved",

@@ -4,9 +4,19 @@ import type { ReactNode } from "react"
 
 import { StatStrip, type StatItem } from "@/components/common/stat-strip"
 import { Button } from "@/components/ui/button"
+import { formatNumber } from "@/lib/format"
 import { can, type AppRole } from "@/lib/roles"
 import { BacklinksHeader } from "../../components/backlinks-header"
 import { linksHref, MODE_META, type Mode } from "../../components/mode-tabs"
+import {
+  HowItWorks,
+  StandardFindButton,
+  StandardRunActions,
+  StandardRunStatus,
+  type StandardRunProps,
+} from "../../components/standard-run"
+import { getRunState, type RunState } from "../../queries"
+import type { BacklinkSetup } from "../../setup"
 import { isWeeklyList, listsOf, WEEKLY_LIST_LABELS, weeklyListOf, type WeeklyList } from "../constants"
 import { getWeeklySites, type WeeklySite } from "../queries"
 import { AddWeeklySiteButton } from "./weekly-dialogs"
@@ -33,7 +43,8 @@ const NOTES: Partial<Record<WeeklyList, string>> = {
 }
 
 type Props = {
-  client: { id: string; name: string }
+  client: { id: string; name: string; stage: string }
+  setup: BacklinkSetup
   member: { role: AppRole }
   mode: Mode
   /** ?tab= from the URL. */
@@ -44,7 +55,11 @@ type Props = {
 }
 
 export async function WeeklyTab(props: Props) {
-  return <WeeklyTabContent {...props} sites={await getWeeklySites(props.client.id)} />
+  const [sites, run] = await Promise.all([
+    getWeeklySites(props.client.id),
+    props.mode === "standard" ? getRunState(props.client.id) : null,
+  ])
+  return <WeeklyTabContent {...props} sites={sites} run={run} />
 }
 
 export function WeeklyTabContent({
@@ -55,7 +70,10 @@ export function WeeklyTabContent({
   base,
   chrome,
   sites,
-}: Props & { sites: WeeklySite[] }) {
+  setup,
+  run,
+}: Props & { sites: WeeklySite[]; run: RunState | null }) {
+  const controls: StandardRunProps | null = run && { client, role: member.role, setup, run }
   const canWork = can(member.role, "backlinks.weekly")
   const rows = sites.flatMap((site) => {
     const list = weeklyListOf(site, mode)
@@ -69,6 +87,7 @@ export function WeeklyTabContent({
   const href = (l: WeeklyList) => `${linksHref(base, mode, "weekly")}&tab=${l}`
   const label = (l: WeeklyList) => (mode === "manual" && l === "more" ? "To decide" : WEEKLY_LIST_LABELS[l])
 
+  const waiting = count("review")
   const stats: StatItem[] = lists.map((l) => ({
     key: l,
     label: label(l),
@@ -83,7 +102,9 @@ export function WeeklyTabContent({
           : l === "more"
             ? undefined
             : NOTES[l]
-        : NOTES[l],
+        : l === "review" && waiting > 0
+          ? `${formatNumber(waiting)} worth your time, best first`
+          : NOTES[l],
   }))
 
   return (
@@ -91,9 +112,16 @@ export function WeeklyTabContent({
       <BacklinksHeader
         clientName={client.name}
         description={DESCRIPTION[mode]}
-        actions={mode === "manual" && canWork ? <AddWeeklySiteButton clientId={client.id} /> : null}
+        actions={
+          controls ? (
+            <StandardRunActions {...controls} />
+          ) : mode === "manual" && canWork ? (
+            <AddWeeklySiteButton clientId={client.id} />
+          ) : null
+        }
       />
       {chrome}
+      {controls && <StandardRunStatus {...controls} />}
 
       {rows.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed p-5 text-sm">
@@ -103,10 +131,15 @@ export function WeeklyTabContent({
             <p className="max-w-[68ch] text-muted-foreground">
               {mode === "manual"
                 ? "Add a site or a topic place where this client can post again and again: a forum about its subject, a subreddit, a Quora Space, a Pinterest board, a blog that takes articles."
-                : `${MODE_META[mode].label} doesn't fill this list yet: what it finds goes to One-time. If a place there takes new posts again and again, open it and choose Move to Weekly.`}
+                : mode === "standard"
+                  ? "Find places searches Google for forums, subreddits, groups, Quora Spaces and blogs about the client's topics. Up to 30 that match the setup land here with a reason each."
+                  : `${MODE_META[mode].label} doesn't fill this list yet: what it finds goes to One-time. If a place there takes new posts again and again, open it and choose Move to Weekly.`}
             </p>
           </div>
-          {canWork &&
+          {controls ? (
+            <StandardFindButton {...controls} />
+          ) : (
+            canWork &&
             (mode === "manual" ? (
               <AddWeeklySiteButton clientId={client.id} />
             ) : (
@@ -115,7 +148,8 @@ export function WeeklyTabContent({
                   Add one by hand
                 </Link>
               </Button>
-            ))}
+            ))
+          )}
         </div>
       ) : (
         <>
@@ -128,6 +162,7 @@ export function WeeklyTabContent({
             mode={mode}
             canWork={canWork}
           />
+          {controls && <HowItWorks />}
         </>
       )}
     </>

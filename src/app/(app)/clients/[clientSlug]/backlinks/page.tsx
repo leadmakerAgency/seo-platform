@@ -104,8 +104,9 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   if (links === "weekly") {
     return (
       <WeeklyTab
-        client={{ id: client.id, name: client.name }}
+        client={{ id: client.id, name: client.name, stage: client.stage }}
         member={{ role: member.role }}
+        setup={setup}
         mode={mode}
         tab={one(search.tab)}
         base={base}

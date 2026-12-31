@@ -31,19 +31,21 @@ import {
   FILTER_LABELS,
   REJECT_LABELS,
   TYPE_LABELS,
+  WHAT_TO_DO_LABELS,
   type DirectoryType,
 } from "../constants"
 import { MoveKindButton } from "../links/components/move-button"
 import type { Place } from "../queries"
 import { CheckStrengthButton, RejectDialog } from "./backlink-dialogs"
 import { formatDay, Spam, Strength, TypeTag } from "./bits"
+import { RelevanceTag } from "./table-parts"
 
 const STATUS_TAG: Record<
   Place["status"],
   { label: string; tone: "warning" | "success" | "danger" | "neutral" }
 > = {
   pending_review: { label: "Pending review", tone: "warning" },
-  reserve: { label: "More (outside the top 30)", tone: "neutral" },
+  reserve: { label: "More (outside the top list)", tone: "neutral" },
   approved: { label: "Approved", tone: "success" },
   rejected: { label: "Rejected", tone: "danger" },
   filtered: { label: "Hidden", tone: "neutral" },
@@ -151,6 +153,19 @@ export function PlaceSheet({
                 </p>
               )}
 
+              <dl className="grid grid-cols-3 gap-x-4 gap-y-3 rounded-lg border p-3">
+                {[
+                  { label: "What to do", value: place.whatToDo ? WHAT_TO_DO_LABELS[place.whatToDo] : "Not sure" },
+                  { label: "Relevance", value: <RelevanceTag fit={place.aiFit} /> },
+                  { label: "Cost", value: COST_LABELS[place.cost] },
+                ].map((x) => (
+                  <div key={x.label} className="flex flex-col gap-1">
+                    <dt className="text-xs text-muted-foreground">{x.label}</dt>
+                    <dd className="text-[13px]">{x.value}</dd>
+                  </div>
+                ))}
+              </dl>
+
               <section className="flex flex-col gap-2">
                 <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                   Site strength
@@ -193,12 +208,12 @@ export function PlaceSheet({
                   <div className="rounded-lg border bg-muted/40 px-3 py-2">
                     <p>{place.aiReason}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      Claude&apos;s review{place.aiFit !== null ? ` · fit ${place.aiFit} of 5` : ""}
-                      {place.shortlistRank ? ` · #${place.shortlistRank} of the top 30` : ""}
+                      Claude&apos;s review{place.matches ? ` · ${place.matches}` : ""}
+                      {place.shortlistRank ? ` · #${place.shortlistRank} in the top list` : ""}
                     </p>
                   </div>
                 )}
-                {place.matchedTopic && (
+                {!place.matches && place.matchedTopic && (
                   <p className="text-muted-foreground">Matches the topic &ldquo;{place.matchedTopic}&rdquo;.</p>
                 )}
                 {place.source === "brief" && (

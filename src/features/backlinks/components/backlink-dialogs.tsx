@@ -23,13 +23,16 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { checkSiteStrength, findPlaces, previewSearchPlan, rerankPlaces, reviewPlaces, type PlanPreview } from "../actions"
 import { REJECT_LABELS, REJECT_REASONS, type RejectReason } from "../constants"
 import type { Target } from "../queries"
+import type { LooksFor } from "../search-plan"
 import { formatDayTime, usd } from "./bits"
+import { OpenSetupLink } from "./setup-sheet"
 
 function WithReason({ reason, children }: { reason: string | null; children: ReactNode }) {
   if (!reason) return <>{children}</>
@@ -46,8 +49,8 @@ function WithReason({ reason, children }: { reason: string | null; children: Rea
 }
 
 /**
- * Find places: pick which of the client's places to search. The server builds the exact
- * searches from the strategy brief and shows them with the cost before anything is spent.
+ * Find places: pick what to look for and which of the client's places to search. The server builds
+ * the exact searches from the strategy brief and shows them with the cost before anything is spent.
  * The database checks the same limits (24 h per place, 60 searches a run).
  */
 export function FindPlacesButton({
@@ -64,6 +67,7 @@ export function FindPlacesButton({
   variant?: "default" | "outline"
 }) {
   const [open, setOpen] = useState(false)
+  const [looksFor, setLooksFor] = useState<LooksFor>("both")
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [plan, setPlan] = useState<PlanPreview | null>(null)
   const [planError, setPlanError] = useState<string | null>(null)
@@ -80,14 +84,15 @@ export function FindPlacesButton({
         ? "Every place was searched in the last 24 hours."
         : null)
 
-  function load(ids: Set<string>) {
+  function load(ids: Set<string>, kind: LooksFor = looksFor) {
     setPicked(ids)
+    setLooksFor(kind)
     if (ids.size === 0) {
       setPlan(null)
       return
     }
     startLoading(async () => {
-      const r = await previewSearchPlan(clientId, [...ids])
+      const r = await previewSearchPlan(clientId, [...ids], kind)
       if (!r.ok) {
         setPlanError(r.error)
         setPlan(null)
@@ -105,17 +110,19 @@ export function FindPlacesButton({
   }
 
   const count = plan?.count ?? 0
-  const tooMany = (plan?.dropped ?? 0) > 0 || count > maxSearches
+  const weekly = plan?.groups.weekly ?? 0
+  const uncovered = plan?.uncovered ?? []
+  const tooMany = uncovered.length > 0 || count > maxSearches
 
   function start() {
     startTransition(async () => {
-      const r = await findPlaces(clientId, [...picked])
+      const r = await findPlaces(clientId, [...picked], looksFor)
       if (!r.ok) {
         toast.error(r.error)
         return
       }
       setOpen(false)
-      toast.success("Searching Google now. The top 30 appear here in a few minutes.")
+      toast.success("Searching Google now. The results appear here in a few minutes.")
     })
   }
 
@@ -125,6 +132,7 @@ export function FindPlacesButton({
     service: "service searches",
     buyer: "buyer searches",
     industry: "industry searches",
+    weekly: "searches for places to post",
   }
 
   return (
@@ -140,10 +148,37 @@ export function FindPlacesButton({
           <DialogHeader>
             <DialogTitle>Find places</DialogTitle>
             <DialogDescription>
-              Google is searched from each ticked place with searches built from the strategy brief.
-              The best 30 results go to Review with a reason each; the rest go to More.
+              Google is searched from each ticked place, and every search names one of the client&apos;s
+              topics, services or places. Only sites that match the setup are suggested, up to 30 in each tab.
             </DialogDescription>
           </DialogHeader>
+          {plan?.thin && (
+            <p className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-sm">
+              The setup has {plan.thin}, so the results may be weak.{" "}
+              <span onClick={() => setOpen(false)}>
+                <OpenSetupLink step="brief">Add more to the setup</OpenSetupLink>
+              </span>
+            </p>
+          )}
+          <Field orientation="horizontal" className="flex-wrap gap-x-3 gap-y-1.5">
+            <FieldLabel id="looks-for" className="w-auto flex-none">
+              Look for
+            </FieldLabel>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              spacing={0}
+              aria-labelledby="looks-for"
+              value={looksFor}
+              disabled={pending}
+              onValueChange={(v) => v && load(picked, v as LooksFor)}
+            >
+              <ToggleGroupItem value="both">Both</ToggleGroupItem>
+              <ToggleGroupItem value="onetime">One-time</ToggleGroupItem>
+              <ToggleGroupItem value="weekly">Weekly</ToggleGroupItem>
+            </ToggleGroup>
+          </Field>
           <ul className="flex max-h-[30svh] flex-col divide-y overflow-y-auto rounded-lg border">
             {active.map((t) => {
               const blocked = Boolean(t.searchableAt)
@@ -196,12 +231,15 @@ export function FindPlacesButton({
               <>
                 <p className="tabular-nums">
                   {tooMany
-                    ? `That's more than ${maxSearches} searches. Untick a place.`
-                    : `${formatNumber(count)} Google searches, at most ${usd(plan.cost)}, plus about $0.03 for site strength and under $0.01 for Claude's review. Searches run lately for the same place are free.`}
+                    ? uncovered.length
+                      ? `Too many places for one search: ${uncovered.slice(0, 3).join(", ")}${uncovered.length > 3 ? ` and ${uncovered.length - 3} more` : ""} would get none. Untick some.`
+                      : `That's more than ${maxSearches} searches. Untick a place.`
+                    : `${formatNumber(count)} Google searches, at most ${usd(plan.cost)}, plus about $0.03 for site strength and about $0.03 for Claude's review. Searches run lately for the same place are free.`}
                 </p>
                 <p className="text-xs">
+                  {looksFor === "both" && `${count - weekly} for One-time, ${weekly} for Weekly: `}
                   {Object.entries(plan.groups)
-                    .filter(([, n]) => n > 0)
+                    .filter(([g, n]) => n > 0 && !(looksFor === "both" && g === "weekly"))
                     .map(([g, n]) => `${n} ${GROUP_LABELS[g] ?? g}`)
                     .join(" · ")}
                   {" · "}
@@ -209,14 +247,31 @@ export function FindPlacesButton({
                     {showAll ? "Hide the searches" : "See every search"}
                   </button>
                 </p>
+                {plan.dropped > 0 && !tooMany && (
+                  <p className="text-xs">
+                    {formatNumber(plan.dropped)} less useful {plan.dropped === 1 ? "search is" : "searches are"} left
+                    out to stay under the limit.
+                  </p>
+                )}
                 {showAll && (
-                  <ul className="mt-1 max-h-48 overflow-y-auto rounded-lg border bg-muted/30 px-3 py-2 text-xs text-foreground">
-                    {plan.queries.map((q, i) => (
-                      <li key={i} className="py-0.5">
-                        &ldquo;{q.query}&rdquo; <span className="text-muted-foreground">· from {q.place}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="mt-1 max-h-48 overflow-y-auto rounded-lg border bg-muted/30 px-3 py-2 text-xs text-foreground">
+                    {(["One-time", "Weekly"] as const).map((tab) => {
+                      const list = plan.queries.filter((q) => (q.group === "weekly") === (tab === "Weekly"))
+                      return list.length === 0 ? null : (
+                        <div key={tab} className="py-1">
+                          <p className="font-medium">{tab}</p>
+                          <ul>
+                            {list.map((q, i) => (
+                              <li key={i} className="py-0.5">
+                                &ldquo;{q.query}&rdquo;{" "}
+                                <span className="text-muted-foreground">· from {q.place}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )
+                    })}
+                  </div>
                 )}
               </>
             ) : null}
@@ -236,7 +291,7 @@ export function FindPlacesButton({
   )
 }
 
-/** Redo the top 30 from the saved results with the current brief (no searches). */
+/** Sort the saved results into both tabs again with the current setup (no searches). */
 export function RerankButton({ clientId, disabledReason }: { clientId: string; disabledReason: string | null }) {
   const [pending, startTransition] = useTransition()
   return (
@@ -244,12 +299,12 @@ export function RerankButton({ clientId, disabledReason }: { clientId: string; d
       <Button
         variant="outline"
         disabled={pending || Boolean(disabledReason)}
-        title="Picks the top 30 again from the places already found, using the current strategy brief. No new searches."
+        title="Sorts the places already found into One-time and Weekly again, using the current setup. No new searches."
         onClick={() =>
           startTransition(async () => {
             const r = await rerankPlaces(clientId)
             if (!r.ok) toast.error(r.error)
-            else toast.success("Re-ranking with the brief. The top 30 update in a minute.")
+            else toast.success("Sorting again with the setup. Both lists update in a minute or two.")
           })
         }
       >

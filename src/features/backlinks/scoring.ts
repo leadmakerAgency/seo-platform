@@ -2,7 +2,7 @@ import { hasLocal, hasWide, onlyLocal, type Brief } from "./brief"
 import type { DirectoryType } from "./constants"
 
 /**
- * How places are ranked (pure; shown on the page under "How scores work").
+ * How places are ranked (pure; explained on the page under "How the lists are picked").
  *
  * rule score (0–1, saved by the search), from the client's strategy brief:
  *   local only:            0.30 topic + 0.25 site type + 0.15 local + 0.15 searches + 0.15 position
@@ -11,7 +11,8 @@ import type { DirectoryType } from "./constants"
  * site type weight: the best of the lenses that apply (local; B2B and/or B2C for wider reach).
  * score (0–100, at read time) = 100 × (0.75 rule score + 0.25 strength)
  *   strength = Domain Rank / 100, unknown = 0.4; spam score 60+ halves the score.
- * The top 30 is then picked by Claude's review (shortlist.ts); without it, by this score.
+ * It chooses which sites Claude reads. The lists themselves are ordered by relevance (relevance.ts);
+ * without Claude, by this score.
  * Without a brief (old searches), the original weights below apply.
  */
 

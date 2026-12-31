@@ -1,4 +1,4 @@
-import { CircleAlert, Link2, Plug } from "@/components/icons"
+import { Link2, Plug } from "@/components/icons"
 import type { ReactNode } from "react"
 
 import { StatStrip, type StatItem } from "@/components/common/stat-strip"
@@ -10,16 +10,21 @@ import { REVIEW_CAP, TAB_LABELS, TABS, tabOf, type Tab } from "../constants"
 import { getBacklinksData } from "../queries"
 import { getRunHistory } from "../run-history"
 import type { BacklinkSetup } from "../setup"
-import { OverviewRefresher } from "@/features/overview/components/overview-refresher"
 import { BacklinksHeader } from "./backlinks-header"
-import { CheckStrengthButton, FindPlacesButton, RerankButton } from "./backlink-dialogs"
+import { CheckStrengthButton } from "./backlink-dialogs"
 import { BacklinksView } from "./backlinks-view"
 import { RunHistoryPanel } from "./run-history-panel"
-import { RunProgress } from "./run-progress"
+import {
+  HowItWorks,
+  StandardFindButton,
+  StandardRunActions,
+  StandardRunStatus,
+  type StandardRunProps,
+} from "./standard-run"
 
 /**
  * The Standard Search tab: Google searches built from the shared backlink setup (brief × places),
- * a rule score, site strength and Claude's top 30. The brief and places come from `setup`
+ * sorted by the setup into One-time (this tab) and Weekly (links/components/weekly-tab). The brief and places come from `setup`
  * (docs/plans/backlinks/12-shared-setup.md); the page only renders this once the setup is complete.
  */
 
@@ -42,7 +47,6 @@ export async function StandardSearch({
   chrome: ReactNode
 }) {
   const configured = hasDataForSeo()
-  const canDiscover = can(member.role, "backlinks.discover")
   const canReview = can(member.role, "backlinks.review")
   const canStrength = can(member.role, "backlinks.strength")
   const canLibrary = can(member.role, "backlinks.library")
@@ -55,39 +59,18 @@ export async function StandardSearch({
     getRunHistory(client.id),
     getAccountBalances(isAdmin),
   ])
-  const { quota, lastRun, places } = data
+  const { places, run } = data
+  const { quota } = run
+  const controls: StandardRunProps = { client, role: member.role, setup, run }
 
   const count = (t: Tab) => places.filter((p) => tabOf(p) === t).length
   const workable = places.filter((p) => p.status === "pending_review" || p.status === "approved")
-  const brief = setup.brief
-  const unchecked = workable.filter((p) => !p.checkedAt).length
-  const openRun = quota?.openRun ?? null
   const targets = setup.targets
   const activeTargets = targets.filter((t) => t.active)
   const labels = Object.fromEntries(targets.map((t) => [t.id, t.label]))
   const listOf = (names: string[]) =>
     names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`
 
-  const findBlocked = !configured
-    ? "DataForSEO isn't connected yet."
-    : client.stage === "paused" || client.stage === "churned"
-      ? "This client is paused or has left."
-      : openRun
-        ? "A search is running now."
-        : setup.missing.length
-          ? `${setup.missing.join(". ")}.`
-          : quota?.budgetProblem
-            ? quota.budgetProblem
-            : quota && quota.used >= quota.limit
-              ? `This client has used its ${quota.limit} searches this month.`
-              : null
-  const rerankBlocked = !brief
-    ? "Fill in the strategy brief first."
-    : openRun
-      ? "A search is running now."
-      : !places.some((p) => p.source === "search" && (p.status === "pending_review" || p.status === "reserve"))
-        ? "Nothing found yet to rank."
-        : null
   const strengthBlocked = !configured
     ? "DataForSEO isn't connected yet."
     : quota?.access === "denied"
@@ -112,9 +95,11 @@ export async function StandardSearch({
     tone: t === "review" ? "warning" : t === "approved" ? "success" : undefined,
     note:
       t === "review"
-        ? `At most ${REVIEW_CAP}, best first${unchecked > 0 ? ` · ${formatNumber(unchecked)} not checked for strength` : ""}`
+        ? count("review") > 0
+          ? `${formatNumber(count("review"))} worth your time, best first`
+          : "Best first"
         : t === "more"
-          ? "Kept, outside the top 30"
+          ? "Kept, outside the top list"
           : t === "basics"
             ? "Listings every client like this needs"
             : t === "approved"
@@ -123,18 +108,6 @@ export async function StandardSearch({
                 ? "Filtered out, with the reason"
                 : undefined,
   }))
-
-  const findButton = (variant: "default" | "outline" = "default") =>
-    canDiscover && quota ? (
-      <FindPlacesButton
-        clientId={client.id}
-        targets={targets}
-        maxSearches={quota.maxSearches}
-        disabledReason={findBlocked}
-        variant={variant}
-      />
-    ) : null
-  const runPlaces = (openRun?.target_ids ?? []).map((id) => labels[id]).filter(Boolean)
 
   return (
     <>
@@ -146,8 +119,7 @@ export async function StandardSearch({
             {canStrength && workable.length > 0 && (
               <CheckStrengthButton clientId={client.id} ids={null} disabledReason={strengthBlocked} />
             )}
-            {canDiscover && brief && <RerankButton clientId={client.id} disabledReason={rerankBlocked} />}
-            {findButton()}
+            <StandardRunActions {...controls} />
           </>
         }
       />
@@ -155,20 +127,7 @@ export async function StandardSearch({
 
       {!configured && <SetupNotice isAdmin={isAdmin} />}
 
-      {openRun && (
-        <RunProgress
-          kind={openRun.kind}
-          status={openRun.status}
-          step={openRun.step}
-          done={openRun.queries_done}
-          total={openRun.queries_total}
-          places={runPlaces}
-          startedAt={lastRun?.id === openRun.id ? lastRun.createdAt : null}
-        />
-      )}
-      {!openRun && lastRun?.status === "failed" && (
-        <Notice>The last search didn&apos;t finish{lastRun.error ? `: ${lastRun.error}` : "."}</Notice>
-      )}
+      <StandardRunStatus {...controls} />
 
       {places.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed p-5 text-sm">
@@ -176,12 +135,12 @@ export async function StandardSearch({
           <div className="flex flex-col gap-1">
             <p className="font-medium">No places yet</p>
             <p className="max-w-[68ch] text-muted-foreground">
-              Find places searches Google from the setup&apos;s places with searches built from the brief (
-              {quota?.maxSearches ?? 60} at most; the dialog shows the exact list and its estimate first). The best{" "}
-              {REVIEW_CAP} land in Review with a reason each; the rest go to More.
+              Find places searches Google with the client&apos;s topics, services and places ({quota?.maxSearches ?? 60}{" "}
+              searches at most; you see the list and the cost first). Up to {REVIEW_CAP} sites that match the setup land
+              here with a reason each.
             </p>
           </div>
-          {findButton()}
+          <StandardFindButton {...controls} />
         </div>
       ) : (
         <>
@@ -200,7 +159,7 @@ export async function StandardSearch({
             placeLabels={labels}
             initialPlace={one(search.place) ?? null}
           />
-          <HowScoresWork />
+          <HowItWorks />
         </>
       )}
 
@@ -208,52 +167,7 @@ export async function StandardSearch({
         <RunHistoryPanel history={history} accounts={accounts} nowIso={new Date().toISOString()} />
       )}
 
-      {openRun && <OverviewRefresher every={5_000} />}
     </>
-  )
-}
-
-function HowScoresWork() {
-  return (
-    <details className="group rounded-lg border bg-card px-4 py-3 text-sm">
-      <summary className="cursor-pointer font-medium marker:text-muted-foreground">How the top 30 is picked</summary>
-      <div className="mt-3 flex max-w-[72ch] flex-col gap-2 text-muted-foreground">
-        <p>
-          <span className="text-foreground">1. Searches from the setup.</span> Each search is built from the strategy
-          brief (reach, buyer, what the client sells, topics, kinds of sites) and run from one of the setup&apos;s places.
-        </p>
-        <p>
-          <span className="text-foreground">2. Rule score.</span> Every site found gets a score from the brief: how well
-          it matches the core or adjacent topics, how much that kind of site is worth for this client (local clients:
-          chambers, local news, directories; national B2B: review platforms, marketplaces, niche publications), whether
-          it mentions the place (local clients only), how many searches found it and how high. Competitors, the
-          brief&apos;s exclude terms and blocked sites are hidden with the reason.
-        </p>
-        <p>
-          <span className="text-foreground">3. Site strength.</span> The best ~80 are checked with DataForSEO&apos;s
-          Domain Rank (0–100, not Ahrefs DR) and spam score; strength counts for 25% of the score and spam 60+ halves it.
-          A check is kept 30 days and shared by every client.
-        </p>
-        <p>
-          <span className="text-foreground">4. Claude&apos;s review.</span> Claude reads the brief and those ~80 sites,
-          drops competitors, link sellers, spam and misfits (they go to Hidden with its reason), and picks up to{" "}
-          {REVIEW_CAP} with one line on why each matters to the client&apos;s buyers. Without Claude the score picks them.
-        </p>
-        <p>
-          Review never holds more than {REVIEW_CAP} places. Approving or rejecting makes room; &ldquo;Move to the top
-          30&rdquo; brings one up from More. Re-rank redoes steps 2–4 with the current brief, without new searches.
-        </p>
-      </div>
-    </details>
-  )
-}
-
-function Notice({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex gap-3 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm">
-      <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-      <p>{children}</p>
-    </div>
   )
 }
 

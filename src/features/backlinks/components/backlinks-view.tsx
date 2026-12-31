@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  GitCompareArrows,
   RotateCcw,
   Search,
   Radar,
@@ -17,30 +18,38 @@ import { toast } from "sonner"
 import { StatusTag } from "@/components/common/status"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { displayUrl, formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { reviewPlaces } from "../actions"
 import {
+  COST_LABELS,
   FILTER_LABELS,
   REJECT_LABELS,
-  TYPE_LABELS,
-  type DirectoryType,
+  type CostKind,
   type Tab,
   tabOf,
+  TYPE_LABELS,
+  WHAT_TO_DO,
+  WHAT_TO_DO_LABELS,
+  type WhatToDo,
 } from "../constants"
+import { moveLinkKind } from "../links/actions"
+import { relevanceBand } from "../links/constants"
 import type { Place } from "../queries"
 import { CheckStrengthButton, RejectDialog } from "./backlink-dialogs"
-import { formatDay, Spam, Strength, TypeTag, whyChosen } from "./bits"
+import { Spam, Strength, whyChosen } from "./bits"
 import { PlaceSheet } from "./place-sheet"
+import {
+  COLUMN_HELP,
+  HeadHelp,
+  ListFilter,
+  RELEVANCE_FILTERS,
+  RelevanceTag,
+  RowMenu,
+  type RowAction,
+} from "./table-parts"
 
-type SortKey = "score" | "name" | "strength" | "found"
+type SortKey = "best" | "name" | "relevance" | "strength"
 
 const PAGE = 50
 
@@ -75,11 +84,13 @@ export function BacklinksView({
   initialPlace: string | null
 }) {
   const [query, setQuery] = useState("")
-  const [type, setType] = useState<DirectoryType | "all">("all")
+  const [step, setStep] = useState<WhatToDo | "all">("all")
+  const [relevance, setRelevance] = useState<(typeof RELEVANCE_FILTERS)[number] | "all">("all")
+  const [cost, setCost] = useState<CostKind | "all">("all")
   const [placeFilter, setPlaceFilter] = useState<string>(
     initialPlace && placeLabels[initialPlace] ? initialPlace : "all",
   )
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "score", dir: -1 })
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "best", dir: -1 })
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [openId, setOpenId] = useState<string | null>(null)
   const [shown, setShown] = useState(PAGE)
@@ -87,7 +98,6 @@ export function BacklinksView({
   const [pending, startTransition] = useTransition()
 
   const inTab = useMemo(() => places.filter((p) => tabOf(p) === tab), [places, tab])
-  const types = useMemo(() => [...new Set(inTab.map((p) => p.type))].sort(), [inTab])
   const placeIds = useMemo(
     () => Object.keys(placeLabels).filter((id) => inTab.some((p) => p.targetIds.includes(id))),
     [inTab, placeLabels],
@@ -97,7 +107,9 @@ export function BacklinksView({
     const q = query.trim().toLowerCase()
     const filtered = inTab.filter(
       (p) =>
-        (type === "all" || p.type === type) &&
+        (step === "all" || p.whatToDo === step) &&
+        (relevance === "all" || relevanceBand(p.aiFit)?.label === relevance) &&
+        (cost === "all" || p.cost === cost) &&
         (placeFilter === "all" || p.targetIds.includes(placeFilter)) &&
         (!q ||
           p.name.toLowerCase().includes(q) ||
@@ -110,10 +122,11 @@ export function BacklinksView({
           return p.name.toLowerCase()
         case "strength":
           return p.authority
-        case "found":
-          return p.createdAt
+        case "relevance":
+          return p.aiFit
         default:
-          return p.score
+          // The top list keeps its order; elsewhere relevance, then the rule score with strength.
+          return p.shortlistRank ? 1000 - p.shortlistRank : (p.aiFit ?? 0) * 100 + p.score
       }
     }
     return [...filtered].sort((a, b) => {
@@ -125,7 +138,7 @@ export function BacklinksView({
       if (typeof va === "string" && typeof vb === "string") return va.localeCompare(vb) * sort.dir
       return ((va as number) - (vb as number)) * sort.dir
     })
-  }, [inTab, query, type, placeFilter, sort])
+  }, [inTab, query, step, relevance, cost, placeFilter, sort])
 
   const visible = rows.slice(0, shown)
   const selectedIds = [...selected].filter((id) => rows.some((r) => r.id === id))
@@ -133,9 +146,10 @@ export function BacklinksView({
   const open = places.find((p) => p.id === openId) ?? null
   const ranked =
     tab === "review" &&
-    sort.key === "score" &&
-    sort.dir === -1 &&
-    type === "all" &&
+    sort.key === "best" &&
+    step === "all" &&
+    relevance === "all" &&
+    cost === "all" &&
     placeFilter === "all" &&
     !query.trim()
 
@@ -148,8 +162,7 @@ export function BacklinksView({
     })
   }
 
-  function bulk(decision: "approve" | "restore" | "promote") {
-    const ids = selectedIds
+  function decide(ids: string[], decision: "approve" | "restore" | "promote") {
     startTransition(async () => {
       const r = await reviewPlaces(ids, decision)
       if (!r.ok) {
@@ -157,17 +170,38 @@ export function BacklinksView({
         return
       }
       toast.success(
-        `${decision === "approve" ? "Approved" : decision === "promote" ? "Moved to the top 30:" : "Moved back:"} ${formatNumber(r.data.changed)} ${r.data.changed === 1 ? "place" : "places"}.`,
+        `${decision === "approve" ? "Approved" : decision === "promote" ? "Moved to the top list:" : "Moved back:"} ${formatNumber(r.data.changed)} ${r.data.changed === 1 ? "place" : "places"}.`,
       )
       setSelected(new Set())
     })
   }
 
-  function header(key: SortKey, label: string, align: "left" | "right" = "left") {
+  function move(id: string) {
+    startTransition(async () => {
+      const r = await moveLinkKind("onetime", id)
+      if (!r.ok) toast.error(r.error)
+      else toast.success("Moved to Weekly.")
+    })
+  }
+
+  function actionsFor(p: Place): RowAction[] {
+    if (p.filterReason === "blocked" || p.filterReason === "moved") return []
+    const out: RowAction[] = []
+    if (p.status !== "approved") out.push({ label: "Approve", icon: Check, run: () => decide([p.id], "approve") })
+    if (p.status !== "rejected") out.push({ label: "Reject…", icon: X, run: () => setRejectIds([p.id]) })
+    if (tab === "more")
+      out.push({ label: "Move to the top list", icon: RotateCcw, run: () => decide([p.id], "promote") })
+    if (tab === "approved" || tab === "rejected" || tab === "hidden")
+      out.push({ label: "Back to review", icon: RotateCcw, run: () => decide([p.id], "restore") })
+    out.push({ label: "Move to Weekly", icon: GitCompareArrows, run: () => move(p.id) })
+    return out
+  }
+
+  function header(key: SortKey, label: string, help?: string) {
     const active = sort.key === key
     return (
       <th
-        className={cn("px-3 py-2 font-medium", align === "right" ? "text-right" : "text-left")}
+        className="px-3 py-2 text-left font-medium"
         aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
       >
         <button
@@ -184,7 +218,7 @@ export function BacklinksView({
             active && "text-foreground",
           )}
         >
-          {label}
+          {help ? <HeadHelp help={help}>{label}</HeadHelp> : label}
           {active ? (
             sort.dir === 1 ? (
               <ChevronUp className="size-3" aria-hidden />
@@ -199,8 +233,7 @@ export function BacklinksView({
     )
   }
 
-  const reviewable = canReview && tab !== "hidden"
-  const columns = 9 + (canReview ? 1 : 0)
+  const columns = 6 + (canReview ? 2 : 0)
 
   return (
     <div className="flex flex-col gap-4">
@@ -219,36 +252,44 @@ export function BacklinksView({
             className="h-8 w-full rounded-lg border border-input bg-card pr-3 pl-8 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35"
           />
         </div>
-        {types.length > 1 && (
-          <Select value={type} onValueChange={(v) => setType(v as DirectoryType | "all")}>
-            <SelectTrigger size="sm" className="w-48" aria-label="Type of site">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Every type</SelectItem>
-              {types.map((t) => (
-                <SelectItem key={t} value={t}>
-                  {TYPE_LABELS[t]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {placeIds.length > 1 && (
-          <Select value={placeFilter} onValueChange={setPlaceFilter}>
-            <SelectTrigger size="sm" className="w-52" aria-label="Found for which place">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Every place</SelectItem>
-              {placeIds.map((id) => (
-                <SelectItem key={id} value={id}>
-                  {placeLabels[id]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+        <ListFilter
+          label="Relevance"
+          every="Every relevance"
+          value={relevance}
+          options={RELEVANCE_FILTERS.filter((r) => inTab.some((p) => relevanceBand(p.aiFit)?.label === r)).map((r) => ({
+            value: r,
+            label: r,
+          }))}
+          onChange={setRelevance}
+        />
+        <ListFilter
+          label="What to do"
+          every="Everything to do"
+          value={step}
+          options={WHAT_TO_DO.filter((w) => inTab.some((p) => p.whatToDo === w)).map((w) => ({
+            value: w,
+            label: WHAT_TO_DO_LABELS[w],
+          }))}
+          onChange={setStep}
+        />
+        <ListFilter
+          label="Free or paid"
+          every="Free or paid"
+          value={cost}
+          options={(["free", "paid", "unknown"] as const)
+            .filter((c) => inTab.some((p) => p.cost === c))
+            .map((c) => ({ value: c, label: COST_LABELS[c] }))}
+          onChange={setCost}
+          className="w-36"
+        />
+        <ListFilter
+          label="Found for which place"
+          every="Every place"
+          value={placeFilter}
+          options={placeIds.map((id) => ({ value: id, label: placeLabels[id] }))}
+          onChange={setPlaceFilter}
+          className="w-52"
+        />
         <p className="ml-auto text-[13px] text-muted-foreground tabular-nums">
           {formatNumber(rows.length)} {rows.length === 1 ? "place" : "places"}
         </p>
@@ -260,7 +301,7 @@ export function BacklinksView({
             {formatNumber(selectedIds.length)} selected
           </span>
           {tab !== "approved" && (
-            <Button size="sm" onClick={() => bulk("approve")} disabled={pending}>
+            <Button size="sm" onClick={() => decide(selectedIds, "approve")} disabled={pending}>
               <Check /> Approve
             </Button>
           )}
@@ -275,12 +316,12 @@ export function BacklinksView({
             </Button>
           )}
           {tab === "more" && (
-            <Button size="sm" variant="outline" onClick={() => bulk("promote")} disabled={pending}>
-              <RotateCcw /> Move to the top 30
+            <Button size="sm" variant="outline" onClick={() => decide(selectedIds, "promote")} disabled={pending}>
+              <RotateCcw /> Move to the top list
             </Button>
           )}
           {(tab === "approved" || tab === "rejected" || tab === "hidden") && (
-            <Button size="sm" variant="outline" onClick={() => bulk("restore")} disabled={pending}>
+            <Button size="sm" variant="outline" onClick={() => decide(selectedIds, "restore")} disabled={pending}>
               <RotateCcw /> Back to review
             </Button>
           )}
@@ -305,7 +346,7 @@ export function BacklinksView({
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-lg border bg-card">
+      <div className="relative overflow-x-auto rounded-lg border bg-card">
         <table className="w-full min-w-[880px] text-sm">
           <thead className="bg-muted text-xs text-muted-foreground">
             <tr>
@@ -327,21 +368,23 @@ export function BacklinksView({
                   />
                 </th>
               )}
-              <th className="w-10 px-2 py-2 text-right font-medium">#</th>
               {header("name", "Site")}
-              <th className="px-3 py-2 text-left font-medium">Type</th>
-              <th className="px-3 py-2 text-left font-medium">Found for</th>
               <th className="px-3 py-2 text-left font-medium">
-                {tab === "hidden"
-                  ? "Why hidden"
-                  : tab === "rejected"
-                    ? "Why rejected"
-                    : "Why chosen"}
+                <HeadHelp help={COLUMN_HELP.whatToDo}>What to do</HeadHelp>
               </th>
-              {header("strength", "Site strength")}
-              <th className="px-3 py-2 text-left font-medium">Spam</th>
-              {header("score", "Score", "right")}
-              {header("found", "Found", "right")}
+              {header("relevance", "Relevance", COLUMN_HELP.relevance)}
+              {header("strength", "Site strength", COLUMN_HELP.strength)}
+              <th className="px-3 py-2 text-left font-medium">
+                <HeadHelp help={COLUMN_HELP.cost}>Cost</HeadHelp>
+              </th>
+              <th className="px-3 py-2 text-left font-medium">
+                {tab === "hidden" ? "Why hidden" : tab === "rejected" ? "Why rejected" : "Why"}
+              </th>
+              {canReview && (
+                <th className="w-10 px-2 py-2">
+                  <span className="sr-only">Actions</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -366,9 +409,6 @@ export function BacklinksView({
                     />
                   </td>
                 )}
-                <td className="px-2 py-2 text-right align-top text-muted-foreground tabular-nums">
-                  {tab === "review" && p.shortlistRank ? p.shortlistRank : i + 1}
-                </td>
                 <td className="max-w-[280px] px-3 py-2 align-top">
                   <button
                     type="button"
@@ -377,7 +417,13 @@ export function BacklinksView({
                   >
                     <span className="font-medium">{p.name}</span>
                     <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      {p.site}
+                      {p.name !== p.site && <span>{p.site}</span>}
+                      <span>{TYPE_LABELS[p.type]}</span>
+                      {p.source === "ai_visibility" && (
+                        <span className="flex items-center gap-1 rounded-sm bg-brand-soft px-1.5 text-brand">
+                          <Radar className="size-3" aria-hidden /> Cited by AI
+                        </span>
+                      )}
                       {p.isCore && (
                         <StatusTag tone="brand" dot={false}>
                           Core listing
@@ -397,18 +443,32 @@ export function BacklinksView({
                     </a>
                   )}
                 </td>
-                <td className="px-3 py-2 align-top">
-                  <TypeTag type={p.type} />
-                  {p.source === "ai_visibility" && (
-                    <span className="mt-1 flex w-fit items-center gap-1 rounded-sm bg-brand-soft px-1.5 py-0.5 text-xs text-brand">
-                      <Radar className="size-3" aria-hidden /> Cited by AI
-                    </span>
+                <td className="px-3 py-2 align-top whitespace-nowrap">
+                  {p.whatToDo ? (
+                    WHAT_TO_DO_LABELS[p.whatToDo]
+                  ) : (
+                    <span className="text-[13px] text-muted-foreground">Not sure</span>
                   )}
                 </td>
-                <td className="max-w-[200px] px-3 py-2 align-top">
-                  <FoundFor place={p} labels={placeLabels} />
+                <td className="px-3 py-2 align-top">
+                  {p.isCore && p.aiFit === null ? (
+                    <span className="text-[13px] text-muted-foreground">For every client</span>
+                  ) : (
+                    <RelevanceTag fit={p.aiFit} />
+                  )}
                 </td>
-                <td className="max-w-[280px] px-3 py-2 align-top text-[13px] text-muted-foreground">
+                <td className="px-3 py-2 align-top">
+                  <span className="flex flex-col items-start gap-1">
+                    <Strength place={p} />
+                    {p.spam !== null && p.spam >= 30 && <Spam spam={p.spam} />}
+                  </span>
+                </td>
+                <td className="px-3 py-2 align-top whitespace-nowrap">
+                  <span className={cn(p.cost === "unknown" && "text-[13px] text-muted-foreground")}>
+                    {COST_LABELS[p.cost]}
+                  </span>
+                </td>
+                <td className="max-w-[340px] px-3 py-2 align-top text-[13px] text-muted-foreground">
                   {tab === "hidden" && p.filterReason ? (
                     <>
                       {FILTER_LABELS[p.filterReason]}
@@ -420,18 +480,11 @@ export function BacklinksView({
                     <WhyCell place={p} />
                   )}
                 </td>
-                <td className="px-3 py-2 align-top">
-                  <Strength place={p} />
-                </td>
-                <td className="px-3 py-2 align-top">
-                  <Spam spam={p.spam} />
-                </td>
-                <td className="px-3 py-2 text-right align-top font-medium tabular-nums">
-                  {p.score}
-                </td>
-                <td className="px-3 py-2 text-right align-top whitespace-nowrap text-muted-foreground tabular-nums">
-                  {formatDay(p.createdAt)}
-                </td>
+                {canReview && (
+                  <td className="px-2 py-1.5 align-top">
+                    <RowMenu name={p.name} actions={actionsFor(p)} disabled={pending} />
+                  </td>
+                )}
               </tr>
             ))}
             {rows.length === 0 && (
@@ -446,8 +499,7 @@ export function BacklinksView({
       </div>
       {ranked && rows.length > target && (
         <p className="text-xs text-muted-foreground">
-          The line after #{formatNumber(target)} marks this client&apos;s monthly target of{" "}
-          {formatNumber(target)} listings.
+          The line marks this client&apos;s monthly target of {formatNumber(target)} listings.
         </p>
       )}
       {rows.length > shown && (
@@ -455,7 +507,7 @@ export function BacklinksView({
           Show {formatNumber(Math.min(PAGE, rows.length - shown))} more
         </Button>
       )}
-      {!reviewable && tab === "hidden" && rows.length > 0 && (
+      {tab === "hidden" && rows.length > 0 && (
         <p className="text-xs text-muted-foreground">
           The search hid these. Open one to approve it or send it back to review if the search got
           it wrong.
@@ -488,7 +540,7 @@ export function BacklinksView({
 function emptyText(tab: Tab) {
   switch (tab) {
     case "approved":
-      return "Nothing approved yet. Approve places from Pending review."
+      return "Nothing approved yet."
     case "rejected":
       return "Nothing rejected."
     case "hidden":
@@ -498,44 +550,14 @@ function emptyText(tab: Tab) {
   }
 }
 
-/** The client's places whose searches found this site ("Core listing" for core ones). */
-function FoundFor({ place, labels }: { place: Place; labels: Record<string, string> }) {
-  const names = place.targetIds.map((id) => labels[id]).filter(Boolean)
-  if (names.length === 0) {
-    return (
-      <span className="text-[13px] text-muted-foreground">
-        {place.isCore ? "Every place" : place.hits.length ? "Industry search" : "—"}
-      </span>
-    )
-  }
-  return (
-    <span className="flex flex-wrap gap-1">
-      {names.slice(0, 3).map((n) => (
-        <span key={n} className="rounded-sm bg-muted px-1.5 py-px text-[11px] text-muted-foreground">
-          {n}
-        </span>
-      ))}
-      {names.length > 3 && (
-        <span className="text-[11px] text-muted-foreground">+{names.length - 3}</span>
-      )}
-    </span>
-  )
-}
-
 /** Claude's one-line reason when there is one, else how the search found the place. */
 function WhyCell({ place }: { place: Place }) {
+  if (!place.aiReason) return <span>{whyChosen(place)}</span>
+  const matches = place.matches ?? (place.matchedTopic ? `Topic: ${place.matchedTopic}` : null)
   return (
     <span className="flex flex-col gap-0.5">
-      {place.aiReason ? (
-        <span className="text-foreground">{place.aiReason}</span>
-      ) : (
-        <span>{whyChosen(place)}</span>
-      )}
-      <span className="flex flex-wrap gap-x-2 text-xs">
-        {place.matchedTopic && <span>Matches: {place.matchedTopic}</span>}
-        {place.aiFit !== null && <span>Fit {place.aiFit}/5</span>}
-        {place.aiReason && place.hits.length > 0 && <span>{whyChosen(place)}</span>}
-      </span>
+      <span className="text-foreground">{place.aiReason}</span>
+      {matches && <span className="text-xs">{matches}</span>}
     </span>
   )
 }

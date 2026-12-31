@@ -2,7 +2,16 @@ import "server-only"
 
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import type { Tables } from "@/lib/supabase/database.types"
-import type { DirectoryType, FilterReason, OpportunityStatus, RejectReason } from "./constants"
+import {
+  costOf,
+  stepFor,
+  type CostKind,
+  type DirectoryType,
+  type FilterReason,
+  type OpportunityStatus,
+  type RejectReason,
+  type WhatToDo,
+} from "./constants"
 import { snapshotOf, type BriefSnapshot } from "./brief"
 import { scoreOf } from "./scoring"
 import { displayHost } from "./site-key"
@@ -47,6 +56,13 @@ export type Place = {
   aiFit: number | null
   aiVerdict: string | null
   aiReason: string | null
+  /** What gets the link: from the review, else the usual step for this kind of site. */
+  whatToDo: WhatToDo | null
+  cost: CostKind
+  /** 1–5: is it for the client's countries and places. */
+  countryFit: number | null
+  /** The topic, buyers or place in the setup it matches. */
+  matches: string | null
   /** 1–30 in Review. */
   shortlistRank: number | null
   rejectReason: RejectReason | null
@@ -124,11 +140,18 @@ export type Quota = {
   maxSearches: number
 }
 
+/** What Standard Search is doing: its limits, the last run and the last one that finished. */
+export type RunState = {
+  quota: Quota | null
+  lastRun: RunInfo | null
+  /** The setup version the saved results were last sorted with. */
+  lastDone: { id: string; briefVersion: number | null } | null
+}
+
 export type BacklinksData = {
   brief: BriefSnapshot | null
   places: Place[]
-  lastRun: RunInfo | null
-  quota: Quota | null
+  run: RunState
   /** Listings a month in the client's plan (clients.backlinks_target). */
   target: number
 }
@@ -154,12 +177,12 @@ async function all<T>(
 export async function getBacklinksData(clientId: string): Promise<BacklinksData> {
   const supabase = await createSupabaseServerClient()
 
-  const [opps, hits, { data: runs }, { data: quota }, { data: client }, { data: briefRow }] = await Promise.all([
+  const [opps, hits, run, { data: client }, { data: briefRow }] = await Promise.all([
     all((from, to) =>
       supabase
         .from("backlink_opportunities")
         .select(
-          "id, status, filter_reason, is_core, is_local, target_ids, source, matched_topic, topic_fit, rule_score, ai_fit, ai_verdict, ai_reason, shortlist_rank, found_url, found_title, found_snippet, best_position, relevance, reject_reason, reject_note, decided_at, notes, created_at, directory:directories!inner(id, site_key, name, type, type_source, status, blocked_reason, submit_url, cost_type, notes, authority, authority_status, spam_score, authority_checked_at)",
+          "id, status, filter_reason, is_core, is_local, target_ids, source, matched_topic, topic_fit, rule_score, ai_fit, ai_verdict, ai_reason, what_to_do, country_fit, matches, shortlist_rank, found_url, found_title, found_snippet, best_position, relevance, reject_reason, reject_note, decided_at, notes, created_at, directory:directories!inner(id, site_key, name, type, type_source, status, blocked_reason, submit_url, cost_type, notes, authority, authority_status, spam_score, authority_checked_at)",
         )
         .eq("client_id", clientId)
         .order("created_at")
@@ -173,15 +196,7 @@ export async function getBacklinksData(clientId: string): Promise<BacklinksData>
         .order("id")
         .range(from, to),
     ),
-    supabase
-      .from("backlink_runs")
-      .select(
-        "id, status, created_at, finished_at, queries_done, queries_total, cost_usd, error, counts, params",
-      )
-      .eq("client_id", clientId)
-      .order("created_at", { ascending: false })
-      .limit(1),
-    supabase.rpc("backlink_quota", { p_client_id: clientId }),
+    getRunState(clientId),
     supabase.from("clients").select("backlinks_target").eq("id", clientId).maybeSingle(),
     supabase.from("backlink_briefs").select("*").eq("client_id", clientId).maybeSingle(),
   ])
@@ -214,6 +229,7 @@ export async function getBacklinksData(clientId: string): Promise<BacklinksData>
     }
     const h = hitsBy.get(o.id)
     const list = (h?.list ?? []).sort((a, b) => (a.position ?? 999) - (b.position ?? 999))
+    const whatToDo = stepFor(o.what_to_do, d.type)
     const relevance = o.rule_score !== null ? Number(o.rule_score) : Number(o.relevance)
     return {
       id: o.id,
@@ -243,6 +259,10 @@ export async function getBacklinksData(clientId: string): Promise<BacklinksData>
       aiFit: o.ai_fit,
       aiVerdict: o.ai_verdict,
       aiReason: o.ai_reason,
+      whatToDo,
+      cost: costOf(d.cost_type, whatToDo),
+      countryFit: o.country_fit,
+      matches: o.matches,
       shortlistRank: o.shortlist_rank,
       rejectReason: o.reject_reason,
       rejectNote: o.reject_note,
@@ -265,12 +285,33 @@ export async function getBacklinksData(clientId: string): Promise<BacklinksData>
       (a.shortlistRank ?? 999) - (b.shortlistRank ?? 999) || b.score - a.score || a.name.localeCompare(b.name),
   )
 
+  return { brief: snapshotOf(briefRow), places, run, target: client?.backlinks_target ?? 20 }
+}
+
+export async function getRunState(clientId: string): Promise<RunState> {
+  const supabase = await createSupabaseServerClient()
+  const [{ data: runs }, { data: done }, { data: quota }] = await Promise.all([
+    supabase
+      .from("backlink_runs")
+      .select(
+        "id, status, created_at, finished_at, queries_done, queries_total, cost_usd, error, counts, params",
+      )
+      .eq("client_id", clientId)
+      .order("created_at", { ascending: false })
+      .limit(1),
+    supabase
+      .from("backlink_runs")
+      .select("id, brief_version")
+      .eq("client_id", clientId)
+      .eq("status", "done")
+      .order("created_at", { ascending: false })
+      .limit(1),
+    supabase.rpc("backlink_quota", { p_client_id: clientId }),
+  ])
   const r = runs?.[0]
   const q = quota as Record<string, unknown> | null
   return {
-    brief: snapshotOf(briefRow),
-    places,
-    target: client?.backlinks_target ?? 20,
+    lastDone: done?.[0] ? { id: done[0].id, briefVersion: done[0].brief_version } : null,
     lastRun: r
       ? {
           id: r.id,

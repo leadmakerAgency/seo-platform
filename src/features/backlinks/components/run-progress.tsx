@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 type Props = {
   kind: "search" | "rerank"
   status: string
-  /** backlink_runs.step: < 4 searching (0–1 starting), 4–5 picking the top 30, 6 done. */
+  /** backlink_runs.step: < 4 searching (0–1 starting), 4–5 sorting into the two lists, 6 done. */
   step: number
   done: number
   total: number
@@ -30,12 +30,12 @@ const STAGES = {
     explain: "Google searches built from the brief, run from each place you ticked.",
   },
   shortlist: {
-    label: "Pick the top 30",
-    explain: "Site strength for the best candidates, then Claude reviews them against the brief.",
+    label: "Sort by the setup",
+    explain: "Claude reads the best candidates against the setup and sorts them into One-time and Weekly.",
   },
   ready: {
     label: "Ready to review",
-    explain: "The best 30 land in Review with a reason each; the rest go to More.",
+    explain: "Up to 30 in each tab with a reason each; the rest go to More or Hidden.",
   },
 } as const
 
@@ -75,11 +75,11 @@ export function RunProgress({ kind, status, step, done, total, places, startedAt
         : phase === "reading"
           ? "Reading the results"
           : kind === "rerank"
-            ? "Picking the top 30 again with the brief"
-            : "Picking the top 30"
+            ? "Sorting the saved results again with the setup"
+            : "Sorting what was found"
   const detail =
     phase === "shortlist"
-      ? "Checking site strength, then Claude reviews the best candidates against the brief."
+      ? "Claude reads the best candidates against the setup, then the best weekly pages are opened once."
       : phase === "reading"
         ? "All searches are back; sorting what they found."
         : null

@@ -1839,6 +1839,7 @@ export type Database = {
           active: boolean
           buyer: string[]
           id: string
+          links: string
           note: string | null
           offering: string[]
           priority: number
@@ -1854,6 +1855,7 @@ export type Database = {
           active?: boolean
           buyer?: string[]
           id?: string
+          links?: string
           note?: string | null
           offering?: string[]
           priority?: number
@@ -1868,6 +1870,7 @@ export type Database = {
           active?: boolean
           buyer?: string[]
           id?: string
+          links?: string
           note?: string | null
           offering?: string[]
           priority?: number
@@ -10777,6 +10780,7 @@ export type Database = {
             Args: {
               p_brief_version: number
               p_client_id: string
+              p_looks_for?: string
               p_queries: Json
               p_target_ids: string[]
             }

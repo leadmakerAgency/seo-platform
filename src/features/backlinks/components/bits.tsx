@@ -53,10 +53,10 @@ export function Strength({
     return <span className={cn("text-[13px] text-muted-foreground", className)}>Not checked</span>
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
-      {place.authority !== null && (
-        <span className="font-medium tabular-nums">{place.authority}</span>
-      )}
       <StatusTag tone={band.tone}>{band.label}</StatusTag>
+      {place.authority !== null && (
+        <span className="text-xs text-muted-foreground tabular-nums">{place.authority}</span>
+      )}
     </span>
   )
 }
