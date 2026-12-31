@@ -1,13 +1,13 @@
 import { Repeat } from "@/components/icons"
-import Link from "next/link"
 import type { ReactNode } from "react"
 
 import { StatStrip, type StatItem } from "@/components/common/stat-strip"
-import { Button } from "@/components/ui/button"
 import { formatNumber } from "@/lib/format"
 import { can, type AppRole } from "@/lib/roles"
+import { AiHowItWorks, AiRunButton, AiRunStatus, type AiRunProps } from "../../ai-search/components/ai-run"
+import { getAiRunState, type AiFeedItem, type AiQuota } from "../../ai-search/queries"
 import { BacklinksHeader } from "../../components/backlinks-header"
-import { linksHref, MODE_META, type Mode } from "../../components/mode-tabs"
+import { linksHref, type Mode } from "../../components/mode-tabs"
 import {
   HowItWorks,
   StandardFindButton,
@@ -55,11 +55,12 @@ type Props = {
 }
 
 export async function WeeklyTab(props: Props) {
-  const [sites, run] = await Promise.all([
+  const [sites, run, ai] = await Promise.all([
     getWeeklySites(props.client.id),
     props.mode === "standard" ? getRunState(props.client.id) : null,
+    props.mode === "ai" ? getAiRunState(props.client.id) : null,
   ])
-  return <WeeklyTabContent {...props} sites={sites} run={run} />
+  return <WeeklyTabContent {...props} sites={sites} run={run} ai={ai} />
 }
 
 export function WeeklyTabContent({
@@ -72,8 +73,10 @@ export function WeeklyTabContent({
   sites,
   setup,
   run,
-}: Props & { sites: WeeklySite[]; run: RunState | null }) {
+  ai,
+}: Props & { sites: WeeklySite[]; run: RunState | null; ai: { quota: AiQuota | null; feed: AiFeedItem[] } | null }) {
   const controls: StandardRunProps | null = run && { client, role: member.role, setup, run }
+  const aiControls: AiRunProps | null = ai && { client, role: member.role, setup, ...ai }
   const canWork = can(member.role, "backlinks.weekly")
   const rows = sites.flatMap((site) => {
     const list = weeklyListOf(site, mode)
@@ -115,6 +118,8 @@ export function WeeklyTabContent({
         actions={
           controls ? (
             <StandardRunActions {...controls} />
+          ) : aiControls ? (
+            <AiRunButton {...aiControls} />
           ) : mode === "manual" && canWork ? (
             <AddWeeklySiteButton clientId={client.id} />
           ) : null
@@ -122,6 +127,7 @@ export function WeeklyTabContent({
       />
       {chrome}
       {controls && <StandardRunStatus {...controls} />}
+      {aiControls && <AiRunStatus {...aiControls} tab="weekly" />}
 
       {rows.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed p-5 text-sm">
@@ -133,22 +139,15 @@ export function WeeklyTabContent({
                 ? "Add a site or a topic place where this client can post again and again: a forum about its subject, a subreddit, a Quora Space, a Pinterest board, a blog that takes articles."
                 : mode === "standard"
                   ? "Find places searches Google for forums, subreddits, groups, Quora Spaces and blogs about the client's topics. Up to 30 that match the setup land here with a reason each."
-                  : `${MODE_META[mode].label} doesn't fill this list yet: what it finds goes to One-time. If a place there takes new posts again and again, open it and choose Move to Weekly.`}
+                  : "Shockwave AI looks for subreddits, Quora Spaces, groups, forums and blogs that match the client's setup, reads their rules and says where a business can post. Up to 30 land here with a reason each."}
             </p>
           </div>
           {controls ? (
             <StandardFindButton {...controls} />
+          ) : aiControls ? (
+            <AiRunButton {...aiControls} />
           ) : (
-            canWork &&
-            (mode === "manual" ? (
-              <AddWeeklySiteButton clientId={client.id} />
-            ) : (
-              <Button asChild variant="outline">
-                <Link href={linksHref(base, "manual", "weekly")} scroll={false}>
-                  Add one by hand
-                </Link>
-              </Button>
-            ))
+            canWork && <AddWeeklySiteButton clientId={client.id} />
           )}
         </div>
       ) : (
@@ -163,6 +162,7 @@ export function WeeklyTabContent({
             canWork={canWork}
           />
           {controls && <HowItWorks />}
+          {aiControls && <AiHowItWorks />}
         </>
       )}
     </>

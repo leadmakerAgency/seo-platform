@@ -171,16 +171,3 @@ export const FLAG_LABEL: Record<string, string> = {
   thin: "Very little text",
   prompt_injection: "Text aimed at AI tools",
 }
-
-export function FitMeter({ fit }: { fit: number | null }) {
-  if (fit === null) return <span className="text-xs text-muted-foreground">—</span>
-  const tone = fit >= 70 ? "bg-success" : fit >= 50 ? "bg-primary" : "bg-muted-foreground/50"
-  return (
-    <span className="inline-flex items-center gap-1.5" title={`Fit ${fit} of 100`}>
-      <span className="font-mono text-sm tabular-nums">{fit}</span>
-      <span className="h-1.5 w-10 overflow-hidden rounded-full bg-muted" aria-hidden>
-        <span className={cn("block h-full rounded-full", tone)} style={{ width: `${fit}%` }} />
-      </span>
-    </span>
-  )
-}

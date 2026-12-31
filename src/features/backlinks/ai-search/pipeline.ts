@@ -5,29 +5,52 @@ import { BacklinksAccessError } from "@/lib/dataforseo/backlinks"
 import type { Db } from "@/lib/dataforseo/client"
 import { hasAnthropicKey, hasDataForSeo } from "@/lib/env.server"
 import type { Database, Json, Tables } from "@/lib/supabase/database.types"
-import { snapshotOf, type BriefSnapshot } from "../brief"
 import type { DirectoryType } from "../constants"
+import { spaceOf } from "../links/space"
+import { isGeneralPlatform, judge, siteName } from "../relevance"
 import { registrableDomain, siteKeyOf } from "../site-key"
 import { checkPage, linkTypeOf, type RedFlag } from "./checks"
-import { cleanDomain, MIN_COMPETITORS, pickCompetitors, type CompetitorOption } from "./competitors"
+import { MIN_COMPETITORS, pickCompetitors, type CompetitorOption } from "./competitors"
 import {
   AI_REVIEW_CAP,
   CATEGORIES,
   CATEGORY,
   GAP_CATEGORY,
-  languageOf,
   LIMITS,
   planAiSearch,
   SEARCHES,
   type CategoryKey,
   type FinderKey,
-  type Market,
   type PlannedTask,
 } from "./config"
 import { fetchMany, fetchPage } from "./fetcher"
 import { competitorGap, GAP_SPAM_LIMIT, labsCompetitors, type GapLink, type GapSite } from "./gap"
-import { norm, parseWith, quoteOnPage } from "./parse"
+import { norm, quoteOnPage } from "./parse"
 import * as P from "./prompts"
+import {
+  blocked,
+  callCtx,
+  client,
+  domainOf,
+  ensureTasks,
+  fromSources,
+  HEARTBEAT_MS,
+  hookShutdown,
+  loadContext,
+  num,
+  outputsOf,
+  parseResearch,
+  Released,
+  runStage,
+  StopRun,
+  stopping,
+  tasksOf,
+  type Ctx,
+  type Rec,
+  type Run,
+  type Task,
+  type TaskResult,
+} from "./run"
 import {
   CandidatesSchema,
   CompetitorsSchema,
@@ -43,6 +66,8 @@ import {
   type PageRead,
   type Ranking,
 } from "./schemas"
+import { aiFit, byPick, inTopList } from "./score"
+import { stageWeeklyList, stageWeeklyResearch, type WeeklyResult } from "./weekly"
 
 /**
  * Shockwave AI Search pipeline (docs/plans/backlinks/08-shockwave-ai-search.md). AI only: Claude
@@ -52,43 +77,15 @@ import {
  * Steps: 1 dossier · 2 where to rank · 3 competitors · 4 research · 5 merge · 6 verify ·
  * 8 judge · 9 pick the top 30. (7 was site strength through DataForSEO; not used.)
  *
+ * One run fills One-time, Weekly or both (run.looks_for; plan 13, Phase 4). A Weekly run makes only
+ * steps 1, 4 and 9. Everything found must match the client's setup (relevance.ts); a strong but
+ * unrelated site is hidden as "Not related to this client". Weekly steps: weekly.ts.
+ *
  * Competitor backlinks (docs/plans/backlinks/11-competitor-backlinks.md): a "competitors" run
  * reuses the dossier, picks the top 5 competitors (step 3) and pulls the sites that link to them
  * from DataForSEO (step 4, or AI searches of their names when DataForSEO can't be used). A full
  * run does the same when its switch is on. Insights come after judging (step 8).
  */
-
-type Run = Tables<"ai_search_runs">
-type Task = Tables<"ai_search_tasks">
-
-class StopRun extends Error {}
-class Released extends Error {}
-
-const HEARTBEAT_MS = 30_000
-const STAGE_NAMES: Record<number, string> = {
-  1: "dossier",
-  2: "ranking",
-  3: "competitors",
-  4: "research",
-  5: "merge",
-  6: "verify",
-  8: "judge",
-  9: "pick",
-}
-
-// A redeploy sends SIGTERM and gives ~120 s before KILL: stop starting tasks and hand the run back.
-let stopping = false
-let hooked = false
-function hookShutdown() {
-  if (hooked || typeof process === "undefined" || typeof process.once !== "function") return
-  hooked = true
-  process.once("SIGTERM", () => {
-    stopping = true
-    // If nothing else handles SIGTERM, our listener would keep the process alive until KILL:
-    // give the worker time to hand its run back, then exit.
-    if (process.listenerCount("SIGTERM") === 0) setTimeout(() => process.exit(0), 25_000).unref?.()
-  })
-}
 
 /** Claims and runs queued AI searches (or resumes a stalled or released one). */
 export async function processAiSearchRuns(db: Db, max = 1): Promise<number> {
@@ -106,347 +103,6 @@ export async function processAiSearchRuns(db: Db, max = 1): Promise<number> {
 }
 
 // ---------------------------------------------------------------------------
-// Context
-// ---------------------------------------------------------------------------
-
-type Ctx = {
-  db: Db
-  run: Run
-  clientId: string
-  name: string
-  website: string | null
-  domain: string | null
-  services: string[]
-  industry: string | null
-  profileText: string
-  brief: BriefSnapshot
-  markets: Market[]
-  disabled: CategoryKey[]
-  caps: { maxUsd: number; maxSearches: number; searchPrice: number }
-  spent: number
-  searches: number
-  dossier: Dossier | null
-  competitors: Record<string, { domain: string; name: string }[]>
-  counts: Record<string, unknown>
-  kind: "full" | "competitors"
-  /** Competitor backlinks: on for "competitors" runs, and for full runs with the switch on. */
-  gap: GapOptions | null
-  gapCompetitors: { domain: string; name: string }[]
-}
-
-type GapOptions = {
-  requested: string[]
-  minShared: number
-  includeSingle: boolean
-  maxSites: number
-  refresh: boolean
-  useDfs: boolean
-}
-
-type Rec = Record<string, unknown>
-const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v ?? d) || d)
-
-async function loadContext(db: Db, run: Run): Promise<Ctx> {
-  const [{ data: client, error }, { data: profile }, { data: targets }, { data: calls }] = await Promise.all([
-    db.from("clients").select("id, name, industry, website, stage").eq("id", run.client_id).single(),
-    db
-      .from("client_business_profiles")
-      .select("business_name, services, primary_category, other_categories, website, description, year_founded")
-      .eq("client_id", run.client_id)
-      .maybeSingle(),
-    db
-      .from("backlink_targets")
-      .select("id, label, kind, country_iso, city, region_name")
-      .in("id", run.target_ids.length ? run.target_ids : ["00000000-0000-0000-0000-000000000000"]),
-    db.from("ai_calls").select("cost_usd, web_searches").eq("ref", run.id),
-  ])
-  if (error || !client) throw new StopRun("Client not found.")
-  if (client.stage === "paused" || client.stage === "churned") throw new StopRun("This client is paused or has left.")
-  const params = (run.params ?? {}) as Rec
-  const brief = snapshotOf(params.brief)
-  if (!brief) throw new StopRun("This search has no strategy brief. Run it again from the Backlinks page.")
-  const markets: Market[] = (targets ?? []).map((t) => ({
-    id: t.id,
-    label: t.label,
-    kind: t.kind as Market["kind"],
-    countryIso: t.country_iso,
-    city: t.city,
-    region: t.region_name,
-    language: languageOf(t.country_iso),
-  }))
-  if (markets.length === 0) throw new StopRun("The places for this search were removed. Add places and run it again.")
-  const website = (profile?.website || client.website || "").trim() || null
-  const host = website ? safeHost(website) : null
-  const caps = (params.caps ?? {}) as Rec
-  const options = (params.options ?? {}) as Rec
-  const services = [...new Set([...(profile?.services ?? []), profile?.primary_category ?? ""].filter(Boolean))].slice(0, 12)
-  // What the business is, never where it is: the address and service areas stay out, so Claude
-  // plans searches only for the run's places (docs/plans/target-locations/00-plan.md).
-  const profileText = [
-    `Business name: ${profile?.business_name ?? client.name}`,
-    website ? `Website: ${website}` : null,
-    client.industry ? `Industry: ${client.industry}` : null,
-    profile?.primary_category ? `Primary category: ${profile.primary_category}` : null,
-    profile?.other_categories?.length ? `Other categories: ${profile.other_categories.join(", ")}` : null,
-    services.length ? `Services: ${services.join(", ")}` : null,
-    profile?.year_founded ? `Founded: ${profile.year_founded}` : null,
-    profile?.description ? `Description: ${profile.description}` : null,
-  ]
-    .filter(Boolean)
-    .join("\n")
-  return {
-    db,
-    run,
-    clientId: client.id,
-    name: profile?.business_name || client.name,
-    website,
-    domain: host ? registrableDomain(host) : null,
-    services,
-    industry: client.industry,
-    profileText,
-    brief,
-    markets,
-    disabled: Array.isArray(options.disabled) ? (options.disabled as CategoryKey[]) : [],
-    caps: {
-      maxUsd: num(caps.max_usd, 4),
-      maxSearches: num(caps.max_web_searches, 80),
-      searchPrice: num(caps.web_search_price, 0.01),
-    },
-    spent: (calls ?? []).reduce((n, c) => n + Number(c.cost_usd), 0),
-    searches: (calls ?? []).reduce((n, c) => n + (c.web_searches ?? 0), 0),
-    dossier: null,
-    competitors: {},
-    counts: { ...((run.counts ?? {}) as Rec) },
-    kind: run.kind === "competitors" ? "competitors" : "full",
-    gap:
-      run.kind === "competitors" || options.gap === true
-        ? {
-            requested: (run.competitors ?? []).map((d) => cleanDomain(d)).filter((d): d is string => Boolean(d)),
-            minShared: Math.min(5, Math.max(1, num(options.min_shared, num(caps.gap_min_shared, 2)))),
-            includeSingle: options.include_single === true,
-            maxSites: Math.min(500, Math.max(20, num(options.max_sites, num(caps.gap_max_sites, 150)))),
-            refresh: options.refresh === true,
-            useDfs: options.use_dataforseo !== false,
-          }
-        : null,
-    gapCompetitors: [],
-  }
-}
-
-function safeHost(url: string): string | null {
-  try {
-    return new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`).hostname.replace(/^www\./, "").toLowerCase()
-  } catch {
-    return null
-  }
-}
-
-const client = (ctx: Ctx) =>
-  P.clientBlock({
-    name: ctx.name,
-    website: ctx.website,
-    brief: ctx.brief,
-    dossier: ctx.dossier,
-    services: ctx.services,
-    industry: ctx.industry,
-  })
-
-const callCtx = (ctx: Ctx, stage: number, taskId: string | null) => ({
-  feature: `ai_search.${STAGE_NAMES[stage] ?? "step"}`,
-  clientId: ctx.clientId,
-  ref: ctx.run.id,
-  stage: STAGE_NAMES[stage] ?? null,
-  taskId,
-  searchPrice: ctx.caps.searchPrice,
-})
-
-// ---------------------------------------------------------------------------
-// Tasks: create once, run what's left, record usage
-// ---------------------------------------------------------------------------
-
-type TaskResult = { output: Json; usage?: CallUsage[]; status?: "done" | "skipped" }
-
-async function ensureTasks(ctx: Ctx, tasks: { stage: number; kind: string; key: string; input?: Json }[]) {
-  if (!tasks.length) return
-  for (let i = 0; i < tasks.length; i += 200) {
-    const { error } = await ctx.db.from("ai_search_tasks").upsert(
-      tasks.slice(i, i + 200).map((t) => ({
-        run_id: ctx.run.id,
-        client_id: ctx.clientId,
-        stage: t.stage,
-        kind: t.kind,
-        key: t.key.slice(0, 300),
-        input: t.input ?? {},
-      })),
-      { onConflict: "run_id,key", ignoreDuplicates: true },
-    )
-    if (error) throw new Error(`Could not save the plan of work: ${error.message}`)
-  }
-}
-
-async function tasksOf(ctx: Ctx, stage: number) {
-  const { data, error } = await ctx.db
-    .from("ai_search_tasks")
-    .select("*")
-    .eq("run_id", ctx.run.id)
-    .eq("stage", stage)
-    .order("created_at")
-  if (error) throw new Error(error.message)
-  return data ?? []
-}
-
-function sumUsage(list: CallUsage[] = []) {
-  return list.reduce(
-    (a, u) => ({
-      tokensIn: a.tokensIn + u.inputTokens + u.cacheRead + u.cacheWrite,
-      tokensOut: a.tokensOut + u.outputTokens,
-      searches: a.searches + u.webSearches,
-      cost: a.cost + u.cost,
-      model: u.model || a.model,
-    }),
-    { tokensIn: 0, tokensOut: 0, searches: 0, cost: 0, model: "" },
-  )
-}
-
-let lastProgress = 0
-async function progress(ctx: Ctx, force = false) {
-  if (!force && Date.now() - lastProgress < 3000) return
-  lastProgress = Date.now()
-  await ctx.db
-    .from("ai_search_runs")
-    .update({
-      counts: ctx.counts as Json,
-      cost_usd: Math.round(ctx.spent * 10000) / 10000,
-      web_searches: ctx.searches,
-      heartbeat_at: new Date().toISOString(),
-    })
-    .eq("id", ctx.run.id)
-}
-
-/**
- * Run a stage's queued tasks with limited concurrency. Over the cost or search cap, the rest are
- * skipped (the run finishes with what it has). A failed task is tried once more.
- */
-async function runStage(
-  ctx: Ctx,
-  stage: number,
-  handler: (task: Task) => Promise<TaskResult>,
-  opts: { concurrency?: number; searchesPerTask?: (t: Task) => number; kinds?: string[] } = {},
-) {
-  await ctx.db.from("ai_search_runs").update({ stage }).eq("id", ctx.run.id)
-  // A stage can hold tasks of several steps (research and the link gap share step 4).
-  const queue = (await tasksOf(ctx, stage)).filter((t) => t.status === "queued" && (!opts.kinds || opts.kinds.includes(t.kind)))
-  let i = 0
-  const worker = async () => {
-    while (i < queue.length) {
-      if (stopping) throw new Released()
-      const task = queue[i++]
-      const wantSearches = opts.searchesPerTask?.(task) ?? 0
-      if (ctx.spent >= ctx.caps.maxUsd || (wantSearches > 0 && ctx.searches + wantSearches > ctx.caps.maxSearches)) {
-        await ctx.db
-          .from("ai_search_tasks")
-          .update({ status: "skipped", error: "Stopped at the run's cost or search limit.", finished_at: new Date().toISOString() })
-          .eq("id", task.id)
-        ctx.counts.capped = true
-        continue
-      }
-      await ctx.db
-        .from("ai_search_tasks")
-        .update({ status: "running", started_at: new Date().toISOString(), attempts: task.attempts + 1 })
-        .eq("id", task.id)
-      try {
-        const r = await handler(task)
-        const u = sumUsage(r.usage)
-        ctx.spent += u.cost
-        ctx.searches += u.searches
-        await ctx.db
-          .from("ai_search_tasks")
-          .update({
-            status: r.status ?? "done",
-            output: r.output,
-            error: null,
-            tokens_in: u.tokensIn,
-            tokens_out: u.tokensOut,
-            web_searches: u.searches,
-            cost_usd: Math.round(u.cost * 100000) / 100000,
-            model: u.model || null,
-            prompt_version: (P.PROMPT_VERSIONS as Record<string, string>)[task.kind] ?? null,
-            finished_at: new Date().toISOString(),
-          })
-          .eq("id", task.id)
-      } catch (e) {
-        if (e instanceof Released || e instanceof StopRun) throw e
-        const message = e instanceof Error ? e.message : String(e)
-        console.error("[ai-search] task failed", ctx.run.id, task.key, message)
-        const retry = task.attempts + 1 < 2 && !(e instanceof ClaudeError && e.kind === "not_configured")
-        await ctx.db
-          .from("ai_search_tasks")
-          .update({
-            status: retry ? "queued" : "failed",
-            error: message.slice(0, 500),
-            finished_at: retry ? null : new Date().toISOString(),
-          })
-          .eq("id", task.id)
-        if (e instanceof ClaudeError && e.kind === "not_configured") throw new StopRun(e.message)
-        if (retry) queue.push({ ...task, attempts: task.attempts + 1 })
-      }
-      await progress(ctx)
-    }
-  }
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(opts.concurrency ?? 1, queue.length || 1)) }, worker))
-  await progress(ctx, true)
-}
-
-const outputsOf = async <T>(ctx: Ctx, kind: string) =>
-  (await ctx.db.from("ai_search_tasks").select("key, input, output").eq("run_id", ctx.run.id).eq("kind", kind).eq("status", "done"))
-    .data?.map((t) => ({ key: t.key, input: t.input as Rec, output: t.output as T })) ?? []
-
-/** Research answers are text: parse, or run a cheap repair call without tools. */
-async function parseResearch<S extends typeof RankingSchema | typeof CandidatesSchema>(
-  ctx: Ctx,
-  stage: number,
-  taskId: string,
-  schema: S,
-  shape: string,
-  text: string,
-  usage: CallUsage[],
-) {
-  const direct = parseWith(schema, text)
-  if (direct) return direct
-  if (!text.trim()) return null
-  const r = await claudeJsonWithUsage(ctx.db, {
-    schema,
-    system: { stable: "You convert text into the requested JSON. Only data, no commentary." },
-    prompt: P.repairPrompt(text, shape),
-    feature: `ai_search.repair`,
-    clientId: ctx.clientId,
-    ref: ctx.run.id,
-    stage: STAGE_NAMES[stage],
-    taskId,
-    maxTokens: 6000,
-  })
-  usage.push(r.usage)
-  return r.data
-}
-
-/** Keep only URLs Claude actually saw in its search results (same host), so invented ones drop. */
-function fromSources(url: string, sources: { url: string }[]) {
-  let host: string
-  try {
-    host = new URL(url).hostname.replace(/^www\./, "")
-  } catch {
-    return false
-  }
-  return sources.some((s) => {
-    try {
-      return new URL(s.url).hostname.replace(/^www\./, "") === host
-    } catch {
-      return false
-    }
-  })
-}
-
-// ---------------------------------------------------------------------------
 // The run
 // ---------------------------------------------------------------------------
 
@@ -461,20 +117,26 @@ export async function runAiSearch(db: Db, run: Run): Promise<void> {
     await db.from("ai_search_tasks").update({ status: "queued", started_at: null }).eq("run_id", run.id).eq("status", "running")
     ctx = await loadContext(db, run)
     ctx.counts.markets = ctx.markets.length
+    const onetime = ctx.looksFor !== "weekly"
+    const weekly = ctx.kind === "full" && ctx.looksFor !== "onetime"
 
     await stageDossier(ctx)
-    if (ctx.kind === "full") {
+    if (ctx.kind === "full" && onetime) {
       await stageRanking(ctx)
       await stageCompetitors(ctx)
     }
-    if (ctx.gap) await stageGapCompetitors(ctx)
-    if (ctx.kind === "full") await stageResearch(ctx)
-    if (ctx.gap) await stageGap(ctx)
-    await stageMerge(ctx)
-    await stageVerify(ctx)
-    await stageJudge(ctx)
-    if (ctx.gap) await stageInsights(ctx)
-    const result = await stagePick(ctx)
+    if (ctx.gap && onetime) await stageGapCompetitors(ctx)
+    if (ctx.kind === "full") await stageAllResearch(ctx)
+    if (ctx.gap && onetime) await stageGap(ctx)
+    if (onetime) {
+      await stageMerge(ctx)
+      await stageVerify(ctx)
+      await stageJudge(ctx)
+      if (ctx.gap) await stageInsights(ctx)
+    }
+    // One-time first, so its list is saved whatever happens to the weekly part.
+    const picked = onetime ? await stagePick(ctx) : null
+    const result: ShortlistCounts = { ...(picked ?? {}), ...(weekly ? { weekly: await stageWeeklyList(ctx) } : {}) }
 
     const { data: calls } = await db.from("ai_calls").select("cost_usd, web_searches").eq("ref", run.id)
     const cost = (calls ?? []).reduce((n, c) => n + Number(c.cost_usd), 0)
@@ -497,9 +159,11 @@ export async function runAiSearch(db: Db, run: Run): Promise<void> {
       client_id: run.client_id,
       action: "backlink.ai_search_finished",
       meta: {
-        review: result.review,
-        more: result.more,
-        hidden: result.hidden,
+        review: result.review ?? 0,
+        more: result.more ?? 0,
+        hidden: result.hidden ?? 0,
+        looks_for: ctx.looksFor,
+        weekly: result.weekly?.suggested ?? 0,
         cost: Math.round(cost * 100) / 100,
         kind: ctx.kind,
         gap_sites: num(ctx.counts.gap_sites),
@@ -528,6 +192,9 @@ export async function runAiSearch(db: Db, run: Run): Promise<void> {
     clearInterval(beat)
   }
 }
+
+/** What the run left in each list; a Weekly run has no One-time numbers and the other way round. */
+type ShortlistCounts = Partial<Picked> & { weekly?: WeeklyResult }
 
 async function notify(db: Db, run: Run, kind: "backlinks_found" | "backlinks_failed") {
   if (!run.created_by) return
@@ -591,6 +258,7 @@ async function stageDossier(ctx: Ctx) {
         brand_names: [ctx.name],
         ideal_buyer: { who: ctx.brief.audience || "unknown", triggers: "unknown", researches_on: [] },
         facts: [],
+        buyer_words: [],
         doubts: [`Claude couldn't read the client: ${e instanceof Error ? e.message : "unknown error"}`],
       }
     }
@@ -601,6 +269,7 @@ async function stageDossier(ctx: Ctx) {
       services: dossier.services.slice(0, 10),
       differentiators: dossier.differentiators.slice(0, 5),
       brand_names: [...new Set([ctx.name, ...dossier.brand_names])].filter(Boolean).slice(0, 6),
+      buyer_words: (dossier.buyer_words ?? []).map((w) => w.trim().slice(0, 60)).filter(Boolean).slice(0, 8),
       facts: dossier.facts.filter((f) => quoteOnPage(f.quote, corpus)).slice(0, 10),
       doubts: [...dossier.doubts.slice(0, 4), ...(pages.length ? [] : ["The client's website couldn't be read."])],
     }
@@ -625,11 +294,6 @@ async function stageDossier(ctx: Ctx) {
 // Step 2 · where the client needs to rank (web search)
 // ---------------------------------------------------------------------------
 
-const blocked = (ctx: Ctx) =>
-  [...new Set([ctx.domain, ...Object.values(ctx.competitors).flat().map((c) => c.domain), ...ctx.gapCompetitors.map((c) => c.domain)])].filter(
-    (d): d is string => Boolean(d),
-  )
-
 async function stageRanking(ctx: Ctx) {
   await ensureTasks(
     ctx,
@@ -651,7 +315,7 @@ async function stageRanking(ctx: Ctx) {
         maxTokens: 6000,
       })
       usage.push(r.usage)
-      const parsed = (await parseResearch(ctx, 2, task.id, RankingSchema, P.SHAPES.ranking, r.text, usage)) as Ranking | null
+      const parsed = await parseResearch(ctx, 2, task.id, RankingSchema, P.SHAPES.ranking, r.text, usage)
       const results = (parsed?.results ?? []).filter((x) => fromSources(x.url, r.sources)).slice(0, 40)
       return { output: { queries: (parsed?.queries ?? []).slice(0, 6), results } as unknown as Json, usage }
     },
@@ -737,28 +401,35 @@ async function stageCompetitors(ctx: Ctx) {
     .eq("client_id", ctx.clientId)
 }
 
-function domainOf(url: string) {
-  const h = safeHost(url)
-  return h ? registrableDomain(h) : null
-}
-
 // ---------------------------------------------------------------------------
 // Step 4 · research link sources (web search)
 // ---------------------------------------------------------------------------
 
-async function stageResearch(ctx: Ctx) {
+/** One-time and Weekly look at the same time; a failure is only raised once both have stopped. */
+async function stageAllResearch(ctx: Ctx) {
   const plan = planAiSearch({
     markets: ctx.markets,
     brief: ctx.brief,
     disabled: ctx.disabled,
+    looksFor: ctx.looksFor,
     maxSearches: ctx.caps.maxSearches,
     searchPrice: ctx.caps.searchPrice,
   })
   ctx.counts.dropped_categories = plan.dropped.length
-  const stage4 = plan.tasks.filter((t) => t.stage === 4)
+  const weekly = plan.tasks.filter((t) => t.kind === "weekly")
+  const onetime = plan.tasks.filter((t) => t.stage === 4 && t.kind !== "weekly")
+  const parts = await Promise.allSettled([
+    onetime.length ? stageResearch(ctx, onetime) : null,
+    weekly.length ? stageWeeklyResearch(ctx, weekly) : null,
+  ])
+  const failed = parts.filter((p) => p.status === "rejected").map((p) => p.reason as unknown)
+  if (failed.length) throw failed.find((e) => e instanceof Released) ?? failed[0]
+}
+
+async function stageResearch(ctx: Ctx, planned: PlannedTask[]) {
   await ensureTasks(
     ctx,
-    stage4.map((t) => ({ stage: 4, kind: t.kind, key: t.key, input: { market: t.marketId, category: t.category, searches: t.searches } })),
+    planned.map((t) => ({ stage: 4, kind: t.kind, key: t.key, input: { market: t.marketId, category: t.category, searches: t.searches } })),
   )
   const brandNames = ctx.dossier?.brand_names?.length ? ctx.dossier.brand_names : [ctx.name]
   await runStage(
@@ -799,7 +470,7 @@ async function stageResearch(ctx: Ctx) {
         maxTokens: 5000,
       })
       usage.push(r.usage)
-      const parsed = (await parseResearch(ctx, 4, task.id, CandidatesSchema, P.SHAPES.candidates, r.text, usage)) as Candidates | null
+      const parsed = await parseResearch(ctx, 4, task.id, CandidatesSchema, P.SHAPES.candidates, r.text, usage)
       const items = (parsed?.items ?? []).filter((x) => fromSources(x.url, r.sources)).slice(0, LIMITS.candidatesPerTask)
       return { output: { items, queries: r.queries } as unknown as Json, usage }
     },
@@ -852,7 +523,7 @@ type Merged = {
 async function stageMerge(ctx: Ctx) {
   await ensureTasks(ctx, [{ stage: 5, kind: "merge", key: "merge" }])
   await runStage(ctx, 5, async () => {
-    const competitorDomains = new Set([...Object.values(ctx.competitors).flat(), ...ctx.gapCompetitors].map((c) => c.domain))
+    const competitorDomains = new Set([...[...Object.values(ctx.competitors).flat(), ...ctx.gapCompetitors].map((c) => c.domain), ...ctx.savedCompetitors])
     const exclude = ctx.brief.exclude_terms.map((t) => t.toLowerCase()).filter(Boolean)
     const merged = new Map<string, Merged>()
     // Research categories win over "competitor_links" (it's refined from the page later).
@@ -1052,12 +723,12 @@ async function stageMerge(ctx: Ctx) {
 // Step 6 · verify the pages (our fetcher + Haiku reads them in batches)
 // ---------------------------------------------------------------------------
 
-type ProspectRow = Tables<"ai_link_prospects"> & { directory: { site_key: string; domain: string } | null }
+type ProspectRow = Tables<"ai_link_prospects"> & { directory: { site_key: string; domain: string; name: string } | null }
 
 async function runProspects(ctx: Ctx, opts: { verifiedOnly?: boolean } = {}) {
   const { data, error } = await ctx.db
     .from("ai_link_prospects")
-    .select("*, directory:directories(site_key, domain)")
+    .select("*, directory:directories(site_key, domain, name)")
     .eq("client_id", ctx.clientId)
     .eq("last_run_id", ctx.run.id)
     .is("decided_by", null)
@@ -1072,7 +743,7 @@ async function runProspects(ctx: Ctx, opts: { verifiedOnly?: boolean } = {}) {
 async function clientProspects(ctx: Ctx) {
   const { data, error } = await ctx.db
     .from("ai_link_prospects")
-    .select("*, directory:directories(site_key, domain)")
+    .select("*, directory:directories(site_key, domain, name)")
     .eq("client_id", ctx.clientId)
     .is("decided_by", null)
     .in("status", ["pending_review", "reserve"])
@@ -1292,31 +963,49 @@ function linkScore(l: GapLink) {
   return n
 }
 
-function fitOf(j: Judgement["items"][number], p: ProspectRow) {
+/** What an earlier judge said, or this one: 1–5 relevance after the setup rules (old runs: the plain score). */
+const relevanceOf = (p: ProspectRow): number | null => {
+  const s = (p.scores ?? {}) as Rec
+  return typeof s.fit === "number" ? s.fit : typeof s.relevant === "number" ? s.relevant : null
+}
+
+function fitOf(j: Judgement["items"][number], relevance: number, p: ProspectRow) {
   const v = (p.verification ?? {}) as Rec
-  const flags = (v.flags as string[]) ?? []
-  let fit = (100 * (0.35 * j.relevant + 0.2 * j.real + 0.15 * j.reachable + 0.15 * j.worth_it)) / 5
-  if (p.found_by.length >= 2) fit += 10
-  if (p.found_by.includes("competitor_footprint") || p.found_by.includes("ranking")) fit += 5
-  if (p.authority) fit += (p.authority - 3) * 3
-  if (flags.includes("link_farm") || flags.includes("sells_posts")) fit -= 25
-  if (j.cost_type === "paid_only" || flags.includes("paid_only")) fit -= 15
-  if (flags.includes("thin")) fit -= 5
-  if (v.status && v.status !== "ok") fit -= 5
-  // Competitor backlinks: the more competitors a site links to, the more it matters.
-  const shared = p.shared_count ?? 0
-  if (shared >= 4) fit += 15
-  else if (shared === 3) fit += 10
-  else if (shared === 2) fit += 5
   const links = linksOf(p)
-  if (links.some((l) => l.dofollow)) fit += 3
-  if (p.replicability === "hard") fit -= 10
-  if (links.length && links.every((l) => l.still_there === false)) fit -= 8
-  return Math.max(0, Math.min(100, Math.round(fit)))
+  return aiFit({
+    relevance,
+    real: j.real,
+    reachable: j.reachable,
+    worthIt: j.worth_it,
+    foundBy: p.found_by,
+    authority: p.authority,
+    flags: (v.flags as string[]) ?? [],
+    pageOk: !v.status || v.status === "ok",
+    paidOnly: j.cost_type === "paid_only",
+    shared: p.shared_count ?? 0,
+    followed: links.some((l) => l.dofollow),
+    linksGone: links.length > 0 && links.every((l) => l.still_there === false),
+    hardToCopy: p.replicability === "hard",
+  })
+}
+
+/**
+ * Places from earlier searches still waiting, judged with an older setup or before relevance was a
+ * gate: judged again from what's saved, so the list never mixes old and new rules.
+ */
+async function staleProspects(ctx: Ctx): Promise<ProspectRow[]> {
+  const rows = (await clientProspects(ctx)).filter((p) => p.last_run_id !== ctx.run.id)
+  const runIds = [...new Set(rows.map((p) => p.last_run_id).filter((id): id is string => Boolean(id)))]
+  if (!runIds.length) return []
+  const { data } = await ctx.db.from("ai_search_runs").select("id, brief_version").in("id", runIds.slice(0, 100))
+  const version = new Map((data ?? []).map((r) => [r.id, r.brief_version]))
+  return rows
+    .filter((p) => typeof ((p.scores ?? {}) as Rec).fit !== "number" || version.get(p.last_run_id ?? "") !== ctx.brief.version)
+    .slice(0, LIMITS.staleAgain)
 }
 
 async function stageJudge(ctx: Ctx) {
-  const prospects = await runProspects(ctx)
+  const prospects = [...(await runProspects(ctx)), ...(await staleProspects(ctx))]
   const ids = prospects.map((p) => p.id)
   const batches: string[][] = []
   for (let i = 0; i < ids.length; i += LIMITS.judgeBatch) batches.push(ids.slice(i, i + LIMITS.judgeBatch))
@@ -1345,16 +1034,32 @@ async function stageJudge(ctx: Ctx) {
         const p = idOf.get(j.id)
         if (!p) continue
         judged++
+        // Claude answers per site; the setup decides what it means (relevance.ts).
+        const rel = judge({ fit: j.relevant, match: j.match, country_fit: j.country_fit }, ctx.setup)
         await ctx.db
           .from("ai_link_prospects")
           .update({
-            scores: { relevant: j.relevant, real: j.real, reachable: j.reachable, worth_it: j.worth_it, notes: j.notes.slice(0, 400) },
+            scores: {
+              relevant: j.relevant,
+              fit: rel.fit,
+              real: j.real,
+              reachable: j.reachable,
+              worth_it: j.worth_it,
+              notes: j.notes.slice(0, 400),
+              links: j.links,
+              thin_list: j.thin_list,
+              name: siteName(p.directory?.site_key ?? "", p.directory?.name ?? "", j.name),
+            },
+            matches: rel.matches,
+            country_fit: j.country_fit,
+            what_to_do: j.what_to_do,
+            repeatable: j.links !== "onetime",
             verdict: j.verdict,
             reason: j.reason.slice(0, 200),
             action: j.action.slice(0, 200),
             effort: j.effort,
             cost_type: j.cost_type,
-            fit: fitOf(j, p),
+            fit: fitOf(j, rel.fit, p),
             updated_at: new Date().toISOString(),
           })
           .eq("id", p.id)
@@ -1372,21 +1077,33 @@ async function stageJudge(ctx: Ctx) {
 
 const REJECT_VERDICT: Record<string, string> = {
   competitor: "competitor",
-  irrelevant: "ai_rejected",
+  irrelevant: "not_relevant",
   paid_link_seller: "spam",
   spam: "spam",
   not_a_link_opportunity: "not_reachable",
 }
 
-async function stagePick(ctx: Ctx): Promise<{ review: number; more: number; hidden: number; ai: string }> {
+type Picked = { review: number; more: number; hidden: number; ai: string }
+
+async function stagePick(ctx: Ctx): Promise<Picked> {
   await ensureTasks(ctx, [{ stage: 9, kind: "editor", key: "pick" }])
   let summary = { review: 0, more: 0, hidden: 0, ai: "used" }
+  // Finds that only take new posts go to Weekly when this run fills that tab too.
+  const toWeekly = (p: ProspectRow) =>
+    ctx.kind === "full" &&
+    ctx.looksFor === "both" &&
+    p.last_run_id === ctx.run.id &&
+    Boolean(p.page_url) &&
+    (!isGeneralPlatform(p.directory?.domain ?? "") || spaceOf(p.page_url!) !== null)
   await runStage(ctx, 9, async (task) => {
     // Every undecided place of the client (any run), so full and competitor runs share one top 30.
     const prospects = await clientProspects(ctx)
+    const said = (p: ProspectRow) => (p.scores ?? {}) as Rec
+    const linksSaid = (p: ProspectRow) => (typeof said(p).links === "string" ? String(said(p).links) : null)
+    // Relevance is the gate: nobody judged it, Low, or a thin "best of" page = not in the top list.
     const keeps = prospects
-      .filter((p) => p.verdict === "keep" || (!p.verdict && p.fit === null))
-      .sort((a, b) => (b.fit ?? 0) - (a.fit ?? 0))
+      .filter((p) => inTopList({ verdict: p.verdict, relevance: relevanceOf(p), fit: p.fit, thinList: said(p).thin_list === true, links: linksSaid(p) }))
+      .sort((a, b) => byPick({ relevance: relevanceOf(a)!, rank: -(a.fit ?? 0) }, { relevance: relevanceOf(b)!, rank: -(b.fit ?? 0) }))
     // Rules first: a varied pool of the best 60.
     const pool: ProspectRow[] = []
     const perCat = new Map<string, number>()
@@ -1407,13 +1124,14 @@ async function stagePick(ctx: Ctx): Promise<{ review: number; more: number; hidd
     if (pool.length) {
       const idOf = new Map(pool.map((p, i) => [`c${i + 1}`, p]))
       try {
+        if (ctx.spent >= ctx.caps.maxUsd) throw new Error("The run is at its cost limit.")
         const r = await claudeJsonWithUsage(ctx.db, {
           schema: PicksSchema,
           system: P.system(["LINK_TACTICS"], client(ctx)),
           prompt: P.editorPrompt(
             pool.map(
               (p, i) =>
-                `c${i + 1} · ${p.directory?.site_key} · ${p.category} · fit ${p.fit ?? "?"} · ${p.effort ?? "?"} · ${p.cost_type ?? "?"} · ${p.link_type ?? "?"}${p.shared_count ? ` · links to ${p.shared_count} competitors` : ""} · ${p.reason ?? p.page_title ?? ""}`,
+                `c${i + 1} · ${p.directory?.site_key} · ${p.category} · relevance ${relevanceOf(p)}/5${p.matches ? ` (${p.matches})` : ""} · score ${p.fit ?? "?"} · ${p.effort ?? "?"} · ${p.cost_type ?? "?"} · ${p.link_type ?? "?"}${p.shared_count ? ` · links to ${p.shared_count} competitors` : ""} · ${p.reason ?? p.page_title ?? ""}`,
             ),
             AI_REVIEW_CAP,
           ),
@@ -1432,23 +1150,31 @@ async function stagePick(ctx: Ctx): Promise<{ review: number; more: number; hidd
         if (e instanceof ClaudeError && e.kind === "not_configured") throw e
         summary.ai = "rules"
       }
-      // Rules fill in (or pick everything) when the editor returned fewer.
+      // Rules pick when the editor couldn't, and add only clearly related ones when it returned few.
       if (ranked.length < Math.min(AI_REVIEW_CAP, pool.length)) {
         const picked = new Set(ranked.map((x) => x.p.id))
         const cat = new Map<string, number>()
         for (const x of ranked) cat.set(x.p.category, (cat.get(x.p.category) ?? 0) + 1)
         for (const p of pool) {
           if (ranked.length >= AI_REVIEW_CAP) break
+          if (summary.ai !== "rules" && relevanceOf(p)! < 4) continue
           if (picked.has(p.id) || (cat.get(p.category) ?? 0) >= LIMITS.maxPerCategoryInTop) continue
           cat.set(p.category, (cat.get(p.category) ?? 0) + 1)
           ranked.push({ p, rank: ranked.length + 1, reason: null })
         }
       }
     }
+    ranked = ranked
+      .sort((a, b) => byPick({ relevance: relevanceOf(a.p)!, rank: a.rank }, { relevance: relevanceOf(b.p)!, rank: b.rank }))
+      .map((x, i) => ({ ...x, rank: i + 1 }))
     const pickedIds = new Map(ranked.map((x) => [x.p.id, x]))
     const items = prospects.map((p) => {
       const pick = pickedIds.get(p.id)
-      const rejected = p.verdict ? REJECT_VERDICT[p.verdict] : undefined
+      const relevance = relevanceOf(p)
+      const rejected = p.verdict
+        ? (REJECT_VERDICT[p.verdict] ??
+          (relevance !== null && relevance < 3 ? "not_relevant" : linksSaid(p) === "weekly" && toWeekly(p) ? "moved" : undefined))
+        : undefined
       return {
         id: p.id,
         status: pick ? "pending_review" : rejected ? "filtered" : "reserve",
@@ -1463,6 +1189,11 @@ async function stagePick(ctx: Ctx): Promise<{ review: number; more: number; hidd
         cost_type: p.cost_type,
         link_type: p.link_type,
         scores: p.scores,
+        what_to_do: p.what_to_do,
+        country_fit: p.country_fit,
+        repeatable: p.repeatable,
+        matches: p.matches,
+        name: typeof said(p).name === "string" ? said(p).name : null,
       }
     })
     const { data, error } = await ctx.db.rpc("dfs_apply_ai_shortlist", { p_run_id: ctx.run.id, p_items: items as unknown as Json })
@@ -1470,7 +1201,7 @@ async function stagePick(ctx: Ctx): Promise<{ review: number; more: number; hidd
     const d = (data ?? {}) as Rec
     summary = { review: num(d.review), more: num(d.more), hidden: num(d.hidden), ai: summary.ai }
     return { output: summary as unknown as Json, usage }
-  })
+  }, { kinds: ["editor"], free: true })
   const [o] = await outputsOf<typeof summary>(ctx, "editor")
   return o?.output ?? summary
 }
@@ -1663,7 +1394,7 @@ async function stageGap(ctx: Ctx) {
       maxTokens: 5000,
     })
     usage.push(r.usage)
-    const parsed = (await parseResearch(ctx, 4, task.id, CandidatesSchema, P.SHAPES.candidates, r.text, usage)) as Candidates | null
+    const parsed = await parseResearch(ctx, 4, task.id, CandidatesSchema, P.SHAPES.candidates, r.text, usage)
     const items = (parsed?.items ?? []).filter((x) => fromSources(x.url, r.sources)).slice(0, LIMITS.candidatesPerTask)
     return { output: { items, queries: r.queries } as unknown as Json, usage }
   }

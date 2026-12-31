@@ -6,7 +6,9 @@ import type { PageSignals } from "../ai-search/fetcher"
  * show, alive, not a link seller). Pure: the page is opened by ai-search/fetcher.ts.
  */
 
-export type Evidence = { test: "public" | "listed" | "links" | "clean"; ok: boolean | null; note: string }
+export type EvidenceTest = "topic" | "country" | "rules" | "public" | "listed" | "links" | "alive" | "clean" | "found"
+/** One test and its answer: yes, no, or "couldn't tell" (null). */
+export type Evidence = { test: EvidenceTest; ok: boolean | null; note: string }
 export type PageResult = {
   /** False when the site refused the visit or had a problem: "Not checked yet". */
   checked: boolean

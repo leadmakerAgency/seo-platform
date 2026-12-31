@@ -35,6 +35,7 @@ import {
   type Judged,
   type SetupItem,
 } from "./relevance"
+import { rejectedBefore } from "./rejected"
 import { ruleScore, scoreOf, topicMatch } from "./scoring"
 import { registrableDomain, type SiteKey } from "./site-key"
 import { runStrengthCheck } from "./strength"
@@ -612,33 +613,6 @@ async function review(
     }
   })
   return { answers, note }
-}
-
-/** Sites the team called "Not relevant" for this client, so similar ones aren't suggested again. */
-async function rejectedBefore(db: Db, clientId: string): Promise<string[]> {
-  const [{ data: a }, { data: b }] = await Promise.all([
-    db
-      .from("backlink_opportunities")
-      .select("found_title, directory:directories!inner(site_key)")
-      .eq("client_id", clientId)
-      .eq("status", "rejected")
-      .eq("reject_reason", "not_relevant")
-      .order("decided_at", { ascending: false })
-      .limit(15),
-    db
-      .from("backlink_post_sites")
-      .select("space_name, found_title, directory:directories!inner(site_key)")
-      .eq("client_id", clientId)
-      .eq("status", "rejected")
-      .eq("reject_reason", "not_relevant")
-      .order("decided_at", { ascending: false })
-      .limit(10),
-  ])
-  const line = (site: string, title: string | null) => `${site}${title ? ` (${title.slice(0, 80)})` : ""}`
-  return [
-    ...(a ?? []).map((r) => line((r.directory as unknown as { site_key: string }).site_key, r.found_title)),
-    ...(b ?? []).map((r) => line(r.space_name ?? (r.directory as unknown as { site_key: string }).site_key, r.found_title)),
-  ]
 }
 
 /** Site strength for the ones not checked lately, in one bulk call; the candidates keep the numbers. */

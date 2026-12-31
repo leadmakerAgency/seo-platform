@@ -37,8 +37,28 @@ const GAP_STEPS: Step[] = [
   { stage: 9, label: "Top 30", detail: "Shared with the full search", weight: 5 },
 ]
 
+/** Only places to post on (plan 13, Phase 4): research, then read and test every place. */
+const WEEKLY_STEPS: Step[] = [
+  { stage: 1, label: "Read the client", detail: "Website, profile and brief", weight: 8 },
+  { stage: 4, label: "Research", detail: "Topic places, forums, blogs that take contributors, buyers' questions", weight: 50 },
+  { stage: 9, label: "Check and pick", detail: "Each place, its rules and a recent post", weight: 42 },
+]
+
+/** One run for both tabs: the weekly places are read and tested at the end. */
+const BOTH_STEPS: Step[] = STEPS.map((s) =>
+  s.stage === 4
+    ? { ...s, detail: "Lists, directories, press… and places to post every week", weight: 40 }
+    : s.stage === 6
+      ? { ...s, weight: 15 }
+      : s.stage === 9
+        ? { ...s, label: "Top lists", detail: "The best One-time sites, then each weekly place, its rules and a recent post", weight: 14 }
+        : s,
+)
+
 function stepsOf(run: AiOpenRun): Step[] {
   if (run.kind === "competitors") return GAP_STEPS
+  if (run.looksFor === "weekly") return WEEKLY_STEPS
+  if (run.looksFor === "both") return BOTH_STEPS
   if (Array.isArray(run.counts.gap_competitors)) {
     return STEPS.map((s) => (s.stage === 4 ? { ...s, label: "Research", detail: "Lists, directories, press… and the competitors' links" } : s))
   }
@@ -52,7 +72,9 @@ function percentOf(run: AiOpenRun) {
     if (s.stage < run.stage) done += s.weight
     else if (s.stage === run.stage) {
       const t = run.tasks[String(s.stage)]
-      done += t && t.total > 0 ? (s.weight * t.done) / t.total : 0
+      // The weekly checks join step 9 while it runs, so a short list there isn't nearly done yet.
+      const total = t ? (s.stage === 9 && run.looksFor !== "onetime" ? Math.max(t.total, 12) : t.total) : 0
+      done += t && total > 0 ? (s.weight * t.done) / total : 0
     }
   }
   return Math.min(99, Math.round(done))

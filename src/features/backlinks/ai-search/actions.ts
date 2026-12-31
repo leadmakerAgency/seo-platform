@@ -12,8 +12,9 @@ import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { snapshotOf } from "../brief"
 import { REJECT_REASONS, type RejectReason } from "../constants"
+import { LOOKS_FOR, type LooksFor } from "../search-plan"
 import { cleanDomain, MAX_COMPETITORS, MIN_COMPETITORS, PLATFORMS } from "./competitors"
-import { CATEGORIES, languageOf, MAX_MARKETS, planAiSearch, planGap, type CategoryKey } from "./config"
+import { CATEGORIES, languageOf, MAX_MARKETS, planAiSearch, planGap, searchLimit, type CategoryKey } from "./config"
 import { processAiSearchRuns } from "./pipeline"
 
 /** Shockwave AI Search: start a run, review what it found (plan §5.2, §7; competitors: plan 11). */
@@ -75,7 +76,7 @@ export async function startAiSearch(
   clientId: string,
   targetIds: string[],
   disabled: string[] = [],
-  opts: { gap?: boolean } = {},
+  opts: { gap?: boolean; looksFor?: LooksFor } = {},
 ): Promise<ActionResult<{ runId: string; estimate: number }>> {
   const denied = await guard("backlinks.discover")
   if (denied) return { ok: false, error: denied }
@@ -84,6 +85,10 @@ export async function startAiSearch(
   const ids = [...new Set(targetIds)].filter(isUuid)
   if (ids.length === 0) return { ok: false, error: "Pick at least one place." }
   if (ids.length > MAX_MARKETS) return { ok: false, error: `Pick ${MAX_MARKETS} places at most for one AI search.` }
+  const looksFor = opts.looksFor ?? "both"
+  if (!LOOKS_FOR.includes(looksFor)) return { ok: false, error: "Choose what to look for." }
+  // Competitors' links are places to get listed: a Weekly search has no use for a new pull.
+  const withGap = Boolean(opts.gap) && looksFor !== "weekly"
   const known = new Set<string>(CATEGORIES.map((c) => c.key))
   const off = [...new Set(disabled)].filter((d): d is CategoryKey => known.has(d))
 
@@ -97,19 +102,20 @@ export async function startAiSearch(
   if (!brief) return { ok: false, error: "Fill in the strategy brief first." }
   const markets = (targets ?? [])
     .filter((t) => t.active)
-    .map((t) => ({ id: t.id, kind: t.kind as "city" | "region" | "country", language: languageOf(t.country_iso) }))
+    .map((t) => ({ id: t.id, kind: t.kind as "city" | "region" | "country", countryIso: t.country_iso, language: languageOf(t.country_iso) }))
   if (markets.length !== ids.length) return { ok: false, error: "Some of these places were removed or turned off. Reload the page." }
   const q = (quota ?? {}) as Quota
   const plan = planAiSearch({
     markets,
     brief,
     disabled: off,
-    maxSearches: Number(q.max_web_searches ?? 80),
+    looksFor,
+    maxSearches: searchLimit(Number(q.max_web_searches ?? 80), looksFor),
     searchPrice: Number(q.web_search_price ?? 0.01),
   })
   const competitors = activeCompetitors(q)
   const gm = gapMode(q)
-  const gap = opts.gap
+  const gap = withGap
     ? planGap({
         competitors: competitors.length || MAX_COMPETITORS,
         maxSites: Number(q.gap_max_sites ?? 150),
@@ -127,13 +133,14 @@ export async function startAiSearch(
     p_options: {
       disabled: off,
       planned_searches: plan.searches + (gap?.searches ?? 0),
-      gap: Boolean(opts.gap),
-      ...(opts.gap ? { use_dataforseo: gm.mode === "dataforseo" } : {}),
+      gap: withGap,
+      ...(withGap ? { use_dataforseo: gm.mode === "dataforseo" } : {}),
     },
     p_brief_version: brief.version,
     p_estimate: estimate,
     p_kind: "full",
     p_competitors: competitors.length >= MIN_COMPETITORS ? competitors : [],
+    p_looks_for: looksFor,
   })
   if (error || !data) return { ok: false, error: dbError(error, "Couldn't start the AI search. Try again.") }
   kick()

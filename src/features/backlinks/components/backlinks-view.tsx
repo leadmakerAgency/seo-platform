@@ -1,11 +1,8 @@
 "use client"
 
 import {
-  ArrowDownUp,
   ArrowUpRight,
   Check,
-  ChevronDown,
-  ChevronUp,
   GitCompareArrows,
   RotateCcw,
   Search,
@@ -46,6 +43,7 @@ import {
   RELEVANCE_FILTERS,
   RelevanceTag,
   RowMenu,
+  SortHead,
   type RowAction,
 } from "./table-parts"
 
@@ -197,41 +195,16 @@ export function BacklinksView({
     return out
   }
 
-  function header(key: SortKey, label: string, help?: string) {
-    const active = sort.key === key
-    return (
-      <th
-        className="px-3 py-2 text-left font-medium"
-        aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
-      >
-        <button
-          type="button"
-          onClick={() =>
-            setSort((s) =>
-              s.key === key
-                ? { key, dir: (s.dir * -1) as 1 | -1 }
-                : { key, dir: key === "name" ? 1 : -1 },
-            )
-          }
-          className={cn(
-            "inline-flex items-center gap-1 hover:text-foreground",
-            active && "text-foreground",
-          )}
-        >
-          {help ? <HeadHelp help={help}>{label}</HeadHelp> : label}
-          {active ? (
-            sort.dir === 1 ? (
-              <ChevronUp className="size-3" aria-hidden />
-            ) : (
-              <ChevronDown className="size-3" aria-hidden />
-            )
-          ) : (
-            <ArrowDownUp className="size-3 opacity-50" aria-hidden />
-          )}
-        </button>
-      </th>
-    )
-  }
+  const header = (key: SortKey, label: string, help?: string) => (
+    <SortHead
+      label={label}
+      help={help}
+      dir={sort.key === key ? sort.dir : null}
+      onSort={() =>
+        setSort((s) => (s.key === key ? { key, dir: (s.dir * -1) as 1 | -1 } : { key, dir: key === "name" ? 1 : -1 }))
+      }
+    />
+  )
 
   const columns = 6 + (canReview ? 2 : 0)
 

@@ -183,3 +183,12 @@ export function snapshotOf(row: unknown): BriefSnapshot | null {
     version: Number(r.version ?? 1),
   }
 }
+
+/** A thin setup gives weak results: say so before anything is spent. */
+export function thinSetup(brief: Pick<Brief, "core_topics" | "audience">): string | null {
+  const gaps = [
+    brief.core_topics.length < 2 ? "only one core topic" : null,
+    brief.audience.trim().length < 10 ? "nothing about who the buyers are" : null,
+  ].filter(Boolean)
+  return gaps.length ? gaps.join(" and ") : null
+}

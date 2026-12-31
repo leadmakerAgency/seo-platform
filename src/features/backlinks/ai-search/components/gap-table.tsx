@@ -3,7 +3,8 @@
 import { Check, Minus } from "@/components/icons"
 
 import type { AiProspect } from "../queries"
-import { FitMeter, LINK_KIND_LABEL, REPLICABILITY_META } from "./ai-ui"
+import { RelevanceTag } from "../../components/table-parts"
+import { LINK_KIND_LABEL, REPLICABILITY_META } from "./ai-ui"
 
 /**
  * Side by side: which competitor each site links to (plan 11 §1.4). A tick is a link DataForSEO
@@ -38,8 +39,8 @@ export function GapTable({
             <th scope="col" className="px-2 py-2 text-left font-medium">
               How they got it
             </th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">
-              Fit
+            <th scope="col" className="px-3 py-2 text-left font-medium">
+              Relevance
             </th>
           </tr>
         </thead>
@@ -78,8 +79,8 @@ export function GapTable({
                   <span className="block">{p.linkKind ? LINK_KIND_LABEL[p.linkKind] ?? p.linkKind : "—"}</span>
                   {rep && <span className="text-muted-foreground">{rep.label}</span>}
                 </td>
-                <td className="px-3 py-2 text-right">
-                  <FitMeter fit={p.fit} />
+                <td className="px-3 py-2">
+                  <RelevanceTag fit={p.relevance} />
                 </td>
               </tr>
             )

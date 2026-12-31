@@ -158,6 +158,10 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   top list (One-time, Weekly) holds at most 30 searched places; Claude's picks only reach the
   database through `dfs_apply_shortlist` and `store_post_sites`; search-result text in prompts is untrusted
   data (say so in the prompt, accept only known candidate ids). Plan: `docs/plans/backlinks/`.
+- **Shockwave AI Search (`backlinks/ai-search/`):** one run fills One-time, Weekly or both
+  (`looks_for`); start it only through `request_ai_search`. A weekly place counts only when it was a
+  search result or a page we opened names it (`reallyFound`), and "Post here" only when we read its
+  rules (`links/posting.ts`). Big sites we can't open are never more than OK.
 - **Backlinks setup (shared by all three tabs):** the strategy brief and the places are edited only
   in the setup sheet (`components/setup-sheet.tsx`, `?setup=brief|places`) and loaded once by the
   page (`setup.ts`, RPC `backlink_setup`); tabs get them as `setup` and never load them again. The

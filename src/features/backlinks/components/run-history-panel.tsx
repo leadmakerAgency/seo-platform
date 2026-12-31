@@ -135,7 +135,7 @@ function outcome(e: RunEntry): string[] {
     )
   }
   if (sl) {
-    parts.push(
+    if (sl.review !== undefined || !sl.weekly) parts.push(
       `${sl.weekly ? "One-time: " : ""}${formatNumber(sl.review ?? 0)} to review, ${formatNumber(sl.more ?? 0)} in More, ${formatNumber(sl.hidden ?? 0)} hidden`,
     )
     if (sl.weekly)

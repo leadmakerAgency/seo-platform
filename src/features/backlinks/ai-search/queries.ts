@@ -2,7 +2,8 @@ import "server-only"
 
 import { hasDataForSeo } from "@/lib/env.server"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
-import type { OpportunityStatus, RejectReason } from "../constants"
+import { WHAT_TO_DO, type CostKind, type OpportunityStatus, type RejectReason, type WhatToDo } from "../constants"
+import { LOOKS_FOR, type LooksFor } from "../search-plan"
 import { displayHost } from "../site-key"
 import type { CategoryKey } from "./config"
 import type { GapLink } from "./gap"
@@ -42,13 +43,27 @@ export type AiProspect = {
   foundBy: string[]
   site: string
   siteKey: string
+  /** The site's own name when a search or the judge gave one, else the address. */
+  name: string
   pageUrl: string | null
   pageTitle: string | null
   evidence: AiEvidence[]
   verification: AiVerification
+  /** 1–5 after the setup rules (relevance.ts); null when nobody judged it. Shown as High, Medium, Low. */
+  relevance: number | null
+  /** The setup item it matches, like "Topic: cold calling". */
+  matches: string | null
+  countryFit: number | null
+  whatToDo: WhatToDo | null
+  /** Takes new posts again and again, so it can also be in Weekly. */
+  repeatable: boolean
+  cost: CostKind
   scores: { relevant?: number; real?: number; reachable?: number; worth_it?: number; notes?: string } | null
   fit: number | null
+  /** Claude's estimate from the page, 1–5. */
   authority: number | null
+  /** DataForSEO's domain rank, when somebody checked this site before. */
+  strength: { authority: number | null; authorityStatus: string | null; spam: number | null }
   verdict: string | null
   reason: string | null
   action: string | null
@@ -83,6 +98,7 @@ export type AiInsight = { title: string; detail: string; kind: "pattern" | "quic
 export type AiOpenRun = {
   id: string
   kind: "full" | "competitors"
+  looksFor: LooksFor
   competitors: string[]
   status: string
   stage: number
@@ -106,12 +122,16 @@ export type AiQuota = {
   lastRun: {
     id: string
     kind: "full" | "competitors"
+    looksFor: LooksFor
     status: string
     error: string | null
     counts: Record<string, unknown>
     createdAt: string
     finishedAt: string | null
   } | null
+  /** The brief version of the last finished search that filled each tab. */
+  onetimeVersion: number | null
+  weeklyVersion: number | null
   /** Competitor backlinks. */
   gapUsed: number
   gapLimit: number
@@ -144,43 +164,21 @@ export type AiSearchData = {
   /** From the latest finished run with competitor backlinks. */
   insights: { runId: string; at: string | null; items: AiInsight[]; competitors: string[]; mode: string | null } | null
   /** The latest places found by the open run (the live feed). */
-  feed: { id: string; site: string; title: string | null; category: string; at: string }[]
+  feed: AiFeedItem[]
 }
+
+export type AiFeedItem = { id: string; site: string; title: string | null; category: string; at: string }
 
 type Rec = Record<string, unknown>
 const num = (v: unknown) => Number(v ?? 0) || 0
+const numOrNull = (v: unknown) => (typeof v === "number" ? v : null)
+const looksForOf = (v: unknown): LooksFor => ((LOOKS_FOR as readonly unknown[]).includes(v) ? (v as LooksFor) : "onetime")
+const costKindOf = (c: string | null): CostKind => (c === "free" || c === "paid_optional" ? "free" : c === "paid_only" ? "paid" : "unknown")
 
-export async function getAiSearchData(clientId: string): Promise<AiSearchData> {
-  const supabase = await createSupabaseServerClient()
-  const [{ data: quotaRaw }, { data: dossierRow }, { data: rows }, { data: standard }, { data: gapRuns }] =
-    await Promise.all([
-      supabase.rpc("ai_search_quota", { p_client_id: clientId }),
-      supabase.from("ai_client_dossiers").select("*").eq("client_id", clientId).maybeSingle(),
-      supabase
-        .from("ai_link_prospects")
-        .select("*, directory:directories!inner(site_key)")
-        .eq("client_id", clientId)
-        .order("created_at", { ascending: false })
-        .limit(1000),
-      supabase
-        .from("backlink_opportunities")
-        .select("directory_id")
-        .eq("client_id", clientId)
-        .neq("source", "ai")
-        .neq("status", "filtered"),
-      supabase
-        .from("ai_search_runs")
-        .select("id, counts, finished_at")
-        .eq("client_id", clientId)
-        .eq("status", "done")
-        .order("created_at", { ascending: false })
-        .limit(10),
-    ])
-
-  const q = quotaRaw as Rec | null
+function quotaOf(q: Rec | null): AiQuota | null {
   const open = q?.open_run as Rec | null
   const last = q?.last_run as Rec | null
-  const quota: AiQuota | null = q
+  return q
     ? {
         used: num(q.used),
         limit: num(q.limit),
@@ -189,6 +187,8 @@ export async function getAiSearchData(clientId: string): Promise<AiSearchData> {
         webSearchPrice: num(q.web_search_price),
         budgetProblem: (q.budget_problem as string | null) ?? null,
         standardRunning: Boolean(q.standard_running),
+        onetimeVersion: numOrNull(q.onetime_version),
+        weeklyVersion: numOrNull(q.weekly_version),
         gapUsed: num(q.gap_used),
         gapLimit: num(q.gap_limit),
         gapMaxSites: num(q.gap_max_sites) || 150,
@@ -215,6 +215,7 @@ export async function getAiSearchData(clientId: string): Promise<AiSearchData> {
           ? {
               id: String(open.id),
               kind: open.kind === "competitors" ? "competitors" : "full",
+              looksFor: looksForOf(open.looks_for),
               competitors: (open.competitors as string[] | null) ?? [],
               status: String(open.status),
               stage: num(open.stage),
@@ -230,6 +231,7 @@ export async function getAiSearchData(clientId: string): Promise<AiSearchData> {
           ? {
               id: String(last.id),
               kind: last.kind === "competitors" ? "competitors" : "full",
+              looksFor: looksForOf(last.looks_for),
               status: String(last.status),
               error: (last.error as string | null) ?? null,
               counts: (last.counts ?? {}) as Record<string, unknown>,
@@ -239,11 +241,73 @@ export async function getAiSearchData(clientId: string): Promise<AiSearchData> {
           : null,
       }
     : null
+}
 
+/** The Weekly tab of AI Search: the run itself, without the One-time list. */
+export async function getAiRunState(clientId: string): Promise<{ quota: AiQuota | null; feed: AiFeedItem[] }> {
+  const supabase = await createSupabaseServerClient()
+  const { data } = await supabase.rpc("ai_search_quota", { p_client_id: clientId })
+  const quota = quotaOf(data as Rec | null)
+  if (!quota?.openRun || quota.openRun.looksFor === "weekly") return { quota, feed: [] }
+  const { data: rows } = await supabase
+    .from("ai_link_prospects")
+    .select("id, page_title, category, created_at, directory:directories!inner(site_key)")
+    .eq("client_id", clientId)
+    .neq("status", "filtered")
+    .gte("created_at", quota.openRun.createdAt)
+    .order("created_at", { ascending: false })
+    .limit(6)
+  return {
+    quota,
+    feed: (rows ?? []).map((r) => ({
+      id: r.id,
+      site: displayHost((r.directory as unknown as { site_key: string }).site_key),
+      title: r.page_title,
+      category: r.category,
+      at: r.created_at,
+    })),
+  }
+}
 
+export async function getAiSearchData(clientId: string): Promise<AiSearchData> {
+  const supabase = await createSupabaseServerClient()
+  const [{ data: quotaRaw }, { data: dossierRow }, { data: rows }, { data: standard }, { data: gapRuns }] =
+    await Promise.all([
+      supabase.rpc("ai_search_quota", { p_client_id: clientId }),
+      supabase.from("ai_client_dossiers").select("*").eq("client_id", clientId).maybeSingle(),
+      supabase
+        .from("ai_link_prospects")
+        .select("*, directory:directories!inner(site_key, name, authority, authority_status, spam_score)")
+        .eq("client_id", clientId)
+        .order("created_at", { ascending: false })
+        .limit(1000),
+      supabase
+        .from("backlink_opportunities")
+        .select("directory_id")
+        .eq("client_id", clientId)
+        .neq("source", "ai")
+        .neq("status", "filtered"),
+      supabase
+        .from("ai_search_runs")
+        .select("id, counts, finished_at")
+        .eq("client_id", clientId)
+        .eq("status", "done")
+        .order("created_at", { ascending: false })
+        .limit(10),
+    ])
+
+  const quota = quotaOf(quotaRaw as Rec | null)
   const inStandard = new Set((standard ?? []).map((s) => s.directory_id))
   const prospects: AiProspect[] = (rows ?? []).map((r) => {
-    const siteKey = (r.directory as unknown as { site_key: string } | null)?.site_key ?? ""
+    const d = r.directory as unknown as {
+      site_key: string
+      name: string
+      authority: number | null
+      authority_status: string | null
+      spam_score: number | null
+    }
+    const siteKey = d.site_key
+    const scores = (r.scores ?? {}) as Rec
     return {
       id: r.id,
       status: r.status,
@@ -252,6 +316,14 @@ export async function getAiSearchData(clientId: string): Promise<AiSearchData> {
       foundBy: r.found_by ?? [],
       site: displayHost(siteKey),
       siteKey,
+      name: (typeof scores.name === "string" && scores.name) || (d.name && d.name !== siteKey ? d.name : displayHost(siteKey)),
+      relevance: numOrNull(scores.fit) ?? numOrNull(scores.relevant),
+      matches: r.matches,
+      countryFit: r.country_fit,
+      whatToDo: WHAT_TO_DO.find((w) => w === r.what_to_do) ?? null,
+      repeatable: r.repeatable === true,
+      cost: costKindOf(r.cost_type),
+      strength: { authority: d.authority, authorityStatus: d.authority_status, spam: d.spam_score },
       pageUrl: r.page_url,
       pageTitle: r.page_title,
       evidence: (Array.isArray(r.evidence) ? r.evidence : []) as AiEvidence[],
@@ -279,7 +351,7 @@ export async function getAiSearchData(clientId: string): Promise<AiSearchData> {
     }
   })
   prospects.sort(
-    (a, b) => (a.shortlistRank ?? 999) - (b.shortlistRank ?? 999) || (b.fit ?? -1) - (a.fit ?? -1) || a.site.localeCompare(b.site),
+    (a, b) => (a.shortlistRank ?? 999) - (b.shortlistRank ?? 999) || (b.relevance ?? 0) - (a.relevance ?? 0) || (b.fit ?? -1) - (a.fit ?? -1) || a.site.localeCompare(b.site),
   )
 
   const feed = quota?.openRun

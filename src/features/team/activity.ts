@@ -328,10 +328,13 @@ export function describeActivity(entry: ActivityLike): string {
     case "backlink.ai_search_started":
       if (str(m.kind) === "competitors")
         return `started competitor backlinks for ${num(m.competitors) || 2} competitors`
-      return `started a Shockwave AI Search for ${num(m.places) || 1} ${Number(m.places) === 1 ? "place" : "places"}`
+      return `started a Shockwave AI Search for ${num(m.places) || 1} ${Number(m.places) === 1 ? "place" : "places"}${str(m.looks_for) === "weekly" ? " (Weekly)" : str(m.looks_for) === "both" ? " (One-time and Weekly)" : ""}`
     case "backlink.ai_search_finished":
       if (str(m.kind) === "competitors")
         return `finished competitor backlinks: ${num(m.gap_sites) || 0} linking sites, ${num(m.review) || 0} in the top 30`
+      if (str(m.looks_for) === "weekly") return `finished a Shockwave AI Search: ${num(m.weekly) || 0} Weekly sites to review`
+      if (str(m.looks_for) === "both")
+        return `finished a Shockwave AI Search: ${num(m.review) || 0} One-time and ${num(m.weekly) || 0} Weekly to review`
       return `finished a Shockwave AI Search: ${num(m.review) || 0} in the top 30`
     case "backlink.competitors_saved":
       return `updated the client's competitors${num(m.count) ? ` (${num(m.count)})` : ""}`

@@ -1,7 +1,7 @@
 # 13 · One-time links, weekly links and the link report: master plan
 
-**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs) and 3 (Standard Search) are built** (Phase 3's paid test is still open);
-Phase 4 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
+**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search) and 4 (Shockwave AI Search) are built**
+(the paid tests of Phases 3 and 4 are still open); Phase 5 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
 gets two tabs, **One-time** and **Weekly**.
 **Asked for by:** the client, in a video (transcript and 5 screenshots), 2026-12-31.
 **Builds on:** `08` (AI Search), `09` and `10` (Manual Search and catalog), `11` (competitor
@@ -514,11 +514,12 @@ New permissions: `backlinks.weekly` (admin, manager, VA) and `backlinks.weekly_r
 
 ### 6.4 Later files
 
-- `0129`: `backlink_footprints.links` (`onetime`, `weekly`), the new Weekly templates, and the AI search
-  limit from 80 to 100 (Phases 3 and 4).
-- `0130`: catalog update: One-time, Weekly or both, post types, new weekly sites, warnings (Phase 5).
-- `0131`: `backlink_weekly_reports` and its functions (Phase 10).
-- `0132`: reminders and report schedule (Phases 9 and 10).
+- `0129`: `backlink_footprints.links` (`onetime`, `weekly`) and the new Weekly templates (Phase 3).
+- `0130`: AI Search knows what to look for, relevance on its One-time finds, 20 extra searches for
+  Weekly (Phase 4).
+- `0131`: catalog update: One-time, Weekly or both, post types, new weekly sites, warnings (Phase 5).
+- `0132`: `backlink_weekly_reports` and its functions (Phase 10).
+- `0133`: reminders and report schedule (Phases 9 and 10).
 
 ---
 
@@ -664,16 +665,17 @@ few cents more.
 
 **First paid test (2026-12-31, Philippine Leads): not a fair test.** DataForSEO had an open outage
 (since 11:50 UTC): most searches timed out, and 4 were charged but came back without the sites'
-addresses. Run it again when https://status.dataforseo.com is clear. What it changed in the code:
+addresses. The search stopped by itself with a clear message, at $0.032. Run it again when
+https://status.dataforseo.com is clear. What it changed in the code:
 - an answer without usable addresses is never saved as "0 results", and is not retried (it was charged);
 - two batches in a row without an answer stop the search with a clear message (`outage.ts`);
 - the progress card says 20 to 40 minutes, which is what real searches have taken.
 
 **Left for later phases.**
 - 4.8 step 5 (the relevance check on sites added by hand): Phase 5, Manual Search.
-- Search words suggested by AI from the buyer description: Phase 4. Today the searches use the topics,
-  services, industries and places in the setup.
-- The AI and Manual One-time tables get the new columns in Phases 4 and 5. Every Weekly table has them.
+- Search words suggested by AI from the buyer description: done for AI Search in Phase 4. Standard Search
+  still uses the topics, services, industries and places in the setup.
+- The AI One-time table has the new columns since Phase 4; Manual's comes in Phase 5. Every Weekly table has them.
 
 ### Phase 4 · Shockwave AI Search fills both tabs
 
@@ -700,6 +702,30 @@ addresses. Run it again when https://status.dataforseo.com is clear. What it cha
 
 **Done when:** one run fills both tabs; for a test client Weekly has at least 10 "Post here" or "OK" sites
 and a person agrees with at least 8 of every 10 verdicts.
+
+**Built (2026-12-31).**
+- Database: `0130_weekly_links_ai_search.sql`, live. It also fixes a Phase 1 mistake: an empty score was
+  saved as 1 (Low). The 30 rows saved that way are empty again.
+- Engine: `ai-search/run.ts` (shared run helpers), `weekly.ts` (research and checks for Weekly), `score.ts`
+  (order of One-time finds), `links/posting.ts` (the 8 tests), `rejected.ts` (sites called "Not relevant"
+  before, for both searches).
+- The dossier now holds the words the buyers use, and every search task gets them.
+- Screens: the run window's choice, one run button, progress and notices on both tabs (`ai-run.tsx`), and
+  the Phase 3 table for One-time finds (`ai-prospects-table.tsx`).
+- A place that fits Weekly better moves there by itself; one that fits both is in both tabs.
+
+**What differs from the text above.**
+- Claude's web search does not return Reddit or Quora pages, and those sites (also Facebook, LinkedIn and
+  Pinterest) refuse our page reader. So a topic place counts only when a page we opened really names it.
+  It can't get better than **OK**, "Page not checked yet", until a person looks.
+- "Post here" needs three things: we opened the page, we read a rule there that lets a business post, and
+  the place is alive. A rule Claude quotes that isn't on the page is not used.
+- A Weekly run uses at most 48 searches; "Both" adds up to 20 to the usual 80. The window showed about
+  $0.65 for one place and few kinds of sites; a client with more places comes to about $1.10.
+
+**Tested without paid calls.** `tests/ai-weekly.test.mjs`, a database test on a local copy, and four whole
+runs there with made-up answers (Both twice, One-time, Weekly). **Not tested yet with real answers**: the
+"Done when" line needs one paid run, up to about $1.10.
 
 ### Phase 5 · Manual Search: both tabs, and the weekly work
 
@@ -916,7 +942,7 @@ the app and the old page works as before; the saved links stay in the database.
 
 **New:** `src/features/backlinks/links/**`, `src/features/backlinks/weekly/**`,
 `components/link-kind-tabs.tsx`, `src/features/reports/weekly/**`, a public page for the weekly report,
-migrations `0125`–`0132`, tests.
+migrations `0125`–`0133`, tests.
 
 **Changed:** `backlinks/page.tsx`, `components/mode-tabs.tsx`, `constants.ts`, `classify.ts`, `scoring.ts`, `shortlist.ts`, `search-plan.ts`,
 `ai-search/{config,prompts,schemas,pipeline,fetcher}.ts` and its list view, `backlinks-view.tsx`,

@@ -3,6 +3,8 @@ import "server-only"
 import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"
 
+import { spaceOf } from "../links/space"
+
 /**
  * Safe page fetcher for Shockwave AI Search (plan §6.5; rules ported from claude-seo's
  * url_safety.py and fetch_page.py, MIT). Free: no AI tokens are spent downloading pages.
@@ -51,6 +53,8 @@ export type PageSignals = {
   internalLinks: { url: string; label: string }[]
   /** Hosts this page links out to (no www), ≤ 400; for "is the competitor's link still here". */
   outboundHosts: string[]
+  /** Topic places on big sites this page links to (links/space.ts keys, e.g. "reddit.com/r/sales"), ≤ 200. */
+  outboundSpaces: string[]
 }
 
 const TIMEOUT_MS = 8000
@@ -152,6 +156,7 @@ const empty = (status: FetchStatus, extra: Partial<PageSignals> = {}): PageSigna
   hasForm: false,
   internalLinks: [],
   outboundHosts: [],
+  outboundSpaces: [],
   ...extra,
 })
 
@@ -260,6 +265,7 @@ export function parseHtml(html: string, base: URL, httpStatus: number, robotsHea
   const internalLinks: { url: string; label: string }[] = []
   const seenAction = new Set<string>()
   const outboundHosts = new Set<string>()
+  const outboundSpaces = new Set<string>()
   const re = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi
   let m: RegExpExecArray | null
   let count = 0
@@ -289,6 +295,8 @@ export function parseHtml(html: string, base: URL, httpStatus: number, robotsHea
       const rel = (attr(m[1], "rel") ?? "").toLowerCase().split(/\s+/).filter(Boolean)
       outbound.total++
       if (outboundHosts.size < 400) outboundHosts.add(host)
+      const space = outboundSpaces.size < 200 ? spaceOf(u.toString()) : null
+      if (space) outboundSpaces.add(space.key)
       if (rel.includes("sponsored")) outbound.sponsored++
       if (rel.includes("ugc")) outbound.ugc++
       if (rel.includes("nofollow") || rel.includes("sponsored") || rel.includes("ugc")) outbound.nofollow++
@@ -319,6 +327,7 @@ export function parseHtml(html: string, base: URL, httpStatus: number, robotsHea
     hasForm: /<form\b/i.test(body),
     internalLinks,
     outboundHosts: [...outboundHosts],
+    outboundSpaces: [...outboundSpaces],
   }
 }
 

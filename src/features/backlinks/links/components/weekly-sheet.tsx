@@ -163,7 +163,7 @@ export function WeeklySheet({
               {s.verdict && (
                 <section className="flex flex-col gap-1.5">
                   <h3 className="text-[13px] font-medium">The page</h3>
-                  {s.checkedPage && s.evidence.length > 0 ? (
+                  {s.evidence.length > 0 && (
                     <ul className="flex flex-col gap-1">
                       {s.evidence.map((e) => (
                         <li key={e.test} className="flex items-start gap-2">
@@ -180,7 +180,8 @@ export function WeeklySheet({
                         </li>
                       ))}
                     </ul>
-                  ) : (
+                  )}
+                  {!s.checkedPage && (
                     <p className="text-muted-foreground">
                       Page not checked yet. Open it and check that posts are public and links show before you approve.
                     </p>

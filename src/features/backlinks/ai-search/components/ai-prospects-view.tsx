@@ -6,6 +6,7 @@ import {
   CircleAlert,
   CornerUpLeft,
   ExternalLink,
+  GitCompareArrows,
   LayoutList,
   ListPlus,
   Network,
@@ -19,7 +20,6 @@ import { toast } from "sonner"
 
 import { StatusTag } from "@/components/common/status"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -33,7 +33,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import { REJECT_LABELS, REJECT_REASONS, type RejectReason } from "../../constants"
+import { Strength } from "../../components/bits"
+import { RelevanceTag, type RowAction } from "../../components/table-parts"
+import { REJECT_LABELS, REJECT_REASONS, WHAT_TO_DO_LABELS, type RejectReason } from "../../constants"
+import { moveLinkKind } from "../../links/actions"
 import { MoveKindButton } from "../../links/components/move-button"
 import { reviewAiProspects } from "../actions"
 import { AI_REVIEW_CAP, FINDER_LABELS, type CategoryKey } from "../config"
@@ -42,8 +45,6 @@ import {
   CategoryChip,
   COST_LABEL,
   EFFORT_LABEL,
-  FILTER_LABEL,
-  FitMeter,
   FLAG_LABEL,
   LINK_KIND_LABEL,
   LinkTag,
@@ -51,6 +52,7 @@ import {
   SharedBadge,
   VERDICT_LABEL,
 } from "./ai-ui"
+import { AiProspectsTable } from "./ai-prospects-table"
 import { GapTable } from "./gap-table"
 
 type Tab = "review" | "more" | "approved" | "rejected" | "hidden"
@@ -108,7 +110,6 @@ export function AiProspectsView({
     return c
   }, [prospects])
   const rows = prospects.filter((p) => tabOf(p) === tab)
-  const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id))
 
   function act(ids: string[], decision: "approve" | "restore" | "promote", done: string) {
     startTransition(async () => {
@@ -121,6 +122,29 @@ export function AiProspectsView({
       setSelected(new Set())
       setOpen(null)
     })
+  }
+
+  function move(id: string) {
+    startTransition(async () => {
+      const r = await moveLinkKind("ai", id)
+      if (!r.ok) toast.error(r.error)
+      else toast.success("Moved to Weekly.")
+    })
+  }
+
+  function actionsFor(p: AiProspect): RowAction[] {
+    if (p.filterReason === "blocked" || p.filterReason === "moved") return []
+    const out: RowAction[] = []
+    if (tab === "review" || tab === "more")
+      out.push({ label: "Approve", icon: Check, run: () => act([p.id], "approve", "Approved and added to the client's list") })
+    if (tab === "review" || tab === "more" || tab === "approved")
+      out.push({ label: "Reject…", icon: X, run: () => setRejecting([p.id]) })
+    if (tab === "more")
+      out.push({ label: "Move to the top 30", icon: ListPlus, run: () => act([p.id], "promote", "Moved to the top 30") })
+    if (tab === "rejected" || tab === "hidden" || tab === "approved")
+      out.push({ label: "Restore", icon: CornerUpLeft, run: () => act([p.id], "restore", "Restored") })
+    out.push({ label: "Move to Weekly", icon: GitCompareArrows, run: () => move(p.id) })
+    return out
   }
 
   const ids = [...selected].filter((id) => rows.some((r) => r.id === id))
@@ -217,97 +241,22 @@ export function AiProspectsView({
         </div>
       )}
 
-      {rows.length === 0 ? (
-        <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">Nothing here.</p>
-      ) : view === "compare" ? (
+      {view === "compare" && rows.some((r) => r.competitorLinks.length > 0) ? (
         <GapTable rows={rows.filter((r) => r.competitorLinks.length > 0)} competitors={competitors} onOpen={setOpen} />
       ) : (
-        <div className="overflow-hidden rounded-lg border bg-card">
-          <div className="hidden grid-cols-[2rem_2.5rem_minmax(0,1.6fr)_minmax(0,1fr)_7rem_6.5rem] items-center gap-3 border-b bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground md:grid">
-            {canReview ? (
-              <Checkbox
-                checked={allSelected}
-                aria-label="Select all"
-                onCheckedChange={(c) => setSelected(c ? new Set(rows.map((r) => r.id)) : new Set())}
-              />
-            ) : (
-              <span />
-            )}
-            <span>#</span>
-            <span>Place</span>
-            <span>Why</span>
-            <span>Link</span>
-            <span className="text-right">Fit</span>
-          </div>
-          <ul>
-            {rows.map((p) => (
-              <li
-                key={p.id}
-                className="grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1.5 border-b px-3 py-2.5 last:border-b-0 hover:bg-muted/30 md:grid-cols-[2rem_2.5rem_minmax(0,1.6fr)_minmax(0,1fr)_7rem_6.5rem] md:items-center"
-              >
-                {canReview ? (
-                  <Checkbox
-                    className="mt-0.5 md:mt-0"
-                    checked={selected.has(p.id)}
-                    aria-label={`Select ${p.site}`}
-                    onCheckedChange={(c) =>
-                      setSelected((prev) => {
-                        const next = new Set(prev)
-                        if (c) next.add(p.id)
-                        else next.delete(p.id)
-                        return next
-                      })
-                    }
-                  />
-                ) : (
-                  <span />
-                )}
-                <span className="hidden font-mono text-sm text-muted-foreground tabular-nums md:block">{p.shortlistRank ?? "—"}</span>
-                <button type="button" onClick={() => setOpen(p)} className="flex min-w-0 flex-col items-start gap-1 text-left outline-none focus-visible:underline">
-                  <span className="flex w-full min-w-0 items-center gap-2">
-                    <span className="truncate text-sm font-medium">{p.site}</span>
-                    {p.alsoInStandard && (
-                      <span className="shrink-0 rounded-sm border px-1 text-[10px] text-muted-foreground" title="Also found by Standard Search">
-                        Also in Standard
-                      </span>
-                    )}
-                  </span>
-                  <span className="w-full truncate text-xs text-muted-foreground">{p.pageTitle ?? p.pageUrl}</span>
-                  <span className="flex flex-wrap gap-1">
-                    <CategoryChip category={p.category} />
-                    <SharedBadge shared={p.sharedCount} of={ofCount(p)} />
-                    {!p.sharedCount && p.foundBy.includes("gap_footprint") && (
-                      <span className="rounded-md border border-dashed px-1.5 py-0.5 text-xs text-muted-foreground" title="Found from mentions of competitors, not confirmed links">
-                        Features competitors
-                      </span>
-                    )}
-                    {p.effort && p.effort !== "unknown" && (
-                      <span className="rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">{EFFORT_LABEL[p.effort]}</span>
-                    )}
-                    {p.costType && p.costType !== "unknown" && (
-                      <span className="rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">{COST_LABEL[p.costType]}</span>
-                    )}
-                  </span>
-                </button>
-                <p className="col-start-2 text-xs text-muted-foreground md:col-start-auto md:line-clamp-3">
-                  {tab === "hidden" && p.filterReason ? (
-                    <span className="text-foreground">{FILTER_LABEL[p.filterReason] ?? p.filterReason}</span>
-                  ) : tab === "rejected" && p.rejectReason ? (
-                    <span className="text-foreground">{REJECT_LABELS[p.rejectReason]}</span>
-                  ) : (
-                    p.reason ?? p.evidence.find((e) => e.why)?.why ?? "—"
-                  )}
-                </p>
-                <span className="col-start-2 md:col-start-auto">
-                  <LinkTag type={p.linkType} />
-                </span>
-                <span className="col-start-2 md:col-start-auto md:text-right">
-                  <FitMeter fit={p.fit} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <AiProspectsTable
+          key={tab}
+          rows={rows}
+          tab={tab}
+          placeLabels={placeLabels}
+          canReview={canReview}
+          selected={selected}
+          onSelect={setSelected}
+          onOpen={setOpen}
+          openId={open?.id ?? null}
+          actionsFor={actionsFor}
+          pending={pending}
+        />
       )}
 
       <ProspectSheet
@@ -365,7 +314,7 @@ function ProspectSheet({
           <>
             <SheetHeader>
               <SheetTitle className="flex items-center gap-2">
-                {p.site}
+                {p.name}
                 {p.shortlistRank ? <StatusTag tone="brand">#{p.shortlistRank}</StatusTag> : null}
               </SheetTitle>
               <SheetDescription>{p.pageTitle ?? p.pageUrl}</SheetDescription>
@@ -379,7 +328,23 @@ function ProspectSheet({
                 {p.verdict && p.verdict !== "keep" && <StatusTag tone="warning">{VERDICT_LABEL[p.verdict] ?? p.verdict}</StatusTag>}
               </div>
 
+              <dl className="grid grid-cols-3 gap-3">
+                {(
+                  [
+                    ["Relevance", <RelevanceTag key="r" fit={p.relevance} />],
+                    ["Site strength", <Strength key="s" place={p.strength} />],
+                    ["What to do", p.whatToDo ? WHAT_TO_DO_LABELS[p.whatToDo] : "Not sure"],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label} className="flex flex-col gap-1">
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="text-[13px]">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+
               {p.reason && <p className="text-[15px] leading-6">{p.reason}</p>}
+              {p.matches && <p className="-mt-3 text-[13px] text-muted-foreground">Matches: {p.matches}</p>}
               {p.action && (
                 <p>
                   <span className="font-medium">What to do:</span> {p.action}

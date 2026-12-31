@@ -1,6 +1,6 @@
 "use client"
 
-import { Ellipsis, type IconComponent } from "@/components/icons"
+import { ArrowDownUp, ChevronDown, ChevronUp, Ellipsis, type IconComponent } from "@/components/icons"
 import type { ReactNode } from "react"
 
 import { StatusTag } from "@/components/common/status"
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { cn } from "@/lib/utils"
 import { relevanceBand } from "../links/constants"
 
 /** Parts the backlink tables share, so One-time and Weekly read the same in every search. */
@@ -40,6 +41,43 @@ export function HeadHelp({ help, children }: { help: string; children: ReactNode
       </TooltipTrigger>
       <TooltipContent className="max-w-64 font-normal">{help}</TooltipContent>
     </Tooltip>
+  )
+}
+
+/** A column header that sorts. `dir` is null while another column sorts the list. */
+export function SortHead({
+  label,
+  help,
+  dir,
+  onSort,
+}: {
+  label: string
+  help?: string
+  dir: 1 | -1 | null
+  onSort: () => void
+}) {
+  return (
+    <th
+      className="px-3 py-2 text-left font-medium"
+      aria-sort={dir ? (dir === 1 ? "ascending" : "descending") : undefined}
+    >
+      <button
+        type="button"
+        onClick={onSort}
+        className={cn("inline-flex items-center gap-1 hover:text-foreground", dir && "text-foreground")}
+      >
+        {help ? <HeadHelp help={help}>{label}</HeadHelp> : label}
+        {dir ? (
+          dir === 1 ? (
+            <ChevronUp className="size-3" aria-hidden />
+          ) : (
+            <ChevronDown className="size-3" aria-hidden />
+          )
+        ) : (
+          <ArrowDownUp className="size-3 opacity-50" aria-hidden />
+        )}
+      </button>
+    </th>
   )
 }
 

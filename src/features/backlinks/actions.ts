@@ -15,7 +15,7 @@ import { syncCountryLocations } from "@/features/rankings/locations"
 import { countryName, isCountryCode } from "@/lib/countries"
 import { countryShort } from "@/lib/format"
 import { regionCode, regionList } from "@/lib/regions"
-import { briefSchema, snapshotOf, type BriefInput, type BriefSnapshot } from "./brief"
+import { briefSchema, snapshotOf, thinSetup, type BriefInput } from "./brief"
 import { buildSearchPlan, LOOKS_FOR, SEARCH_COST, type LooksFor, type PlanFootprint, type PlanPlace } from "./search-plan"
 import { DIRECTORY_TYPES, REJECT_REASONS, type DirectoryType, type RejectReason } from "./constants"
 import { processBacklinkRuns } from "./discovery"
@@ -129,15 +129,6 @@ export async function previewSearchPlan(
       queries: r.plan.queries.map((q) => ({ place: labels.get(q.target_id) ?? "", query: q.query, group: q.group })),
     },
   }
-}
-
-/** A thin setup gives weak results: say so before anything is spent. */
-function thinSetup(brief: BriefSnapshot): string | null {
-  const gaps = [
-    brief.core_topics.length < 2 ? "only one core topic" : null,
-    brief.audience.trim().length < 10 ? "nothing about who the buyers are" : null,
-  ].filter(Boolean)
-  return gaps.length ? gaps.join(" and ") : null
 }
 
 /** Find places: build the plan from the brief, the database checks and saves it (≤ 60). */

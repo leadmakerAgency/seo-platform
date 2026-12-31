@@ -81,7 +81,16 @@ const COMPETITOR_LINKS = `Competitor link gap:
 - A footer or sidebar link on many pages is usually a credit or a paid placement; a link inside an article or a listing is usually earned.
 - An old link may be gone: if the page no longer links to the competitor, the opportunity is weaker.`
 
+/** Weekly places (plan 13, 4.5). Our own rules for places where a business can post again and again. */
+const POSTING_PLACES = `Places where a business can post every week:
+- Good: a forum, subreddit, Quora Space, group, open publication or community blog about the client's topic or for its buyers, public without signing in, with new posts from real people, that allows a business to share something useful more than once.
+- The place itself must be about the topic. A big platform as a whole (Reddit, Quora, Medium, LinkedIn, Pinterest, Facebook) never counts: name the one subreddit, Space, publication, group or board.
+- Read the rules: many communities forbid self-promotion, links or company accounts. "No self-promotion" or "no advertising" means not allowed. "Only in the weekly thread", "answer first", "10% rule" or "moderators approve" means limited.
+- Not good: free-for-all article directories, bookmark lists, "submit your site" blogs on every topic, link sellers, auto-posting networks, dead forums, places only members can read.
+- A nofollow link still counts when the readers are the client's buyers.`
+
 export const KNOWLEDGE = {
+  POSTING_PLACES,
   COMPETITOR_LINKS,
   CLIENT_DISCOVERY,
   SEARCH_INTENT,

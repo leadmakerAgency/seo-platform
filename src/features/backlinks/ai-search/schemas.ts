@@ -1,5 +1,8 @@
 import { z } from "zod"
 
+import { WHAT_TO_DO, type WhatToDo } from "../constants"
+import { WEEKLY_POST_TYPES, type PostType } from "../links/constants"
+
 /**
  * What each Haiku step must answer (structured outputs). Limits on list lengths are applied in code
  * after parsing, so the schemas stay simple for structured outputs.
@@ -30,8 +33,10 @@ export const DossierSchema = z.object({
   ideal_buyer: z.object({ who: z.string(), triggers: z.string(), researches_on: z.array(z.string()) }),
   facts: z.array(z.object({ text: z.string(), quote: z.string(), source_url: z.string() })),
   doubts: z.array(z.string()),
+  /** How the buyers say it themselves; the searches use these words. Older saved dossiers have none. */
+  buyer_words: z.array(z.string()),
 })
-export type Dossier = z.infer<typeof DossierSchema>
+export type Dossier = Omit<z.infer<typeof DossierSchema>, "buyer_words"> & { buyer_words?: string[] }
 
 export const RESULT_KINDS = [
   "direct_competitor",
@@ -184,12 +189,20 @@ export const JudgementSchema = z.object({
   items: z.array(
     z.object({
       id: z.string(),
+      /** The one setup item it's about (T1, A2, P1, B), or null: then it can't be suggested. */
+      match: z.string().nullable(),
       relevant: score,
+      country_fit: score,
       real: score,
       reachable: score,
       worth_it: score,
       notes: z.string(),
       verdict: z.enum(VERDICTS),
+      links: z.enum(["onetime", "weekly", "both"]),
+      what_to_do: z.enum(WHAT_TO_DO as [WhatToDo, ...WhatToDo[]]).nullable(),
+      /** A "best of" page nobody stands behind: affiliate lists, no authors, no way it was judged. */
+      thin_list: z.boolean(),
+      name: z.string(),
       action: z.string(),
       effort: z.enum(["minutes", "hours", "days", "unknown"]),
       cost_type: z.enum(["free", "paid_optional", "paid_only", "unknown"]),
@@ -203,3 +216,49 @@ export const PicksSchema = z.object({
   picks: z.array(z.object({ id: z.string(), pick_rank: z.number().int().min(1).max(30), reason: z.string() })),
 })
 export type Picks = z.infer<typeof PicksSchema>
+
+// ---------------------------------------------------------------------------
+// Weekly places (plan 13, Phase 4)
+// ---------------------------------------------------------------------------
+
+const postType = z.enum(WEEKLY_POST_TYPES as [PostType, ...PostType[]])
+
+export const WeeklyCandidatesSchema = z.object({
+  items: z.array(
+    z.object({
+      url: z.string(),
+      name: z.string(),
+      why: z.string(),
+      quote: z.string(),
+      query: z.string(),
+      /** The search result that names this place, when the place itself wasn't a result. */
+      found_on: z.string().nullable(),
+    }),
+  ),
+})
+export type WeeklyCandidates = z.infer<typeof WeeklyCandidatesSchema>
+
+/** The tests of plan 13, 4.5, for one weekly place. */
+export const PostingSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      match: z.string().nullable(),
+      fit: score,
+      country_fit: score,
+      verdict: z.enum(["keep", "competitor", "irrelevant", "paid_link_seller", "spam", "not_a_link_opportunity"]),
+      rules: z.enum(["allowed", "limited", "not_allowed", "unknown"]),
+      /** Copied from the rules or the page; "" when unknown. */
+      rules_quote: z.string(),
+      rules_note: z.string(),
+      alive: z.enum(["yes", "no", "unknown"]),
+      last_post: z.string().nullable(),
+      post_types: z.array(postType),
+      post_verdict: z.enum(["post_here", "ok", "avoid"]),
+      doable: z.number().int().min(1).max(3),
+      name: z.string(),
+      reason: z.string(),
+    }),
+  ),
+})
+export type PostingAnswer = z.infer<typeof PostingSchema>["items"][number]

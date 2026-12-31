@@ -10763,6 +10763,19 @@ export type Database = {
             }
             Returns: string
           }
+        | {
+            Args: {
+              p_brief_version: number
+              p_client_id: string
+              p_competitors: string[]
+              p_estimate: number
+              p_kind: string
+              p_looks_for: string
+              p_options: Json
+              p_target_ids: string[]
+            }
+            Returns: string
+          }
       request_aiv_run: {
         Args: {
           p_client_id: string

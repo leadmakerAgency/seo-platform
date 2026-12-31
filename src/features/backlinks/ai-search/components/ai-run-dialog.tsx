@@ -15,15 +15,25 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
-import type { Brief } from "../../brief"
+import { thinSetup, type Brief } from "../../brief"
+import { OpenSetupLink } from "../../components/setup-sheet"
 import type { Target } from "../../queries"
+import type { LooksFor } from "../../search-plan"
 import { startAiSearch } from "../actions"
 import { MAX_COMPETITORS } from "../competitors"
-import { CATEGORIES, categoriesFor, MAX_MARKETS, planAiSearch, planGap, type CategoryKey } from "../config"
+import { CATEGORIES, categoriesFor, MAX_MARKETS, planAiSearch, planGap, searchLimit, type CategoryKey } from "../config"
 import { CATEGORY_ICON } from "./ai-ui"
+
+const LOOKS_FOR_HELP: Record<LooksFor, string> = {
+  both: "Sites to get listed on once, and places where the client can post every week.",
+  onetime: "Sites to get listed, featured or join once: directories, best-of lists, associations, press.",
+  weekly: "Places where the client can post every week: forums, subreddits, groups, blogs that take contributors.",
+}
 
 /**
  * Start a Shockwave AI Search: pick the places (markets) and, for this run, the kinds of sites.
@@ -42,7 +52,8 @@ export function RunAiSearchButton({
 }: {
   clientId: string
   targets: Target[]
-  brief: Pick<Brief, "reach" | "site_types"> | null
+  brief: Pick<Brief, "reach" | "site_types" | "core_topics" | "adjacent_topics" | "audience"> | null
+  /** The team's limit for one tab; "Both" adds some for Weekly (searchLimit). */
   maxSearches: number
   searchPrice: number
   maxRunUsd: number
@@ -53,23 +64,27 @@ export function RunAiSearchButton({
 }) {
   const active = targets.filter((t) => t.active)
   const [open, setOpen] = useState(false)
+  const [looksFor, setLooksFor] = useState<LooksFor>("both")
   const [picked, setPicked] = useState<Set<string>>(() => new Set(active.slice(0, MAX_MARKETS).map((t) => t.id)))
   const [off, setOff] = useState<Set<CategoryKey>>(new Set())
   const [gapOn, setGapOn] = useState(false)
   const [pending, startTransition] = useTransition()
 
-  const markets = active.filter((t) => picked.has(t.id)).map((t) => ({ id: t.id, kind: t.kind }))
+  const markets = active.filter((t) => picked.has(t.id)).map((t) => ({ id: t.id, kind: t.kind, countryIso: t.countryIso }))
+  const onetime = looksFor !== "weekly"
+  const limit = searchLimit(maxSearches, looksFor)
+  const thin = brief ? thinSetup(brief) : null
   const available = useMemo(() => {
-    if (!brief) return [] as CategoryKey[]
+    if (!brief || !onetime) return [] as CategoryKey[]
     const set = new Set<CategoryKey>()
     for (const m of markets) for (const c of categoriesFor(m, brief)) set.add(c)
-    return CATEGORIES.map((c) => c.key).filter((k) => set.has(k))
-  }, [brief, markets])
+    return CATEGORIES.map((c) => c.key).filter((k) => set.has(k) && !(k === "communities" && looksFor === "both"))
+  }, [brief, markets, looksFor, onetime])
   const plan = brief
-    ? planAiSearch({ markets, brief, disabled: [...off], maxSearches, searchPrice })
+    ? planAiSearch({ markets, brief, disabled: [...off], looksFor, maxSearches: limit, searchPrice })
     : null
   const gapPlan =
-    gap && gapOn && !gap.unavailable
+    gap && gapOn && onetime && !gap.unavailable
       ? planGap({
           competitors: gap.competitors || MAX_COMPETITORS,
           maxSites: gap.maxSites,
@@ -85,7 +100,7 @@ export function RunAiSearchButton({
 
   function start() {
     startTransition(async () => {
-      const r = await startAiSearch(clientId, [...picked], [...off], { gap: Boolean(gapPlan) })
+      const r = await startAiSearch(clientId, [...picked], [...off], { gap: Boolean(gapPlan), looksFor })
       if (!r.ok) {
         toast.error(r.error)
         return
@@ -124,10 +139,42 @@ export function RunAiSearchButton({
               Shockwave AI Search
             </DialogTitle>
             <DialogDescription>
-              Claude reads the client, finds where it needs to rank, researches link sources in each place, checks every
-              page and picks the best 30. Nothing is submitted anywhere.
+              Claude reads the client, researches sites that match the setup, checks every page and picks up to 30 for
+              each tab. Nothing is submitted or posted anywhere.
             </DialogDescription>
           </DialogHeader>
+
+          {thin && (
+            <p className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-sm">
+              The setup has {thin}, so the results may be weak.{" "}
+              <span onClick={() => setOpen(false)}>
+                <OpenSetupLink step="brief">Add more to the setup</OpenSetupLink>
+              </span>
+            </p>
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <Field orientation="horizontal" className="flex-wrap gap-x-3 gap-y-1.5">
+              <FieldLabel id="ai-looks-for" className="w-auto flex-none">
+                Look for
+              </FieldLabel>
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                size="sm"
+                spacing={0}
+                aria-labelledby="ai-looks-for"
+                value={looksFor}
+                disabled={pending}
+                onValueChange={(v) => v && setLooksFor(v as LooksFor)}
+              >
+                <ToggleGroupItem value="both">Both</ToggleGroupItem>
+                <ToggleGroupItem value="onetime">One-time</ToggleGroupItem>
+                <ToggleGroupItem value="weekly">Weekly</ToggleGroupItem>
+              </ToggleGroup>
+            </Field>
+            <p className="text-xs text-muted-foreground">{LOOKS_FOR_HELP[looksFor]}</p>
+          </div>
 
           <section className="flex flex-col gap-2">
             <h3 className="text-sm font-medium">Places to research</h3>
@@ -166,48 +213,50 @@ export function RunAiSearchButton({
             <p className="text-xs text-muted-foreground">Up to {MAX_MARKETS} places per run. Each place is searched in its own language.</p>
           </section>
 
-          <section className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium">Kinds of sites to research</h3>
-            {available.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Pick a place to see the kinds of sites from the brief.</p>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {available.map((k) => {
-                  const Icon = CATEGORY_ICON[k] ?? Search
-                  const on = !off.has(k)
-                  const label = CATEGORIES.find((c) => c.key === k)?.label ?? k
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() =>
-                        setOff((prev) => {
-                          const next = new Set(prev)
-                          if (on) next.add(k)
-                          else next.delete(k)
-                          return next
-                        })
-                      }
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/35",
-                        on ? "border-primary/30 bg-brand-soft text-foreground" : "bg-card text-muted-foreground line-through decoration-muted-foreground/50",
-                      )}
-                    >
-                      {on ? <Check className="size-3 text-brand" aria-hidden /> : <Icon className="size-3" aria-hidden />}
-                      {label}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground">
-              Always included: where the client needs to rank, competitors&apos; lists, sites that answer buyer questions,
-              and pages that mention the client.
-            </p>
-          </section>
+          {onetime && (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">Kinds of sites to research</h3>
+              {available.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Pick a place to see the kinds of sites from the brief.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {available.map((k) => {
+                    const Icon = CATEGORY_ICON[k] ?? Search
+                    const on = !off.has(k)
+                    const label = CATEGORIES.find((c) => c.key === k)?.label ?? k
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() =>
+                          setOff((prev) => {
+                            const next = new Set(prev)
+                            if (on) next.add(k)
+                            else next.delete(k)
+                            return next
+                          })
+                        }
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/35",
+                          on ? "border-primary/30 bg-brand-soft text-foreground" : "bg-card text-muted-foreground line-through decoration-muted-foreground/50",
+                        )}
+                      >
+                        {on ? <Check className="size-3 text-brand" aria-hidden /> : <Icon className="size-3" aria-hidden />}
+                        {label}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Always included: where the client needs to rank, competitors&apos; lists, sites that answer buyer questions,
+                and pages that mention the client.
+              </p>
+            </section>
+          )}
 
-          {gap && (
+          {gap && onetime && (
             <section className="flex items-start gap-3 rounded-lg border px-3 py-2.5">
               <Network className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -246,7 +295,7 @@ export function RunAiSearchButton({
                 </span>
                 <span className="font-mono font-semibold tabular-nums">
                   {searches}
-                  <span className="text-xs font-normal text-muted-foreground"> / {maxSearches}</span>
+                  <span className="text-xs font-normal text-muted-foreground"> / {limit}</span>
                 </span>
               </div>
               <div className="flex flex-col gap-0.5 px-3 py-2.5">
@@ -272,8 +321,8 @@ export function RunAiSearchButton({
           {plan && (
             <p className={cn("-mt-2 text-xs", overCap ? "text-warning" : "text-muted-foreground")}>
               {overCap
-                ? `Over the $${maxRunUsd.toFixed(2)} limit for one run. Untick some places or kinds of sites.`
-                : `Claude Haiku with web search. The run stops by itself at $${maxRunUsd.toFixed(2)}.${plan.dropped.length ? ` ${plan.dropped.length} lower-priority searches left out to stay under ${maxSearches} web searches.` : ""}`}
+                ? `Over the $${maxRunUsd.toFixed(2)} limit for one run. Untick some places${onetime ? " or kinds of sites" : ""}.`
+                : `Claude Haiku with web search. The run stops by itself at $${maxRunUsd.toFixed(2)}.${plan.dropped.length ? ` ${plan.dropped.length} lower-priority searches left out to stay under ${limit} web searches.` : ""}`}
             </p>
           )}
 
