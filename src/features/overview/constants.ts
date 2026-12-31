@@ -76,6 +76,7 @@ export const SOURCE_LABELS: Record<WorkSource, string> = {
   task: "Task",
   manual: "Logged by hand",
   backlink: "Backlinks",
+  backlink_post: "Weekly backlinks",
   article: "Content",
   gbp_post: "Google post",
   review_request: "Reviews",

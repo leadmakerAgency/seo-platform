@@ -1,0 +1,18 @@
+[
+  ["https://medium.com/@x/Post-1?utm_source=a", "medium.com/@x/Post-1"],
+  ["http://WWW.Medium.com/@x/Post-1/#top", "medium.com/@x/Post-1"],
+  ["  https://medium.com:443/@x/Post-1//  ", "medium.com/@x/Post-1"],
+  ["https://example.com", "example.com"],
+  ["https://example.com/?fbclid=1&utm_medium=x", "example.com"],
+  ["https://example.com/watch?v=AbC&utm_campaign=z&t=10", "example.com/watch?v=AbC&t=10"],
+  ["https://example.com?b=2&a=1&&GCLID=9", "example.com?b=2&a=1"],
+  ["https://user:pw@example.com:8080/a?x", "example.com:8080/a?x"],
+  ["https://blog.example.com/a%20b/?q=a?b", "blog.example.com/a%20b?q=a?b"],
+  ["HTTPS://example.com/Ünï", "example.com/Ünï"],
+  ["https://example.com/a?mc_cid=1&mc_eid=2&igshid=3&msclkid=4&dclid=5&gbraid=6&wbraid=7", "example.com/a"],
+  ["ftp://example.com/a", null],
+  ["example.com/a", null],
+  ["https://", null],
+  ["https:///a", null],
+  ["", null]
+]

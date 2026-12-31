@@ -249,6 +249,11 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   notes). Google helper searches with operators live only in `manual/search-helpers.ts`, never in
   `backlink_footprints`. Catalog rows are retired (`active = false`), never deleted; the seed is
   `docs/plans/backlinks/10-manual-catalog.md` (migration `0047`). Plan: `09-manual-search.md`.
+- **Backlinks One-time and Weekly (`src/features/backlinks/links/`):** every search has both tabs
+  (`?links=weekly`; missing = One-time). Weekly sites (`backlink_post_sites`) change only through
+  `review_post_sites` / `save_post_site`, and places move between the tabs only through
+  `move_link_kind`. Reddit, Quora and Pinterest are weekly only, always as one topic place
+  (`space.ts`). Plan: `docs/plans/backlinks/13-one-time-and-weekly-links.md`.
 - **Clients and countries:** create clients only through `createClient` → `public.create_client`
   (one transaction with the profile and onboarding link); `/clients/new` is a route, so
   `slugify` never returns `new`. Countries come only from `src/lib/countries.ts` (every ISO

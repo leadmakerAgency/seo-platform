@@ -33,6 +33,7 @@ import {
   TYPE_LABELS,
   type DirectoryType,
 } from "../constants"
+import { MoveKindButton } from "../links/components/move-button"
 import type { Place } from "../queries"
 import { CheckStrengthButton, RejectDialog } from "./backlink-dialogs"
 import { formatDay, Spam, Strength, TypeTag } from "./bits"
@@ -128,6 +129,9 @@ export function PlaceSheet({
                         <RotateCcw /> Back to review
                       </Button>
                     )}
+                  {place.filterReason !== "blocked" && place.filterReason !== "moved" && (
+                    <MoveKindButton from="onetime" id={place.id} onMoved={() => onOpenChange(false)} />
+                  )}
                 </div>
               )}
               {place.status === "rejected" && place.rejectReason && (
@@ -139,8 +143,9 @@ export function PlaceSheet({
               )}
               {place.status === "filtered" && place.filterReason && (
                 <p className="text-muted-foreground">
-                  Hidden by the search: {FILTER_LABELS[place.filterReason]}.
-                  {place.filterReason !== "blocked" && canReview
+                  {place.filterReason === "moved" ? "" : "Hidden by the search: "}
+                  {FILTER_LABELS[place.filterReason]}.
+                  {place.filterReason !== "blocked" && place.filterReason !== "moved" && canReview
                     ? " Approve it or send it back to review if that's wrong."
                     : ""}
                 </p>

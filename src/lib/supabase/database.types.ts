@@ -304,6 +304,7 @@ export type Database = {
           client_id: string
           competitor_links: Json
           cost_type: string | null
+          country_fit: number | null
           created_at: string
           decided_at: string | null
           decided_by: string | null
@@ -318,6 +319,7 @@ export type Database = {
           last_run_id: string | null
           link_kind: string | null
           link_type: string | null
+          matches: string | null
           notes: string | null
           page_title: string | null
           page_url: string | null
@@ -326,6 +328,7 @@ export type Database = {
           reject_reason:
             | Database["public"]["Enums"]["backlink_reject_reason"]
             | null
+          repeatable: boolean | null
           replicability: string | null
           scores: Json
           shared_count: number | null
@@ -335,6 +338,7 @@ export type Database = {
           updated_at: string
           verdict: string | null
           verification: Json
+          what_to_do: string | null
         }
         ComputedFields: never
         Insert: {
@@ -344,6 +348,7 @@ export type Database = {
           client_id: string
           competitor_links?: Json
           cost_type?: string | null
+          country_fit?: number | null
           created_at?: string
           decided_at?: string | null
           decided_by?: string | null
@@ -358,6 +363,7 @@ export type Database = {
           last_run_id?: string | null
           link_kind?: string | null
           link_type?: string | null
+          matches?: string | null
           notes?: string | null
           page_title?: string | null
           page_url?: string | null
@@ -366,6 +372,7 @@ export type Database = {
           reject_reason?:
             | Database["public"]["Enums"]["backlink_reject_reason"]
             | null
+          repeatable?: boolean | null
           replicability?: string | null
           scores?: Json
           shared_count?: number | null
@@ -375,6 +382,7 @@ export type Database = {
           updated_at?: string
           verdict?: string | null
           verification?: Json
+          what_to_do?: string | null
         }
         Update: {
           action?: string | null
@@ -383,6 +391,7 @@ export type Database = {
           client_id?: string
           competitor_links?: Json
           cost_type?: string | null
+          country_fit?: number | null
           created_at?: string
           decided_at?: string | null
           decided_by?: string | null
@@ -397,6 +406,7 @@ export type Database = {
           last_run_id?: string | null
           link_kind?: string | null
           link_type?: string | null
+          matches?: string | null
           notes?: string | null
           page_title?: string | null
           page_url?: string | null
@@ -405,6 +415,7 @@ export type Database = {
           reject_reason?:
             | Database["public"]["Enums"]["backlink_reject_reason"]
             | null
+          repeatable?: boolean | null
           replicability?: string | null
           scores?: Json
           shared_count?: number | null
@@ -414,6 +425,7 @@ export type Database = {
           updated_at?: string
           verdict?: string | null
           verification?: Json
+          what_to_do?: string | null
         }
         Relationships: [
           {
@@ -469,6 +481,7 @@ export type Database = {
           heartbeat_at: string | null
           id: string
           kind: string
+          looks_for: string
           params: Json
           released_at: string | null
           stage: number
@@ -493,6 +506,7 @@ export type Database = {
           heartbeat_at?: string | null
           id?: string
           kind?: string
+          looks_for?: string
           params?: Json
           released_at?: string | null
           stage?: number
@@ -516,6 +530,7 @@ export type Database = {
           heartbeat_at?: string | null
           id?: string
           kind?: string
+          looks_for?: string
           params?: Json
           released_at?: string | null
           stage?: number
@@ -1653,6 +1668,7 @@ export type Database = {
           active: boolean
           benefits: string[]
           buyer: string[]
+          cadence: string
           category: Database["public"]["Enums"]["catalog_category"]
           countries: string[]
           created_at: string
@@ -1667,6 +1683,7 @@ export type Database = {
           needs: string[]
           notes: string | null
           offering: string[]
+          post_types: Database["public"]["Enums"]["backlink_post_type"][]
           price_note: string | null
           pricing: Database["public"]["Enums"]["catalog_pricing"]
           priority: number
@@ -1691,6 +1708,7 @@ export type Database = {
           active?: boolean
           benefits?: string[]
           buyer?: string[]
+          cadence?: string
           category: Database["public"]["Enums"]["catalog_category"]
           countries?: string[]
           created_at?: string
@@ -1705,6 +1723,7 @@ export type Database = {
           needs?: string[]
           notes?: string | null
           offering?: string[]
+          post_types?: Database["public"]["Enums"]["backlink_post_type"][]
           price_note?: string | null
           pricing?: Database["public"]["Enums"]["catalog_pricing"]
           priority?: number
@@ -1728,6 +1747,7 @@ export type Database = {
           active?: boolean
           benefits?: string[]
           buyer?: string[]
+          cadence?: string
           category?: Database["public"]["Enums"]["catalog_category"]
           countries?: string[]
           created_at?: string
@@ -1742,6 +1762,7 @@ export type Database = {
           needs?: string[]
           notes?: string | null
           offering?: string[]
+          post_types?: Database["public"]["Enums"]["backlink_post_type"][]
           price_note?: string | null
           pricing?: Database["public"]["Enums"]["catalog_pricing"]
           priority?: number
@@ -1907,6 +1928,68 @@ export type Database = {
           },
         ]
       }
+      backlink_link_imports: {
+        Row: {
+          added: number
+          client_id: string
+          created_at: string
+          created_by: string | null
+          file_name: string | null
+          id: string
+          made_by: string
+          skipped: number
+          undone_at: string | null
+          undone_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          added?: number
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          file_name?: string | null
+          id?: string
+          made_by: string
+          skipped?: number
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Update: {
+          added?: number
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          file_name?: string | null
+          id?: string
+          made_by?: string
+          skipped?: number
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "backlink_link_imports_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_link_imports_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_link_imports_undone_by_fkey"
+            columns: ["undone_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       backlink_opportunities: {
         Row: {
           ai_fit: number | null
@@ -1914,6 +1997,7 @@ export type Database = {
           ai_verdict: string | null
           best_position: number | null
           client_id: string
+          country_fit: number | null
           created_at: string
           decided_at: string | null
           decided_by: string | null
@@ -1928,12 +2012,14 @@ export type Database = {
           is_local: boolean
           last_run_id: string | null
           matched_topic: string | null
+          matches: string | null
           notes: string | null
           reject_note: string | null
           reject_reason:
             | Database["public"]["Enums"]["backlink_reject_reason"]
             | null
           relevance: number
+          repeatable: boolean | null
           rule_score: number | null
           shortlist_rank: number | null
           source: string
@@ -1941,6 +2027,7 @@ export type Database = {
           target_ids: string[]
           topic_fit: number | null
           updated_at: string
+          what_to_do: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1949,6 +2036,7 @@ export type Database = {
           ai_verdict?: string | null
           best_position?: number | null
           client_id: string
+          country_fit?: number | null
           created_at?: string
           decided_at?: string | null
           decided_by?: string | null
@@ -1963,12 +2051,14 @@ export type Database = {
           is_local?: boolean
           last_run_id?: string | null
           matched_topic?: string | null
+          matches?: string | null
           notes?: string | null
           reject_note?: string | null
           reject_reason?:
             | Database["public"]["Enums"]["backlink_reject_reason"]
             | null
           relevance?: number
+          repeatable?: boolean | null
           rule_score?: number | null
           shortlist_rank?: number | null
           source?: string
@@ -1976,6 +2066,7 @@ export type Database = {
           target_ids?: string[]
           topic_fit?: number | null
           updated_at?: string
+          what_to_do?: string | null
         }
         Update: {
           ai_fit?: number | null
@@ -1983,6 +2074,7 @@ export type Database = {
           ai_verdict?: string | null
           best_position?: number | null
           client_id?: string
+          country_fit?: number | null
           created_at?: string
           decided_at?: string | null
           decided_by?: string | null
@@ -1997,12 +2089,14 @@ export type Database = {
           is_local?: boolean
           last_run_id?: string | null
           matched_topic?: string | null
+          matches?: string | null
           notes?: string | null
           reject_note?: string | null
           reject_reason?:
             | Database["public"]["Enums"]["backlink_reject_reason"]
             | null
           relevance?: number
+          repeatable?: boolean | null
           rule_score?: number | null
           shortlist_rank?: number | null
           source?: string
@@ -2010,6 +2104,7 @@ export type Database = {
           target_ids?: string[]
           topic_fit?: number | null
           updated_at?: string
+          what_to_do?: string | null
         }
         Relationships: [
           {
@@ -2111,6 +2206,400 @@ export type Database = {
             columns: ["query_id"]
             isOneToOne: false
             referencedRelation: "backlink_run_queries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      backlink_post_sites: {
+        Row: {
+          added_from: string
+          ai_run_id: string | null
+          catalog_id: string | null
+          checked_page: boolean
+          client_id: string
+          country_fit: number | null
+          created_at: string
+          created_by: string | null
+          decided_at: string | null
+          decided_by: string | null
+          directory_id: string
+          evidence: Json
+          filter_reason: string | null
+          found_in: string[]
+          found_title: string | null
+          found_url: string | null
+          id: string
+          login_id: string | null
+          matches: string | null
+          max_per_week: number
+          min_gap_days: number
+          notes: string | null
+          on_topic: boolean | null
+          post_types: Database["public"]["Enums"]["backlink_post_type"][]
+          rank_ai: number | null
+          rank_standard: number | null
+          reject_note: string | null
+          reject_reason:
+            | Database["public"]["Enums"]["backlink_reject_reason"]
+            | null
+          rules_note: string | null
+          rules_url: string | null
+          space_key: string
+          space_name: string | null
+          space_url: string | null
+          standard_run_id: string | null
+          status: Database["public"]["Enums"]["post_site_status"]
+          target_ids: string[]
+          topic_fit: number | null
+          updated_at: string
+          updated_by: string | null
+          verdict: string | null
+          why: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          added_from?: string
+          ai_run_id?: string | null
+          catalog_id?: string | null
+          checked_page?: boolean
+          client_id: string
+          country_fit?: number | null
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          directory_id: string
+          evidence?: Json
+          filter_reason?: string | null
+          found_in?: string[]
+          found_title?: string | null
+          found_url?: string | null
+          id?: string
+          login_id?: string | null
+          matches?: string | null
+          max_per_week?: number
+          min_gap_days?: number
+          notes?: string | null
+          on_topic?: never
+          post_types?: Database["public"]["Enums"]["backlink_post_type"][]
+          rank_ai?: number | null
+          rank_standard?: number | null
+          reject_note?: string | null
+          reject_reason?:
+            | Database["public"]["Enums"]["backlink_reject_reason"]
+            | null
+          rules_note?: string | null
+          rules_url?: string | null
+          space_key?: string
+          space_name?: string | null
+          space_url?: string | null
+          standard_run_id?: string | null
+          status?: Database["public"]["Enums"]["post_site_status"]
+          target_ids?: string[]
+          topic_fit?: number | null
+          updated_at?: string
+          updated_by?: string | null
+          verdict?: string | null
+          why?: string | null
+        }
+        Update: {
+          added_from?: string
+          ai_run_id?: string | null
+          catalog_id?: string | null
+          checked_page?: boolean
+          client_id?: string
+          country_fit?: number | null
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          directory_id?: string
+          evidence?: Json
+          filter_reason?: string | null
+          found_in?: string[]
+          found_title?: string | null
+          found_url?: string | null
+          id?: string
+          login_id?: string | null
+          matches?: string | null
+          max_per_week?: number
+          min_gap_days?: number
+          notes?: string | null
+          on_topic?: never
+          post_types?: Database["public"]["Enums"]["backlink_post_type"][]
+          rank_ai?: number | null
+          rank_standard?: number | null
+          reject_note?: string | null
+          reject_reason?:
+            | Database["public"]["Enums"]["backlink_reject_reason"]
+            | null
+          rules_note?: string | null
+          rules_url?: string | null
+          space_key?: string
+          space_name?: string | null
+          space_url?: string | null
+          standard_run_id?: string | null
+          status?: Database["public"]["Enums"]["post_site_status"]
+          target_ids?: string[]
+          topic_fit?: number | null
+          updated_at?: string
+          updated_by?: string | null
+          verdict?: string | null
+          why?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "backlink_post_sites_ai_run_id_fkey"
+            columns: ["ai_run_id"]
+            isOneToOne: false
+            referencedRelation: "ai_search_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_post_sites_catalog_id_fkey"
+            columns: ["catalog_id"]
+            isOneToOne: false
+            referencedRelation: "backlink_catalog"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_post_sites_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_post_sites_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_post_sites_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_post_sites_directory_id_fkey"
+            columns: ["directory_id"]
+            isOneToOne: false
+            referencedRelation: "directories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_post_sites_login_id_fkey"
+            columns: ["login_id"]
+            isOneToOne: false
+            referencedRelation: "client_logins"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_post_sites_standard_run_id_fkey"
+            columns: ["standard_run_id"]
+            isOneToOne: false
+            referencedRelation: "backlink_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_post_sites_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      backlink_posts: {
+        Row: {
+          anchor: string | null
+          article_id: string | null
+          assigned_to: string | null
+          brief: string | null
+          check_fails: number
+          check_note: string | null
+          checked_at: string | null
+          client_id: string
+          confirmed_at: string | null
+          confirmed_by: string | null
+          cost_usd: number | null
+          counted: boolean
+          created_at: string
+          created_by: string | null
+          directory_id: string | null
+          draft: string | null
+          draft_by: string | null
+          due_on: string | null
+          final_url: string | null
+          id: string
+          import_id: string | null
+          indexable: boolean | null
+          link_state: Database["public"]["Enums"]["link_found_state"] | null
+          live_key: string | null
+          live_on: string | null
+          live_url: string | null
+          made_by: string
+          next_check_at: string | null
+          notes: string | null
+          page_state: Database["public"]["Enums"]["link_page_state"] | null
+          post_site_id: string | null
+          site_name: string
+          status: Database["public"]["Enums"]["backlink_post_status"]
+          target_url: string | null
+          title: string | null
+          type: Database["public"]["Enums"]["backlink_post_type"]
+          updated_at: string
+          updated_by: string | null
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          anchor?: string | null
+          article_id?: string | null
+          assigned_to?: string | null
+          brief?: string | null
+          check_fails?: number
+          check_note?: string | null
+          checked_at?: string | null
+          client_id: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          cost_usd?: number | null
+          counted?: boolean
+          created_at?: string
+          created_by?: string | null
+          directory_id?: string | null
+          draft?: string | null
+          draft_by?: string | null
+          due_on?: string | null
+          final_url?: string | null
+          id?: string
+          import_id?: string | null
+          indexable?: boolean | null
+          link_state?: Database["public"]["Enums"]["link_found_state"] | null
+          live_key?: string | null
+          live_on?: string | null
+          live_url?: string | null
+          made_by?: string
+          next_check_at?: string | null
+          notes?: string | null
+          page_state?: Database["public"]["Enums"]["link_page_state"] | null
+          post_site_id?: string | null
+          site_name: string
+          status?: Database["public"]["Enums"]["backlink_post_status"]
+          target_url?: string | null
+          title?: string | null
+          type: Database["public"]["Enums"]["backlink_post_type"]
+          updated_at?: string
+          updated_by?: string | null
+          week_start: string
+        }
+        Update: {
+          anchor?: string | null
+          article_id?: string | null
+          assigned_to?: string | null
+          brief?: string | null
+          check_fails?: number
+          check_note?: string | null
+          checked_at?: string | null
+          client_id?: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          cost_usd?: number | null
+          counted?: boolean
+          created_at?: string
+          created_by?: string | null
+          directory_id?: string | null
+          draft?: string | null
+          draft_by?: string | null
+          due_on?: string | null
+          final_url?: string | null
+          id?: string
+          import_id?: string | null
+          indexable?: boolean | null
+          link_state?: Database["public"]["Enums"]["link_found_state"] | null
+          live_key?: string | null
+          live_on?: string | null
+          live_url?: string | null
+          made_by?: string
+          next_check_at?: string | null
+          notes?: string | null
+          page_state?: Database["public"]["Enums"]["link_page_state"] | null
+          post_site_id?: string | null
+          site_name?: string
+          status?: Database["public"]["Enums"]["backlink_post_status"]
+          target_url?: string | null
+          title?: string | null
+          type?: Database["public"]["Enums"]["backlink_post_type"]
+          updated_at?: string
+          updated_by?: string | null
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "backlink_posts_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: false
+            referencedRelation: "content_articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_posts_assigned_to_fkey"
+            columns: ["assigned_to"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_posts_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_posts_confirmed_by_fkey"
+            columns: ["confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_posts_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_posts_directory_id_fkey"
+            columns: ["directory_id"]
+            isOneToOne: false
+            referencedRelation: "directories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_posts_import_id_fkey"
+            columns: ["import_id"]
+            isOneToOne: false
+            referencedRelation: "backlink_link_imports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_posts_post_site_id_fkey"
+            columns: ["post_site_id"]
+            isOneToOne: false
+            referencedRelation: "backlink_post_sites"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_posts_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
             referencedColumns: ["id"]
           },
         ]
@@ -2217,6 +2706,7 @@ export type Database = {
           heartbeat_at: string | null
           id: string
           kind: string
+          looks_for: string
           params: Json
           queries_done: number
           queries_total: number
@@ -2239,6 +2729,7 @@ export type Database = {
           heartbeat_at?: string | null
           id?: string
           kind?: string
+          looks_for?: string
           params?: Json
           queries_done?: number
           queries_total?: number
@@ -2260,6 +2751,7 @@ export type Database = {
           heartbeat_at?: string | null
           id?: string
           kind?: string
+          looks_for?: string
           params?: Json
           queries_done?: number
           queries_total?: number
@@ -2418,20 +2910,35 @@ export type Database = {
           block_note: string | null
           block_reason: Database["public"]["Enums"]["submission_block"] | null
           catalog_id: string | null
+          check_fails: number
+          check_note: string | null
+          checked_at: string | null
           client_id: string
+          confirmed_at: string | null
+          confirmed_by: string | null
+          contact_email: string | null
+          contact_name: string | null
+          contact_url: string | null
+          contacted_on: string | null
           cost_note: string | null
           cost_usd: number | null
           created_at: string
           created_by: string | null
           directory_id: string
+          final_url: string | null
           follow_up_on: string | null
           id: string
+          indexable: boolean | null
           link_kind: Database["public"]["Enums"]["link_kind"] | null
+          link_state: Database["public"]["Enums"]["link_found_state"] | null
           listing_url: string | null
           live_on: string | null
           login_id: string | null
+          next_check_at: string | null
           notes: string | null
           opportunity_id: string
+          outreach_status: string
+          page_state: Database["public"]["Enums"]["link_page_state"] | null
           status: Database["public"]["Enums"]["submission_status"]
           submitted_on: string | null
           updated_at: string
@@ -2443,20 +2950,35 @@ export type Database = {
           block_note?: string | null
           block_reason?: Database["public"]["Enums"]["submission_block"] | null
           catalog_id?: string | null
+          check_fails?: number
+          check_note?: string | null
+          checked_at?: string | null
           client_id: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          contact_email?: string | null
+          contact_name?: string | null
+          contact_url?: string | null
+          contacted_on?: string | null
           cost_note?: string | null
           cost_usd?: number | null
           created_at?: string
           created_by?: string | null
           directory_id: string
+          final_url?: string | null
           follow_up_on?: string | null
           id?: string
+          indexable?: boolean | null
           link_kind?: Database["public"]["Enums"]["link_kind"] | null
+          link_state?: Database["public"]["Enums"]["link_found_state"] | null
           listing_url?: string | null
           live_on?: string | null
           login_id?: string | null
+          next_check_at?: string | null
           notes?: string | null
           opportunity_id: string
+          outreach_status?: string
+          page_state?: Database["public"]["Enums"]["link_page_state"] | null
           status?: Database["public"]["Enums"]["submission_status"]
           submitted_on?: string | null
           updated_at?: string
@@ -2467,20 +2989,35 @@ export type Database = {
           block_note?: string | null
           block_reason?: Database["public"]["Enums"]["submission_block"] | null
           catalog_id?: string | null
+          check_fails?: number
+          check_note?: string | null
+          checked_at?: string | null
           client_id?: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          contact_email?: string | null
+          contact_name?: string | null
+          contact_url?: string | null
+          contacted_on?: string | null
           cost_note?: string | null
           cost_usd?: number | null
           created_at?: string
           created_by?: string | null
           directory_id?: string
+          final_url?: string | null
           follow_up_on?: string | null
           id?: string
+          indexable?: boolean | null
           link_kind?: Database["public"]["Enums"]["link_kind"] | null
+          link_state?: Database["public"]["Enums"]["link_found_state"] | null
           listing_url?: string | null
           live_on?: string | null
           login_id?: string | null
+          next_check_at?: string | null
           notes?: string | null
           opportunity_id?: string
+          outreach_status?: string
+          page_state?: Database["public"]["Enums"]["link_page_state"] | null
           status?: Database["public"]["Enums"]["submission_status"]
           submitted_on?: string | null
           updated_at?: string
@@ -2506,6 +3043,13 @@ export type Database = {
             columns: ["client_id"]
             isOneToOne: false
             referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_submissions_confirmed_by_fkey"
+            columns: ["confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
             referencedColumns: ["id"]
           },
           {
@@ -3405,6 +3949,8 @@ export type Database = {
           started_on: string
           updated_at: string
           website: string | null
+          weekly_links_target: number
+          weekly_report_on: boolean
         }
         ComputedFields: never
         Insert: {
@@ -3434,6 +3980,8 @@ export type Database = {
           started_on?: string
           updated_at?: string
           website?: string | null
+          weekly_links_target?: number
+          weekly_report_on?: boolean
         }
         Update: {
           ai_fixes_target?: number
@@ -3462,6 +4010,8 @@ export type Database = {
           started_on?: string
           updated_at?: string
           website?: string | null
+          weekly_links_target?: number
+          weekly_report_on?: boolean
         }
         Relationships: [
           {
@@ -5070,6 +5620,7 @@ export type Database = {
           type_source: string
           updated_at: string
           updated_by: string | null
+          weekly_ok: boolean
         }
         ComputedFields: never
         Insert: {
@@ -5108,6 +5659,7 @@ export type Database = {
           type_source?: string
           updated_at?: string
           updated_by?: string | null
+          weekly_ok?: boolean
         }
         Update: {
           authority?: never
@@ -5145,6 +5697,7 @@ export type Database = {
           type_source?: string
           updated_at?: string
           updated_by?: string | null
+          weekly_ok?: boolean
         }
         Relationships: [
           {
@@ -9422,6 +9975,16 @@ export type Database = {
         Returns: number
       }
       cancel_review_request: { Args: { p_id: string }; Returns: undefined }
+      claim_link_checks: {
+        Args: { p_limit?: number }
+        Returns: {
+          client_id: string
+          id: string
+          source: string
+          url: string
+          website: string
+        }[]
+      }
       clear_keyword_role: { Args: { p_keyword_id: string }; Returns: undefined }
       client_activity: {
         Args: { p_before?: number; p_client_id: string; p_limit?: number }
@@ -9501,7 +10064,6 @@ export type Database = {
       }
       content_ai_problem: { Args: { p_client_id: string }; Returns: string }
       content_approval_due: { Args: Record<PropertyKey, never>; Returns: Json }
-      content_flag_stuck_posts: { Args: Record<PropertyKey, never>; Returns: Json }
       content_approval_reminders: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -9517,6 +10079,10 @@ export type Database = {
       }
       content_claim_send: {
         Args: { p_id: string; p_kind: string }
+        Returns: Json
+      }
+      content_flag_stuck_posts: {
+        Args: Record<PropertyKey, never>
         Returns: Json
       }
       content_media_usage: { Args: { p_client_id: string }; Returns: Json }
@@ -9568,6 +10134,11 @@ export type Database = {
         Args: { p_client_id: string; p_site_url: string }
         Returns: Json
       }
+      decide_link_check: {
+        Args: { p_gone: boolean; p_id: string; p_source: string }
+        Returns: undefined
+      }
+      delete_backlink_post: { Args: { p_id: string }; Returns: undefined }
       delete_client: { Args: { p_id: string }; Returns: Json }
       delete_content_article: { Args: { p_id: string }; Returns: undefined }
       delete_content_idea: { Args: { p_id: string }; Returns: undefined }
@@ -9613,6 +10184,7 @@ export type Database = {
           heartbeat_at: string | null
           id: string
           kind: string
+          looks_for: string
           params: Json
           released_at: string | null
           stage: number
@@ -9671,6 +10243,7 @@ export type Database = {
           heartbeat_at: string | null
           id: string
           kind: string
+          looks_for: string
           params: Json
           queries_done: number
           queries_total: number
@@ -9699,6 +10272,7 @@ export type Database = {
           keyword_ids: string[] | null
           keywords_count: number
           market_ids: string[] | null
+          posted_at: string | null
           scope: Database["public"]["Enums"]["check_scope"]
           started_at: string | null
           status: Database["public"]["Enums"]["rank_run_status"]
@@ -9915,6 +10489,43 @@ export type Database = {
         Args: { p_id: string; p_item: string; p_kind: string }
         Returns: undefined
       }
+      link_report: {
+        Args: { p_client_id: string; p_from: string; p_to: string }
+        Returns: {
+          assigned_to: string
+          check_note: string
+          checked_at: string
+          confirmed_at: string
+          counted: boolean
+          created_by: string
+          gone: boolean
+          id: string
+          import_id: string
+          indexable: boolean
+          link_state: Database["public"]["Enums"]["link_found_state"]
+          live_on: string
+          made_by: string
+          on_topic: boolean
+          page_state: Database["public"]["Enums"]["link_page_state"]
+          sheet: string
+          site_name: string
+          source: string
+          target_url: string
+          title: string
+          url: string
+          week_start: string
+        }[]
+      }
+      log_backlink_posts: {
+        Args: {
+          p_client_id: string
+          p_file_name?: string
+          p_import_id?: string
+          p_made_by?: string
+          p_rows: Json
+        }
+        Returns: Json
+      }
       month_progress_summary: {
         Args: { p_client_ids: string[] }
         Returns: {
@@ -9924,6 +10535,10 @@ export type Database = {
           status: string
           target: number
         }[]
+      }
+      move_link_kind: {
+        Args: { p_from: string; p_id: string }
+        Returns: string
       }
       onboarding_add_login: {
         Args: {
@@ -10279,6 +10894,16 @@ export type Database = {
         Returns: Json
       }
       review_page_stop: { Args: { p_token: string }; Returns: Json }
+      review_post_sites: {
+        Args: {
+          p_decision: string
+          p_ids: string[]
+          p_note?: string
+          p_reason?: Database["public"]["Enums"]["backlink_reject_reason"]
+          p_search?: string
+        }
+        Returns: number
+      }
       review_store_send: { Args: { p: Json; p_id: string }; Returns: undefined }
       save_aiv_brand: {
         Args: { p: Json; p_client_id: string }
@@ -10299,6 +10924,10 @@ export type Database = {
       save_backlink_brief: {
         Args: { p: Json; p_client_id: string }
         Returns: number
+      }
+      save_backlink_post: {
+        Args: { p: Json; p_client_id: string }
+        Returns: string
       }
       save_catalog_site: { Args: { p: Json }; Returns: string }
       save_client_competitors: {
@@ -10354,6 +10983,10 @@ export type Database = {
           p_repo: string
           p_token: string
         }
+        Returns: string
+      }
+      save_post_site: {
+        Args: { p: Json; p_client_id: string }
         Returns: string
       }
       save_rank_scan_settings: {
@@ -10528,6 +11161,11 @@ export type Database = {
         Args: { p_client_id: string; p_rows: Json }
         Returns: number
       }
+      store_link_checks: { Args: { p_rows: Json }; Returns: number }
+      store_post_sites: {
+        Args: { p_items: Json; p_run_id: string; p_search: string }
+        Returns: Json
+      }
       store_rank_scan_rows: {
         Args: { p_rows: Json; p_scan_id: string }
         Returns: number
@@ -10572,6 +11210,7 @@ export type Database = {
         Returns: Json
       }
       unblock_directory: { Args: { p_id: string }; Returns: number }
+      undo_link_import: { Args: { p_import_id: string }; Returns: number }
       update_aiv_action: { Args: { p: Json; p_id: string }; Returns: undefined }
       update_aiv_prompts: {
         Args: { p: Json; p_ids: string[] }
@@ -10606,6 +11245,10 @@ export type Database = {
         Returns: boolean
       }
       verify_zernio_cron_token: { Args: { p_token: string }; Returns: boolean }
+      weekly_links_progress: {
+        Args: { p_client_id: string; p_day?: string }
+        Returns: Json
+      }
       withdraw_content_approval: {
         Args: { p_id: string; p_kind: string }
         Returns: undefined
@@ -10664,6 +11307,18 @@ export type Database = {
         | "perplexity"
       alert_severity: "needs_look" | "action_needed"
       app_role: "admin" | "manager" | "va" | "writer" | "viewer"
+      backlink_post_status: "planned" | "doing" | "live" | "gone" | "skipped"
+      backlink_post_type:
+        | "blog_submission"
+        | "blog_sharing"
+        | "image_sharing"
+        | "profile_creation"
+        | "qa_submission"
+        | "community_post"
+        | "video_sharing"
+        | "document_sharing"
+        | "guest_article"
+        | "other"
       backlink_reject_reason:
         | "not_relevant"
         | "competitor"
@@ -10789,7 +11444,22 @@ export type Database = {
         | "mixed"
         | "off_topic"
       keyword_source: "manual" | "research" | "onboarding" | "ranked"
+      link_found_state:
+        | "followed"
+        | "nofollow"
+        | "ugc"
+        | "sponsored"
+        | "text_only"
+        | "not_found"
+        | "unknown"
       link_kind: "follow" | "nofollow" | "mixed" | "varies" | "none" | "unknown"
+      link_page_state:
+        | "open"
+        | "gone"
+        | "blocked"
+        | "login_wall"
+        | "needs_js"
+        | "error"
       login_source: "onboarding" | "team"
       member_status: "active" | "invited" | "disabled"
       notification_kind:
@@ -10829,6 +11499,9 @@ export type Database = {
         | "content_removed"
         | "content_removal_check"
         | "content_stuck"
+        | "weekly_links_due"
+        | "weekly_report_ready"
+        | "backlink_gone"
       onboarding_link_status: "active" | "revoked" | "expired"
       onboarding_status:
         | "not_started"
@@ -10843,6 +11516,13 @@ export type Database = {
         | "filtered"
         | "reserve"
       package_kind: "seo" | "geo" | "seo_geo" | "custom"
+      post_site_status:
+        | "suggested"
+        | "more"
+        | "active"
+        | "paused"
+        | "rejected"
+        | "hidden"
       rank_engine: "google" | "bing" | "google_maps"
       rank_run_status: "queued" | "running" | "done" | "partial" | "failed"
       rank_run_trigger: "schedule" | "manual" | "new_keywords"
@@ -10942,6 +11622,7 @@ export type Database = {
         | "gbp_post"
         | "review_request"
         | "ai_fix"
+        | "backlink_post"
       wp_connection_status: "connected" | "needs_attention" | "removed"
       wp_seo_plugin:
         | "yoast"
@@ -11096,6 +11777,19 @@ export const Constants = {
       ],
       alert_severity: ["needs_look", "action_needed"],
       app_role: ["admin", "manager", "va", "writer", "viewer"],
+      backlink_post_status: ["planned", "doing", "live", "gone", "skipped"],
+      backlink_post_type: [
+        "blog_submission",
+        "blog_sharing",
+        "image_sharing",
+        "profile_creation",
+        "qa_submission",
+        "community_post",
+        "video_sharing",
+        "document_sharing",
+        "guest_article",
+        "other",
+      ],
       backlink_reject_reason: [
         "not_relevant",
         "competitor",
@@ -11226,7 +11920,24 @@ export const Constants = {
         "off_topic",
       ],
       keyword_source: ["manual", "research", "onboarding", "ranked"],
+      link_found_state: [
+        "followed",
+        "nofollow",
+        "ugc",
+        "sponsored",
+        "text_only",
+        "not_found",
+        "unknown",
+      ],
       link_kind: ["follow", "nofollow", "mixed", "varies", "none", "unknown"],
+      link_page_state: [
+        "open",
+        "gone",
+        "blocked",
+        "login_wall",
+        "needs_js",
+        "error",
+      ],
       login_source: ["onboarding", "team"],
       member_status: ["active", "invited", "disabled"],
       notification_kind: [
@@ -11266,6 +11977,9 @@ export const Constants = {
         "content_removed",
         "content_removal_check",
         "content_stuck",
+        "weekly_links_due",
+        "weekly_report_ready",
+        "backlink_gone",
       ],
       onboarding_link_status: ["active", "revoked", "expired"],
       onboarding_status: [
@@ -11283,6 +11997,14 @@ export const Constants = {
         "reserve",
       ],
       package_kind: ["seo", "geo", "seo_geo", "custom"],
+      post_site_status: [
+        "suggested",
+        "more",
+        "active",
+        "paused",
+        "rejected",
+        "hidden",
+      ],
       rank_engine: ["google", "bing", "google_maps"],
       rank_run_status: ["queued", "running", "done", "partial", "failed"],
       rank_run_trigger: ["schedule", "manual", "new_keywords"],
@@ -11390,6 +12112,7 @@ export const Constants = {
         "gbp_post",
         "review_request",
         "ai_fix",
+        "backlink_post",
       ],
       wp_connection_status: ["connected", "needs_attention", "removed"],
       wp_seo_plugin: [

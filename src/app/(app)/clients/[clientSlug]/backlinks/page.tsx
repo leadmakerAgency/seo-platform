@@ -12,6 +12,10 @@ import { SetupBar, SetupGate } from "@/features/backlinks/components/setup-panel
 import { SetupSheet } from "@/features/backlinks/components/setup-sheet"
 import { StandardSearch } from "@/features/backlinks/components/standard-search"
 import { ManualSearch } from "@/features/backlinks/manual/components/manual-search"
+import { LinkKindTabs } from "@/features/backlinks/links/components/link-kind-tabs"
+import { WeeklyTab } from "@/features/backlinks/links/components/weekly-tab"
+import { isLinksKind, type LinksKind } from "@/features/backlinks/links/constants"
+import { getLinkTabCounts } from "@/features/backlinks/links/queries"
 import { getBacklinkSetup } from "@/features/backlinks/setup"
 import { getClientBySlug } from "@/features/clients/queries"
 import { getCurrentMember } from "@/lib/auth"
@@ -38,8 +42,9 @@ export default function BacklinksPage({ params, searchParams }: Props) {
 
 /**
  * The Backlinks page frame (docs/plans/backlinks/12-shared-setup.md): one header, the shared
- * backlink setup (strategy brief + places) and the three tabs. Every tab reads the setup; until it
- * is complete the tabs are locked and no tab data is loaded.
+ * backlink setup (strategy brief + places) and the three searches (?mode=). Every search reads the
+ * setup; until it is complete they are locked and nothing else is loaded. Under each search,
+ * ?links= switches between One-time and Weekly (13-one-time-and-weekly-links.md).
  */
 async function Content({ params, searchParams }: Pick<Props, "params" | "searchParams">) {
   const [{ clientSlug }, search, member] = await Promise.all([params, searchParams, getCurrentMember()])
@@ -48,6 +53,8 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
 
   const rawMode = one(search.mode)
   const mode: Mode = isMode(rawMode) ? rawMode : "standard"
+  const rawLinks = one(search.links)
+  const links: LinksKind = isLinksKind(rawLinks) ? rawLinks : "onetime"
   const base = clientHref(client.slug, "backlinks")
   const setup = await getBacklinkSetup(client, member.role)
   const nowIso = new Date().toISOString()
@@ -82,14 +89,30 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     )
   }
 
+  const counts = await getLinkTabCounts(client.id, mode)
   const chrome = (
     <>
       <SetupBar setup={setup} />
-      <ModeTabs base={base} mode={mode} />
+      <div className="flex flex-col gap-4">
+        <ModeTabs base={base} mode={mode} links={links} />
+        <LinkKindTabs base={base} mode={mode} links={links} counts={counts} />
+      </div>
       {sheet}
     </>
   )
 
+  if (links === "weekly") {
+    return (
+      <WeeklyTab
+        client={{ id: client.id, name: client.name }}
+        member={{ role: member.role }}
+        mode={mode}
+        tab={one(search.tab)}
+        base={base}
+        chrome={chrome}
+      />
+    )
+  }
   if (mode === "ai") {
     return <AiSearchTab client={client} member={member} base={base} setup={setup} chrome={chrome} />
   }

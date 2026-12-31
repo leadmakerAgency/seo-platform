@@ -1,8 +1,9 @@
-import { Hand, Search } from "@/components/icons"
+import { Hand, Search, Table2 } from "@/components/icons"
 
 import { ShockwaveMark } from "@/components/brand/logo"
 import { SectionTabs } from "@/components/common/section-tabs"
 import { cn } from "@/lib/utils"
+import type { LinksKind } from "../links/constants"
 
 /**
  * The three ways to find backlinks for a client, at the top of the Backlinks page (?mode=…).
@@ -28,7 +29,7 @@ export const MODE_META: Record<
   },
   ai: {
     label: "Shockwave AI Search",
-    short: "Shockwave AI",
+    short: "AI Search",
     caption: "AI finds and vets places for the client",
   },
   manual: {
@@ -41,6 +42,10 @@ export const MODE_META: Record<
 /** Link to a mode; Standard Search keeps the plain page URL. */
 export const modeHref = (base: string, mode: Mode) =>
   mode === "standard" ? base : `${base}?mode=${mode}`
+
+/** Link to a search's One-time tab (the plain mode URL) or its Weekly tab. */
+export const linksHref = (base: string, mode: Mode, links: LinksKind) =>
+  links === "onetime" ? modeHref(base, mode) : `${base}?mode=${mode}&links=weekly`
 
 /** Icons stand on their own (no tile). The AI mode uses the Shockwave bolt, in colour when active. */
 function AiModeIcon({ active }: { active: boolean }) {
@@ -58,10 +63,13 @@ function AiModeIcon({ active }: { active: boolean }) {
 export function ModeTabs({
   base,
   mode,
+  links = "onetime",
   locked = false,
 }: {
   base: string
   mode: Mode
+  /** Kept when switching to another search. */
+  links?: LinksKind
   locked?: boolean
 }) {
   return (
@@ -69,16 +77,28 @@ export function ModeTabs({
       label="How to find backlinks"
       active={mode}
       className={cn(locked && "select-none")}
-      tabs={MODES.map((m) => ({
-        key: m,
-        label: MODE_META[m].label,
-        short: MODE_META[m].short,
-        description: MODE_META[m].caption,
-        icon: m === "manual" ? Hand : Search,
-        renderIcon: m === "ai" ? (active: boolean) => <AiModeIcon active={active} /> : undefined,
-        href: modeHref(base, m),
-        locked: locked ? "Finish the backlink setup first" : undefined,
-      }))}
+      tabs={[
+        ...MODES.map((m) => ({
+          key: m as Mode | "report",
+          label: MODE_META[m].label,
+          short: MODE_META[m].short,
+          description: MODE_META[m].caption,
+          icon: m === "manual" ? Hand : Search,
+          renderIcon: m === "ai" ? (active: boolean) => <AiModeIcon active={active} /> : undefined,
+          href: linksHref(base, m, links),
+          locked: locked ? "Finish the backlink setup first" : undefined,
+        })),
+        // Not a search: set apart, and locked until it's built (plan 13, Phase 6).
+        {
+          key: "report" as const,
+          label: "Link report",
+          short: "Report",
+          description: "Every live link in one sheet",
+          icon: Table2,
+          apart: true,
+          locked: "Coming soon",
+        },
+      ]}
     />
   )
 }

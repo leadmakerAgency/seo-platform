@@ -46,6 +46,7 @@ const PERMISSIONS = {
   "backlinks.library": ["admin", "manager"],
   "backlinks.strategy": ["admin", "manager"],
   "backlinks.manual": ["admin", "manager", "va"],
+  "backlinks.weekly": ["admin", "manager", "va"],
   "backlinks.catalog": ["admin", "manager"],
   "ai_visibility.manage": ["admin", "manager"],
   "ai_visibility.work": ["admin", "manager", "va"],
@@ -89,6 +90,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "backlinks.strategy": "Write each client's backlink strategy brief (topics, reach, buyers)",
   "backlinks.manual":
     "Pick catalog sites, add sites by hand and track each listing to Live (VAs: clients in their tasks)",
+  "backlinks.weekly":
+    "Add and review the sites a client posts on every week, and move places between One-time and Weekly (VAs: clients in their tasks)",
   "backlinks.catalog": "Edit, check and retire sites in the backlink catalog; accept VA suggestions",
   "ai_visibility.manage": "Set up AI visibility: brands, platforms, questions and checks",
   "ai_visibility.work": "Work AI visibility actions and send cited sites to Backlinks (VAs: clients in their tasks)",

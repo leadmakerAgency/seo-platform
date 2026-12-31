@@ -34,6 +34,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { REJECT_LABELS, REJECT_REASONS, type RejectReason } from "../../constants"
+import { MoveKindButton } from "../../links/components/move-button"
 import { reviewAiProspects } from "../actions"
 import { AI_REVIEW_CAP, FINDER_LABELS, type CategoryKey } from "../config"
 import type { AiProspect } from "../queries"
@@ -554,6 +555,9 @@ function ProspectSheet({
                     <Button size="sm" variant="outline" disabled={pending} onClick={() => onRestore(p.id)}>
                       Restore
                     </Button>
+                  )}
+                  {p.filterReason !== "blocked" && p.filterReason !== "moved" && (
+                    <MoveKindButton from="ai" id={p.id} size="sm" onMoved={() => onOpenChange(false)} />
                   )}
                 </div>
               )}

@@ -28,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { revealLogin } from "@/features/onboarding/actions"
 import { cn } from "@/lib/utils"
 import { Strength, Spam } from "../../components/bits"
+import { MoveKindButton } from "../../links/components/move-button"
 import {
   addBacklinkLogin,
   reportCatalogProblem,
@@ -90,6 +91,7 @@ function Body({
   editHref,
   today,
   canWork,
+  onOpenChange,
 }: Parameters<typeof SubmissionSheet>[0] & { submission: Submission }) {
   const [pending, startTransition] = useTransition()
   const [listingUrl, setListingUrl] = useState(s.listingUrl ?? "")
@@ -249,6 +251,10 @@ function Body({
                 >
                   <SkipForward /> Skip
                 </Button>
+              )}
+              {/* Once it's sent or live, the work is done here and it stays under One-time. */}
+              {["todo", "doing", "blocked"].includes(s.status) && (
+                <MoveKindButton from="onetime" id={s.opportunityId} size="sm" onMoved={() => onOpenChange(false)} />
               )}
             </div>
           )}

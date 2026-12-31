@@ -381,6 +381,34 @@ export function describeActivity(entry: ActivityLike): string {
       return `moved the ${str(m.site) || "backlink"} listing to ${str(m.to).replace(/_/g, " ") || "a new status"}`
     case "backlink.submissions_bulk":
       return `updated ${num(m.count) || 0} backlink listings`
+    case "backlink.weekly_reviewed": {
+      const n = Number(m.count) || 0
+      const verbs: Record<string, string> = {
+        approve: "approved",
+        reject: "rejected",
+        restore: "restored",
+        promote: "moved up",
+        pause: "paused",
+        resume: "resumed",
+      }
+      return `${verbs[str(m.decision)] ?? "updated"} ${n} weekly backlink site${n === 1 ? "" : "s"}`
+    }
+    case "backlink.weekly_site_added":
+      return `added ${str(m.site) || "a site"} to the weekly backlink sites`
+    case "backlink.moved":
+      return `moved ${str(m.site) || "a site"} to the ${m.to === "weekly" ? "weekly" : "one-time"} backlinks`
+    case "backlink.weekly_live":
+      return `saved a live weekly link on ${str(m.site) || "a site"}`
+    case "backlink.weekly_deleted":
+      return `deleted a weekly backlink post for ${str(m.site) || "a site"}`
+    case "backlink.links_added": {
+      const n = Number(m.count) || 0
+      return `added ${n} live link${n === 1 ? "" : "s"}${m.made_by === "vendor" ? " made by the outside company" : ""}${str(m.file) ? ` from ${str(m.file)}` : ""}`
+    }
+    case "backlink.import_undone":
+      return `undid an import of ${num(m.count) || 0} links`
+    case "backlink.link_checked":
+      return m.gone ? "marked a backlink as gone" : "confirmed a backlink is still there"
     case "catalog.site_saved":
       return `saved ${str(m.site) || "a site"} in the backlink catalog`
     case "catalog.suggestion_reviewed":

@@ -101,6 +101,8 @@ export const FILTER_LABEL: Record<string, string> = {
   spam: "Spam or link seller",
   social_profile: "Social profile",
   not_replicable: "Can't be copied (e.g. their client's site credit)",
+  not_relevant: "Not related to this client",
+  moved: "Moved to Weekly",
 }
 
 /** How a competitor got its link (plan 11 §2.5). */

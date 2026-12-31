@@ -20,6 +20,8 @@ export type FilterReason =
   | "pdf"
   | "ai_rejected"
   | "excluded_term"
+  | "not_relevant"
+  | "moved"
 
 export const TYPE_LABELS: Record<DirectoryType, string> = {
   business_directory: "Business directory",
@@ -54,6 +56,8 @@ export const FILTER_LABELS: Record<FilterReason, string> = {
   pdf: "A document, not a site",
   ai_rejected: "Not a fit (Claude's review)",
   excluded_term: "Excluded by the brief",
+  not_relevant: "Not related to this client",
+  moved: "Moved to Weekly",
 }
 
 export const REJECT_LABELS: Record<RejectReason, string> = {

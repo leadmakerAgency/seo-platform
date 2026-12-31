@@ -36,6 +36,8 @@ export type SectionTab<K extends string = string> = {
   countLabel?: string
   /** Why the tab can't be opened yet; set to lock it. */
   locked?: string
+  /** A hairline before the tab, for one that isn't the same kind of thing as the others. */
+  apart?: boolean
 }
 
 /**
@@ -145,7 +147,12 @@ export function SectionTabs<K extends string>({
                 >
                   <span className={cn("truncate", l.short)}>{short}</span>
                   <span className={cn("hidden truncate", l.full)}>{tab.label}</span>
-                  {tab.locked && <Lock className="size-3.5 shrink-0" aria-hidden />}
+                  {tab.locked && (
+                    <Lock
+                      className={cn("size-3.5 shrink-0", tab.apart && "hidden @sm:block")}
+                      aria-hidden
+                    />
+                  )}
                   {tab.count !== undefined && !tab.locked && (
                     <span
                       className={cn(
@@ -175,7 +182,7 @@ export function SectionTabs<K extends string>({
           )
 
           return (
-            <li key={tab.key} className="min-w-0">
+            <li key={tab.key} className={cn("min-w-0", tab.apart && "ml-1 border-l pl-1.5")}>
               {tab.locked ? (
                 <span role="link" aria-disabled="true" title={tab.locked} className={className}>
                   {inner}
