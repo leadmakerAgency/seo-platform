@@ -37,6 +37,10 @@ export function reviewsProblem(error: unknown): string {
   if (error instanceof ZernioError) {
     if (error.code === "endpoint_not_found")
       return "Shockwave asked Zernio at an address that doesn't exist. A developer needs to fix it."
+    if (error.code === "idempotency_key_reused")
+      return "A reply to this review was already sent to Facebook in the last 24 hours. Check it on Facebook first."
+    if (error.code === "idempotency_conflict")
+      return "This reply is still being sent. Check for reviews in a minute."
     if (error.status === 402)
       return "Zernio needs a payment before it can read reviews. An admin can check Zernio billing."
     if (error.code === "insufficient_permissions")

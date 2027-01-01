@@ -5,9 +5,10 @@ import { z } from "zod"
 import { request } from "./client"
 
 /**
- * Zernio reviews, API v2 (docs/plans/reviews/00-research.md): list, read one, reply (or replace
- * the reply), delete the reply. Parsed loosely and normalised to the row zernio_store_reviews
- * takes. Review text, names and photos are untrusted: stored as plain text and only https URLs.
+ * Zernio reviews, API v2 (docs/plans/reviews/00-research.md): list, read one, reply, edit a
+ * Facebook reply, delete a Google reply (which to use: features/reviews/reply.ts). Parsed loosely
+ * and normalised to the row zernio_store_reviews takes. Review text, names and photos are
+ * untrusted: stored as plain text and only https URLs.
  */
 
 const optStr = z.string().nullish()
@@ -183,17 +184,64 @@ export async function getReview(id: string): Promise<ReviewRow | null> {
   )
 }
 
-/** Posts a reply, or replaces the existing one (Google keeps a single reply). */
-export async function replyToReview(id: string, text: string): Promise<ReviewRow | null> {
+const zThread = z.looseObject({
+  name: z.string().min(1),
+  replies: z.array(
+    z.looseObject({ id: z.string().min(1), fromPage: z.boolean(), parentId: optStr }),
+  ),
+})
+
+/**
+ * A Facebook review as it is now, with the id to edit its reply by: the Page's latest top-level
+ * comment, the one Zernio gives as `reply` (`replies` lists them oldest first).
+ */
+export async function getFacebookThread(
+  id: string,
+): Promise<{ row: ReviewRow; commentId: string | null } | null> {
+  const raw = unwrap(await request("GET", `/reviews/${encodeURIComponent(id)}`, zOne, { v2: true }))
+  const row = reviewRow(raw)
+  if (!row) return null
+  const thread = zThread.safeParse(raw)
+  const own = thread.success
+    ? thread.data.replies.filter((c) => c.fromPage && !c.parentId).at(-1)
+    : undefined
+  return {
+    row,
+    commentId:
+      thread.success && own
+        ? [row.zernio_account_id, thread.data.name, own.id].map(encodeURIComponent).join(":")
+        : null,
+  }
+}
+
+/** Changes the text of a Facebook reply in place (Facebook: only comments this app wrote). */
+export async function editFacebookReply(commentId: string, text: string): Promise<void> {
+  await request("PATCH", `/comments/${encodeURIComponent(commentId)}`, zOne, {
+    v2: true,
+    body: { text: text.slice(0, 4000) },
+    timeoutMs: 30_000,
+  })
+}
+
+/**
+ * Posts a reply. Google keeps a single reply, so this replaces it; on Facebook every call adds a
+ * public comment (send an idempotencyKey, and edit an existing reply instead).
+ */
+export async function replyToReview(
+  id: string,
+  text: string,
+  idempotencyKey?: string,
+): Promise<ReviewRow | null> {
   const raw = await request("POST", `/reviews/${encodeURIComponent(id)}/replies`, zOne, {
     v2: true,
     body: { text: text.slice(0, 4000) },
+    idempotencyKey,
     timeoutMs: 30_000,
   })
   return reviewRow(unwrap(raw))
 }
 
-/** Deletes the reply (Google only). */
+/** Deletes the reply (Google only: Facebook answers 422 platform_not_supported). */
 export async function deleteReviewReply(id: string): Promise<ReviewRow | null> {
   const raw = await request("DELETE", `/reviews/${encodeURIComponent(id)}/replies`, zOne, {
     v2: true,

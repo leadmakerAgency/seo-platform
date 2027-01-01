@@ -544,7 +544,10 @@ Migrations `0080`–`0084`.
   with `getReview`. Everything lands through `zernio_store_reviews`.
 - **Replies:** drafts by Claude Sonnet 5.5 (`features/reviews/ai.ts`, automatic for new reviews
   when the setting is on, at most 20 per batch) or the team; a person posts after a confirm
-  (`postReviewReply` → `review_claim_reply` → Zernio → `review_finish_reply`).
+  (`postReviewReply` → `review_claim_reply` → Zernio → `review_finish_reply`). Per platform
+  (`features/reviews/reply.ts`): Google keeps one reply, so sending again replaces it, and it can be
+  removed; on Facebook every send adds a public comment no app can delete, so an existing reply is
+  only edited (`PATCH /v2/comments/{id}`), after reading the live review.
 - **Requests:** `create_review_requests` (one customer or a CSV of up to 500, consent required),
   the intake URL, or a link to share. `runReviewQueue` (`features/reviews/send.ts`) claims due
   requests and sends them with Twilio SendGrid (`SENDGRID_API_KEY`, `REVIEWS_EMAIL_FROM`; no

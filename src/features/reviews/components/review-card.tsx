@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate, formatRelative, initials } from "@/lib/format"
 import { draftReviewReply, postReviewReply, removeReviewReply, saveReviewDraft } from "../actions"
-import { PLATFORM_LABEL } from "../constants"
+import { PLATFORM_LABEL, replyRules } from "../constants"
 import type { ReviewItem } from "../queries"
 import { Stars } from "./bits"
 
@@ -49,6 +49,7 @@ export function ReviewCard({
       ? `A ${PLATFORM_LABEL[review.platform] ?? ""} user`.replace("  ", " ")
       : review.reviewerName
   const replyable = canReply && !review.deleted
+  const rules = replyRules(review.platform, review.hasReply)
   const posting = review.posting || busy === "post" || busy === "remove"
 
   function run(kind: NonNullable<typeof busy>, fn: () => Promise<void>) {
@@ -80,7 +81,7 @@ export function ReviewCard({
   const post = () =>
     run("post", async () => {
       setConfirmPost(false)
-      const r = await postReviewReply(review.id, text)
+      const r = await postReviewReply(review.id, text, review.hasReply ? review.replyText : null)
       if (!r.ok) return void toast.error(r.error)
       toast.success(review.hasReply ? "Reply updated" : "Reply posted")
       setEditing(false)
@@ -172,7 +173,7 @@ export function ReviewCard({
           </span>
           <p className="max-w-[80ch] text-sm break-words whitespace-pre-wrap">{review.replyText}</p>
           {replyable && (
-            <div className="flex gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <Button
                 variant="ghost"
                 size="sm"
@@ -185,16 +186,21 @@ export function ReviewCard({
                 <Pencil />
                 Edit reply
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-muted-foreground"
-                disabled={posting}
-                onClick={() => setConfirmRemove(true)}
-              >
-                <Trash2 />
-                {busy === "remove" ? "Removing…" : "Remove reply"}
-              </Button>
+              {rules.canRemove && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground"
+                  disabled={posting}
+                  onClick={() => setConfirmRemove(true)}
+                >
+                  <Trash2 />
+                  {busy === "remove" ? "Removing…" : "Remove reply"}
+                </Button>
+              )}
+              {rules.removeHint && (
+                <span className="text-xs text-muted-foreground">{rules.removeHint}</span>
+              )}
             </div>
           )}
         </div>
@@ -295,21 +301,15 @@ export function ReviewCard({
       <AlertDialog open={confirmPost} onOpenChange={setConfirmPost}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {review.hasReply
-                ? "Replace the public reply?"
-                : `Post this reply on ${PLATFORM_LABEL[review.platform] ?? "the platform"}?`}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{rules.confirmTitle}</AlertDialogTitle>
             <AlertDialogDescription>
               It appears publicly under {name}&apos;s review, as the business.
-              {review.hasReply ? " The current reply is replaced." : ""}
+              {rules.confirmNote && ` ${rules.confirmNote}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Not yet</AlertDialogCancel>
-            <AlertDialogAction onClick={post}>
-              {review.hasReply ? "Replace reply" : "Post reply"}
-            </AlertDialogAction>
+            <AlertDialogAction onClick={post}>{rules.confirmButton}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -86,5 +86,33 @@ export const PLATFORM_LABEL: Record<string, string> = {
   facebook: "Facebook",
 }
 
+/**
+ * What the review card says about a reply, true for each platform: Google replaces its one reply
+ * and can delete it; a Facebook reply is edited in place and no app can delete it (reply.ts).
+ */
+export function replyRules(platform: string, hasReply: boolean) {
+  const facebook = platform === "facebook"
+  const where = PLATFORM_LABEL[platform] ?? "the platform"
+  return {
+    canRemove: !facebook,
+    /** Shown instead of the Remove button. */
+    removeHint: facebook ? "To remove it, delete it on Facebook." : null,
+    confirmTitle: !hasReply
+      ? `Post this reply on ${where}?`
+      : facebook
+        ? "Update the public reply?"
+        : "Replace the public reply?",
+    /** After "It appears publicly under …'s review, as the business." */
+    confirmNote: facebook
+      ? hasReply
+        ? "The current comment is edited. No second one is added."
+        : "You can edit it here later, but it can only be deleted on Facebook."
+      : hasReply
+        ? "The current reply is replaced."
+        : null,
+    confirmButton: !hasReply ? "Post reply" : facebook ? "Update reply" : "Replace reply",
+  }
+}
+
 /** Placeholders the message templates understand. */
 export const TEMPLATE_HELP = "{first_name}, {business} and {link} (required)"

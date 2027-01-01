@@ -13,13 +13,9 @@ import type { Permission } from "@/lib/roles"
 import type { Json } from "@/lib/supabase/database.types"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
-import {
-  deleteReviewReply as zernioDeleteReply,
-  getReview,
-  replyToReview,
-  type ReviewRow,
-} from "@/lib/zernio/reviews"
+import { getReview, type ReviewRow } from "@/lib/zernio/reviews"
 import { autoDraft, draftBlocked, draftContext, writeDraft } from "./ai"
+import { removeReply, ReplyChangedError, sendReply, type Claim } from "./reply"
 import {
   replySchema,
   requestsSchema,
@@ -314,8 +310,6 @@ export async function draftReviewReply(reviewId: string): Promise<ActionResult<{
   return { ok: true, data: { text } }
 }
 
-type Claim = { client_id: string; zernio_review_id: string; platform: string; has_reply: boolean }
-
 /** Claims the review, runs the Zernio call, mirrors the result and records who did it. */
 async function withClaim(
   member: CurrentMember,
@@ -330,6 +324,15 @@ async function withClaim(
   if (error) return { ok: false, error: dbError(error, "Couldn't start that. Try again.") }
   const claim = data as unknown as Claim
   const admin = createSupabaseAdminClient() as unknown as Db
+  const mirror = async (row: ReviewRow) => {
+    const { error: storeError } = await admin.rpc("zernio_store_reviews", {
+      p_client_id: claim.client_id,
+      p_rows: [row] as unknown as Json,
+      p_quiet: false,
+    })
+    if (storeError)
+      console.error("[reviews] couldn't mirror the reply", reviewId, storeError.message)
+  }
 
   let row: ReviewRow | null
   try {
@@ -339,6 +342,8 @@ async function withClaim(
       row = (await getReview(claim.zernio_review_id)) ?? row
   } catch (e) {
     const message = reviewsProblem(e)
+    // Our page was out of date: show what is really there next to the message.
+    if (e instanceof ReplyChangedError) await mirror(e.row)
     await admin.rpc("review_finish_reply", {
       p_review_id: reviewId,
       p_actor: member.id,
@@ -348,15 +353,7 @@ async function withClaim(
     refresh()
     return { ok: false, error: message }
   }
-  if (row) {
-    const { error: storeError } = await admin.rpc("zernio_store_reviews", {
-      p_client_id: claim.client_id,
-      p_rows: [row] as unknown as Json,
-      p_quiet: false,
-    })
-    if (storeError)
-      console.error("[reviews] couldn't mirror the reply", reviewId, storeError.message)
-  }
+  if (row) await mirror(row)
   await admin.rpc("review_finish_reply", {
     p_review_id: reviewId,
     p_actor: member.id,
@@ -367,28 +364,29 @@ async function withClaim(
   return { ok: true }
 }
 
-/** Posts (or replaces) the public reply on Google or Facebook. */
-export async function postReviewReply(reviewId: string, text: string): Promise<ActionResult> {
+/** Posts the public reply, or changes the one that is there (Google: replaced, Facebook: edited). */
+export async function postReviewReply(
+  reviewId: string,
+  text: string,
+  /** The reply on the person's screen that this one changes; null for a first reply. */
+  editing: string | null,
+): Promise<ActionResult> {
   const g = await guard("reviews.reply")
   if ("error" in g) return { ok: false, error: g.error }
   if (!isUuid(reviewId)) return { ok: false, error: "Unknown review." }
   const parsed = replySchema.safeParse(text)
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Write a reply first." }
-  return withClaim(g.member, reviewId, "replied", (c) =>
-    replyToReview(c.zernio_review_id, parsed.data),
-  )
+  const shown = typeof editing === "string" ? editing : null
+  return withClaim(g.member, reviewId, "replied", (c) => sendReply(c, parsed.data, shown))
 }
 
-/** Removes our public reply (the review itself stays). */
+/** Removes our public reply from Google (the review itself stays). Facebook has no way to. */
 export async function removeReviewReply(reviewId: string): Promise<ActionResult> {
   const g = await guard("reviews.reply")
   if ("error" in g) return { ok: false, error: g.error }
   if (!isUuid(reviewId)) return { ok: false, error: "Unknown review." }
-  return withClaim(g.member, reviewId, "deleted", async (c) => {
-    if (!c.has_reply) throw new Error("This review has no reply to remove.")
-    return zernioDeleteReply(c.zernio_review_id)
-  })
+  return withClaim(g.member, reviewId, "deleted", removeReply)
 }
 
 /** Reads the client's reviews from Zernio now; new ones get drafts after the page is sent. */

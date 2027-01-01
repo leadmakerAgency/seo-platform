@@ -39,12 +39,13 @@ Same API key. v2 errors are `{error: {code, type, message, requestId, details, �
 is a v1 webhook: its `review.id` is the platform's id (Google's full `accounts/…/reviews/{id}`), not
 v2's `{accountId}:{id}`; `zernioReviewId` converts it.
 
-| Call                                                              | What                                                                                                                                                     |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /v2/reviews?accountId=a,b&limit=100&cursor=&include=summary` | Reviews for up to 25 accounts. `{data: Review[], pagination: {nextCursor, hasMore}, summary?}`. Filters `minRating`, `maxRating`, `hasReply`, `platform` |
-| `GET /v2/reviews/{id}`                                            | One review. `id` is `{accountId}:{reviewId}`                                                                                                             |
-| `POST /v2/reviews/{id}/replies` `{text}`                          | Reply, or replace the reply (Google keeps one reply, no history). ≤ 4000 characters. Returns the review                                                  |
-| `DELETE /v2/reviews/{id}/replies`                                 | Delete the reply (Google only; Facebook 422 `platform_not_supported`). Returns the review                                                                |
+| Call                                                              | What                                                                                                                                                             |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v2/reviews?accountId=a,b&limit=100&cursor=&include=summary` | Reviews for up to 25 accounts. `{data: Review[], pagination: {nextCursor, hasMore}, summary?}`. Filters `minRating`, `maxRating`, `hasReply`, `platform`         |
+| `GET /v2/reviews/{id}`                                            | One review. `id` is `{accountId}:{reviewId}`                                                                                                                     |
+| `POST /v2/reviews/{id}/replies` `{text}`                          | Reply. Google: replaces the one reply, no history. Facebook: every call adds a public comment (send an `Idempotency-Key`). ≤ 4000 characters. Returns the review |
+| `PATCH /v2/comments/{commentId}` `{text}`                         | Edit a Facebook reply. Id: `{accountId}:{review name}:{comment id}` from `replies[]`. Only comments written through Zernio (else 403 `platform_api_error`)       |
+| `DELETE /v2/reviews/{id}/replies`                                 | Delete the reply (Google only; Facebook 422 `platform_not_supported`). Returns the review                                                                        |
 
 **Review object:** `id`, `name`, `accountId`, `platform` (`googlebusiness` / `facebook`),
 `locationId`, `rating` (1–5, null for a Facebook recommendation without stars), `recommendation`

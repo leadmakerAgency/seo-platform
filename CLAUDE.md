@@ -289,8 +289,9 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   Zernio mirror: every path (Check for reviews, the `reviews` cron, `review.*` webhooks) ends in
   `zernio_store_reviews`, and a reply is posted or removed only through `review_claim_reply` →
   Zernio (`src/lib/zernio/reviews.ts`, v2) → `zernio_store_reviews` → `review_finish_reply`, by a
-  person after a confirm. Review text and reviewer names are untrusted: rendered only as text and
-  fenced with `untrusted()` in the reply prompt (`reviews/ai.ts`, Sonnet 5.5, feature
+  person after a confirm. Which Zernio call is decided only in `reviews/reply.ts`: an existing Facebook
+  reply is edited, never posted again (each post is a new public comment no app can delete).
+  Review text and reviewer names are untrusted: rendered only as text and fenced with `untrusted()` in the reply prompt (`reviews/ai.ts`, Sonnet 5.5, feature
   `reviews.reply_draft`, shared AI budget). Requests are created only by `create_review_requests`
   / `review_intake_create` (consent, 90-day dedupe, 300 a day, opt-outs) and sent only by
   `runReviewQueue` (`reviews/send.ts`: claim → SendGrid/Twilio in `src/lib/messaging/` →
