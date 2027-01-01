@@ -4,7 +4,7 @@ import { Suspense } from "react"
 import { SetCurrentClient } from "@/components/layout/shell-context"
 import { BeingDeletedBanner } from "@/features/clients/components/being-deleted-banner"
 import { getClientBySlug, getDeleteRequest } from "@/features/clients/queries"
-import { clientUsesWordPress } from "@/features/wp-connector/queries"
+import { hasWordPressSite } from "@/features/wp-connector/queries"
 
 /** Loads the client once and tells the shell which client is open. */
 export default function ClientLayout({ children, params }: LayoutProps<"/clients/[clientSlug]">) {
@@ -25,7 +25,7 @@ async function CurrentClient({ params }: { params: Promise<{ clientSlug: string 
   const { clientSlug } = await params
   const client = await getClientBySlug(clientSlug)
   if (!client) notFound()
-  const hasWordPress = await clientUsesWordPress(client.id)
+  const hasWordPress = await hasWordPressSite(client.id)
   return (
     <SetCurrentClient
       client={{

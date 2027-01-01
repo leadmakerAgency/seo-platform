@@ -386,7 +386,7 @@ Q1–Q3 don't stop the build. I use my suggestion unless you say otherwise. Q4 w
 | # | Question | My suggestion |
 |---|---|---|
 | Q1 | How many weekly links per client, and what monthly total? | Start with **5 a week**, inside a monthly total of 20 to 25. Quality is hard to hold at 50 |
-| Q2 | Add DMD Skin Sciences to Shockwave as the test client? | **Yes.** Then we compare directly with the outside company |
+| Q2 | Add DMD Skin Sciences to Shockwave as the test client? | Suggested: yes. **Decided 2027-01-01: no, the pilot runs on Philippine Leads only** |
 | Q3 | Who gets the weekly report? | **Only LeadMaker at first**; per client you can later switch on sending to the client |
 | Q4 | Can I use the database connection for this project? | **Yes** (2026-12-31), for this project only |
 
@@ -1064,8 +1064,9 @@ and the test email.
 
 ### Phase 11 · Pilot and handover (tools built 2027-01-01, the pilot itself not started)
 
-1. Choose two clients (adding DMD needs your yes, Q2): **DMD Skin Sciences** (direct comparison) and **Philippine Leads** (setup done).
-2. Import the last month of the outside company's sheets as history and let the checker look at them.
+1. The pilot client is **Philippine Leads** only (decided 2027-01-01; DMD Skin Sciences isn't added). Our links are measured
+   against the goals below. A side-by-side with the outside company needs their links for Philippine Leads, if they made any.
+2. If there are any for this client: import the last month of the outside company's sheets as history and let the checker look at them.
 3. Run four weeks. Compare each week:
 
 | Measure | Goal |

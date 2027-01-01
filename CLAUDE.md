@@ -241,7 +241,8 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   machine that signs: never in the repo, CI or DigitalOcean, never printed or regenerated. The
   plugin must stay PHP 7.4-compatible, run no queries on front-end pages, and pass
   `npm run wp:lint`, `wp:phpcs`, `wp:test` and `wp:pcp`. `WP_CONNECTOR_ENABLED` gates the
-  Connections card, On-page SEO and the onboarding offer. Plan: `docs/plans/wp-connector/`.
+  Connections card, On-page SEO and the onboarding offer. On-page SEO is in the menu only while a WordPress site is
+  connected (`hasWordPressSite`), never because of what onboarding says. Plan: `docs/plans/wp-connector/`.
 - **Ranking scan (Rankings → Ranking now, `src/features/rankings/scan*.ts`):** what a client
   already ranks for, from DataForSEO Labs (`ranked_keywords`, after a cheap `domain_rank_overview`),
   Google Search Console and Google Business Profile search keywords (both through Zernio,

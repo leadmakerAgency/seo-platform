@@ -16,21 +16,27 @@ import type { WpSite } from "./types"
 export { SEO_PLUGIN_LABEL, type WpSite } from "./types"
 
 /**
- * True when the client's website is WordPress: a LeadMaker Connector site is connected, or
- * onboarding says the site runs on WordPress. WordPress On-Page SEO is shown only then.
+ * True while a WordPress site is connected for this client: with the LeadMaker Connector, or through
+ * the WordPress sign-in. WordPress On-Page SEO is shown only then. What onboarding says about the
+ * website doesn't count: it stays "WordPress" after a site is disconnected.
  * (RLS: team members who can see the client.)
  */
-export const clientUsesWordPress = cache(async (clientId: string): Promise<boolean> => {
+export const hasWordPressSite = cache(async (clientId: string): Promise<boolean> => {
   const db = await createSupabaseServerClient()
-  const [{ count }, { data: website }] = await Promise.all([
+  const [connector, signedIn] = await Promise.all([
     db
       .from("wp_connections")
       .select("id", { count: "exact", head: true })
       .eq("client_id", clientId)
       .neq("status", "removed"),
-    db.from("onboarding_website").select("platform").eq("client_id", clientId).maybeSingle(),
+    db
+      .from("social_accounts")
+      .select("id", { count: "exact", head: true })
+      .eq("client_id", clientId)
+      .eq("platform", "wordpress")
+      .neq("status", "removed"),
   ])
-  return (count ?? 0) > 0 || website?.platform === "wordpress"
+  return (connector.count ?? 0) + (signedIn.count ?? 0) > 0
 })
 
 /** Connector sites of a client for Connections (RLS: team members who can see the client). */

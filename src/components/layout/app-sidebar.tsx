@@ -78,7 +78,7 @@ export function AppSidebar({
               <SidebarMenu>
                 {clientItems.map((item) => {
                   const href = clientHref(activeClient.slug, item.segment)
-                  // WordPress On-Page SEO only for WordPress websites. Kept while it's the open
+                  // WordPress On-Page SEO only while a WordPress site is connected. Kept while it's the open
                   // page, so the page someone is on never drops out of the menu.
                   if (
                     item.id === "on-page-seo" &&

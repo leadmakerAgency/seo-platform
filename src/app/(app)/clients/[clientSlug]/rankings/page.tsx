@@ -43,6 +43,7 @@ import type { ScanSource } from "@/features/rankings/scan-sources"
 import type { Verdict } from "@/features/rankings/scan-verdicts"
 import { suggestSwaps } from "@/features/rankings/scoring"
 import { ensureRankSettings } from "@/features/rankings/setup"
+import { hasWordPressSite } from "@/features/wp-connector/queries"
 import { getCurrentMember } from "@/lib/auth"
 import type { Db } from "@/lib/dataforseo/client"
 import { hasDataForSeo, isWpConnectorEnabled } from "@/lib/env.server"
@@ -130,7 +131,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   // The picked location's own name ("Phoenix", "United States"), for "searches a month in …".
   const marketPlace = market ? placeShort(market.locationName) : null
 
-  const [data, research, budget, dismissed, placement, siteScan, servicesCard, roleContext] = await Promise.all([
+  const [data, research, budget, dismissed, placement, siteScan, servicesCard, roleContext, hasWordPress] = await Promise.all([
     getRankingsData(client.id, marketPlace, market, here),
     getResearchData(client.id, market?.id ?? null),
     tab === "settings" && isAdmin ? getBudgetStatus() : Promise.resolve(null),
@@ -139,6 +140,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     tab === "site" || tab === "settings" ? getSiteScan(client.id) : Promise.resolve(null),
     tab === "settings" ? getServicesCard(client.id) : Promise.resolve(null),
     tab === "keywords" || tab === "site" ? getRoleContext(client.id) : Promise.resolve(null),
+    tab === "site" ? hasWordPressSite(client.id) : false,
   ])
 
   const base = clientHref(client.slug, "rankings")
@@ -396,7 +398,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           filter={PAGE_FILTERS.includes(one(search.show) as PageFilter) ? (one(search.show) as PageFilter) : "all"}
           baseHref={base}
           contentHref={clientHref(client.slug, "content")}
-          onPageHref={isWpConnectorEnabled() || isAdmin ? clientHref(client.slug, "on-page-seo") : null}
+          onPageHref={hasWordPress && (isWpConnectorEnabled() || isAdmin) ? clientHref(client.slug, "on-page-seo") : null}
           pageTypes={roleContext?.byId ?? {}}
         />
       )}

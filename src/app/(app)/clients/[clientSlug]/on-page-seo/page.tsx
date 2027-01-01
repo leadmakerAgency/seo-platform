@@ -36,7 +36,7 @@ import {
   PAGE_SIZE,
   type OnPageFilter,
 } from "@/features/wp-connector/on-page"
-import { clientUsesWordPress } from "@/features/wp-connector/queries"
+import { hasWordPressSite } from "@/features/wp-connector/queries"
 import { getRedirectsView, getSchemaView } from "@/features/wp-connector/site-tools"
 import { SEO_PLUGIN_LABEL } from "@/features/wp-connector/types"
 import { getCurrentMember } from "@/lib/auth"
@@ -125,18 +125,18 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     )
   }
 
-  const [sites, usesWordPress] = await Promise.all([
+  const [sites, hasWordPress] = await Promise.all([
     getOnPageSites(client.id),
-    clientUsesWordPress(client.id),
+    hasWordPressSite(client.id),
   ])
-  // Not a WordPress website (the sidebar hides this page then): say so, in case of an old link.
-  if (sites.length === 0 && !usesWordPress) {
+  // No WordPress site connected (the sidebar hides this page then): say so, in case of an old link.
+  if (sites.length === 0 && !hasWordPress) {
     return (
       <>
         <PageHeader eyebrow={client.name} title="WordPress On-Page SEO" />
         <Empty
           title="Only for WordPress websites"
-          text="This client's website isn't on WordPress, so this page isn't used for them. If the site does run on WordPress, connect it on Connections and the page comes back in the menu."
+          text="No WordPress site is connected for this client. If their website runs on WordPress, connect it on Connections and this page appears in the menu."
           action={
             canConnect ? (
               <div>
@@ -162,7 +162,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
           description="Every page and post of the client's website with its SEO title and description, what to fix, and edits sent straight to the site."
         />
         <Empty
-          title="No website connected"
+          title="The plugin isn't connected yet"
           text="Connect the client's WordPress site with the LeadMaker Connector plugin. Its pages show here a few minutes later."
           action={
             canConnect ? (
