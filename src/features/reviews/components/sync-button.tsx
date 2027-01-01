@@ -18,7 +18,8 @@ export function SyncButton({ clientId }: { clientId: string }) {
         startTransition(async () => {
           const r = await syncReviewsNow(clientId)
           if (!r.ok) return void toast.error(r.error)
-          const { inserted, updated } = r.data
+          const { inserted, updated, problem } = r.data
+          if (problem) return void toast.warning(problem)
           toast.success(
             inserted
               ? `${inserted} new ${inserted === 1 ? "review" : "reviews"}`

@@ -2,7 +2,7 @@ import "server-only"
 
 import type { z } from "zod"
 
-import { getZernioApiBase, getZernioApiKey } from "@/lib/env.server"
+import { getZernioApiBase, getZernioApiKey, getZernioApiV2Base } from "@/lib/env.server"
 import {
   zAccountsList,
   zConnectUrl,
@@ -67,7 +67,7 @@ export type RequestOptions = {
   idempotencyKey?: string
   /** Publishing calls wait for the platforms, so they get longer than the 10 s default. */
   timeoutMs?: number
-  /** API v2 (reviews): the configured base with its trailing /v1 swapped for /v2. */
+  /** API v2 (reviews), on its own host: see getZernioApiV2Base. */
   v2?: boolean
 }
 
@@ -78,7 +78,7 @@ export async function request<T>(
   schema: z.ZodType<T>,
   { query, body, idempotencyKey, timeoutMs, v2 }: RequestOptions = {},
 ): Promise<T> {
-  const base = v2 ? getZernioApiBase().replace(/\/v1$/, "/v2") : getZernioApiBase()
+  const base = v2 ? getZernioApiV2Base() : getZernioApiBase()
   const url = new URL(`${base}${path}`)
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== null && value !== "")
@@ -141,15 +141,18 @@ export async function request<T>(
     const raw = await response.json().catch(() => ({}))
     const err = zErrorBody.safeParse(raw)
     const e = err.success ? err.data : {}
+    const inner = e.error && typeof e.error === "object" ? e.error : null
+    const details = inner?.details ?? e.details ?? null
     throw new ZernioError(
-      e.error || `Zernio returned ${response.status}.`,
+      (typeof e.error === "string" ? e.error : inner?.message) ||
+        `Zernio returned ${response.status}.`,
       response.status,
-      e.code ?? null,
-      e.type ?? null,
-      requestId,
+      inner?.code ?? e.code ?? null,
+      inner?.type ?? e.type ?? null,
+      requestId ?? inner?.requestId ?? null,
       e.dashboard_url ??
-        (typeof e.details?.dashboard_url === "string" ? e.details.dashboard_url : null),
-      e.details ?? null,
+        (typeof details?.dashboard_url === "string" ? details.dashboard_url : null),
+      details,
     )
   }
 }

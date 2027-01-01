@@ -41,9 +41,10 @@ export const zReview = z.looseObject({
 })
 export type ZernioReview = z.infer<typeof zReview>
 
+/** Strict about the two parts v2 always sends: another shape is an error, never "no reviews". */
 const zList = z.looseObject({
-  data: z.array(z.unknown()).nullish(),
-  pagination: z.looseObject({ nextCursor: optStr, hasMore: z.boolean().nullish() }).nullish(),
+  data: z.array(z.unknown()),
+  pagination: z.looseObject({ nextCursor: optStr, hasMore: z.boolean().nullish() }),
 })
 
 /** One review, or `{ data: review }` / `{ review }`. */
@@ -81,7 +82,7 @@ const https = (v: string | null | undefined) =>
   v && /^https:\/\/\S+$/.test(v) && v.length <= 2000 ? v : null
 
 /** Zernio's review → our row. Null when it isn't a review we can store. */
-export function reviewRow(raw: unknown, deleted = false): ReviewRow | null {
+export function reviewRow(raw: unknown): ReviewRow | null {
   const parsed = zReview.safeParse(raw)
   if (!parsed.success) return null
   const r = parsed.data
@@ -137,20 +138,33 @@ export function reviewRow(raw: unknown, deleted = false): ReviewRow | null {
       hasReply && reply
         ? iso(reply.updatedAt ?? reply.updateTime ?? reply.createdAt ?? reply.created)
         : null,
-    deleted,
+    deleted: false,
   }
 }
 
-/** A page of reviews for up to 25 accounts, newest first. */
+/**
+ * v2's id for a review (`{accountId}:{reviewId}`) from the id a webhook sends: the full Google name
+ * (`accounts/…/locations/…/reviews/{reviewId}`) or Facebook's review id.
+ */
+export function zernioReviewId(accountId: string, platformId: string): string {
+  const own = `${accountId}:`
+  const id = platformId.startsWith(own) ? platformId.slice(own.length) : platformId
+  return own + id.replace(/^accounts\/.*\/reviews\//, "")
+}
+
+/**
+ * A page of reviews, newest first (up to 25 accounts, but one account Zernio refuses fails the
+ * whole request). The first page may refresh the reviews at Google or Facebook, so it gets longer.
+ */
 export async function listReviews(accountIds: string[], cursor: string | null, limit = 100) {
   const result = await request("GET", "/reviews", zList, {
     v2: true,
     query: { accountId: accountIds.slice(0, 25).join(","), limit, cursor },
+    timeoutMs: 20_000,
   })
   return {
-    reviews: (result.data ?? []).map((r) => reviewRow(r)).filter((r): r is ReviewRow => Boolean(r)),
-    nextCursor:
-      result.pagination?.hasMore === false ? null : (result.pagination?.nextCursor ?? null),
+    reviews: result.data.map((r) => reviewRow(r)).filter((r): r is ReviewRow => Boolean(r)),
+    nextCursor: result.pagination.hasMore === false ? null : (result.pagination.nextCursor ?? null),
   }
 }
 

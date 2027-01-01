@@ -53,6 +53,17 @@ export function getZernioApiBase(): string {
   return (process.env.ZERNIO_API_BASE || "https://zernio.com/api/v1").replace(/\/+$/, "")
 }
 
+/**
+ * Zernio API v2 lives on its own host (`zernio.com/api/v2` doesn't exist). A ZERNIO_API_BASE that
+ * points somewhere else (a local stand-in) keeps its host, with /v1 swapped for /v2.
+ */
+export function getZernioApiV2Base(): string {
+  const v1 = getZernioApiBase()
+  return /^https:\/\/((www|api)\.)?zernio\.com(\/|$)/.test(v1)
+    ? "https://api.zernio.com/v2"
+    : v1.replace(/\/v1$/, "/v2")
+}
+
 // ---------------------------------------------------------------------------
 // Client onboarding link
 // ---------------------------------------------------------------------------

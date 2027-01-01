@@ -537,7 +537,8 @@ Plan: `docs/plans/reviews/` (00 research, 01 overview and as built, 02 data mode
 Migrations `0080`–`0084`.
 
 - **Mirror:** `reviews` holds the client's Google Business Profile and Facebook reviews from
-  Zernio's v2 reviews API (`src/lib/zernio/reviews.ts`). `syncClientReviews` (`features/reviews/sync.ts`)
+  Zernio's v2 reviews API (`src/lib/zernio/reviews.ts`, host `api.zernio.com`, not v1's
+  `zernio.com/api`). `syncClientReviews` (`features/reviews/sync.ts`)
   reads 20 pages on a client's first import (quiet: no alerts or history) and 2 after; the
   `reviews` cron syncs clients not synced for 6 hours; `review.*` webhooks are hints, read back
   with `getReview`. Everything lands through `zernio_store_reviews`.

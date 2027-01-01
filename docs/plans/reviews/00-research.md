@@ -31,8 +31,13 @@ Inbox access is included on usage-based plans; legacy plans need the Inbox add-o
 `feature_not_available` / "Inbox add-on required"). We show that 403 as "Zernio's Inbox isn't on
 this plan".
 
-v2 is current (v1 `inbox/reviews` is legacy until 2027-03-07), so we use v2. Base: the configured
-`ZERNIO_API_BASE` with `/v1` swapped for `/v2` **(verify)**.
+v2 is current (v1 `inbox/reviews` is legacy until 2027-03-07), so we use v2. Base: **`https://api.zernio.com/v2`**, its own host (checked 2027-01-01:
+`https://zernio.com/api/v2` answers 404 `endpoint_not_found`; v1 stays at `https://zernio.com/api/v1`).
+Same API key. v2 errors are `{error: {code, type, message, requestId, details, …}}`, where v1 sends
+`{error: "text", code, type}`. One account that can't be read makes v2 refuse the whole list (404
+`account_not_found`, 422 `platform_not_supported`), so each account is read on its own. Our webhook
+is a v1 webhook: its `review.id` is the platform's id (Google's full `accounts/…/reviews/{id}`), not
+v2's `{accountId}:{id}`; `zernioReviewId` converts it.
 
 | Call                                                              | What                                                                                                                                                     |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |

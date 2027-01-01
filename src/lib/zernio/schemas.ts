@@ -77,8 +77,20 @@ export type ZernioWebhook = z.infer<typeof zWebhook>
 export const zWebhooksList = z.looseObject({ webhooks: z.array(zWebhook) })
 export const zWebhookSaved = z.looseObject({ webhook: zWebhook.nullish() })
 
+/** v1 answers `{error: "text", code, type}`; v2 answers `{error: {message, code, type, …}}`. */
 export const zErrorBody = z.looseObject({
-  error: optStr,
+  error: z
+    .union([
+      z.string(),
+      z.looseObject({
+        message: optStr,
+        type: optStr,
+        code: optStr,
+        requestId: optStr,
+        details: z.record(z.string(), z.unknown()).nullish().catch(null),
+      }),
+    ])
+    .nullish(),
   type: optStr,
   code: optStr,
   dashboard_url: optStr,

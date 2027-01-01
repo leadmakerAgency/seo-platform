@@ -46,7 +46,7 @@ export async function POST(request: Request) {
           result.fresh.length && Date.now() - started < 45_000
             ? await autoDraft(db, clientId, result.fresh)
             : 0
-        synced.push({ clientId, inserted: result.inserted, drafted })
+        synced.push({ clientId, inserted: result.inserted, drafted, error: result.problem })
       } catch (error) {
         synced.push({
           clientId,

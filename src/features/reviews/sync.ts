@@ -2,7 +2,7 @@ import "server-only"
 
 import type { Db } from "@/features/connections/sync"
 import { ZernioError } from "@/lib/zernio/client"
-import { getReview, listReviews, reviewRow, type ReviewRow } from "@/lib/zernio/reviews"
+import { getReview, listReviews, zernioReviewId, type ReviewRow } from "@/lib/zernio/reviews"
 import type { Json } from "@/lib/supabase/database.types"
 
 /**
@@ -17,8 +17,32 @@ const QUICK_PAGES = 2
 /** A client is synced by the cron when its last sync is older than this (webhooks do the rest). */
 export const SYNC_EVERY_MS = 6 * 60 * 60 * 1000
 
+/** Refusals about one account (not the key, the plan or Zernio itself): the others still sync. */
+const ACCOUNT_CODES = new Set([
+  "account_not_found",
+  "account_parked",
+  "invalid_resource_state",
+  "platform_api_error",
+  "platform_not_supported",
+  "reconnect_required",
+])
+const isAccountProblem = (error: unknown): error is ZernioError =>
+  error instanceof ZernioError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  error.status !== 429 &&
+  ACCOUNT_CODES.has(error.code ?? "")
+
 export function reviewsProblem(error: unknown): string {
   if (error instanceof ZernioError) {
+    if (error.code === "endpoint_not_found")
+      return "Shockwave asked Zernio at an address that doesn't exist. A developer needs to fix it."
+    if (error.status === 402)
+      return "Zernio needs a payment before it can read reviews. An admin can check Zernio billing."
+    if (error.code === "insufficient_permissions")
+      return "The Zernio API key isn't allowed to use reviews. An admin needs to check its access in Zernio."
+    if (isAccountProblem(error) && (error.status === 401 || error.status === 403))
+      return "Google or Facebook refused access to this account. Reconnect it in Connections."
     if (error.status === 403)
       return "Zernio's Inbox (reviews) isn't on this Zernio plan. An admin can turn it on in Zernio billing."
     if (error.status === 401)
@@ -32,12 +56,12 @@ export function reviewsProblem(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong. Try again."
 }
 
-type Account = { zernio_account_id: string }
+type Account = { zernio_account_id: string; platform: string }
 
 async function reviewAccounts(db: Db, clientId: string): Promise<Account[]> {
   const { data, error } = await db
     .from("social_accounts")
-    .select("zernio_account_id")
+    .select("zernio_account_id, platform")
     .eq("client_id", clientId)
     .in("platform", ["googlebusiness", "facebook"])
     .eq("status", "connected")
@@ -45,7 +69,14 @@ async function reviewAccounts(db: Db, clientId: string): Promise<Account[]> {
   return data ?? []
 }
 
-export type SyncResult = { inserted: number; updated: number; fresh: string[]; accounts: number }
+export type SyncResult = {
+  inserted: number
+  updated: number
+  fresh: string[]
+  accounts: number
+  /** Accounts Zernio refused while the others were read. */
+  problem?: string
+}
 
 async function store(db: Db, clientId: string, rows: ReviewRow[], quiet: boolean) {
   if (!rows.length) return { inserted: 0, updated: 0, fresh: [] as string[] }
@@ -59,7 +90,13 @@ async function store(db: Db, clientId: string, rows: ReviewRow[], quiet: boolean
   return { inserted: out.inserted ?? 0, updated: out.updated ?? 0, fresh: out.fresh ?? [] }
 }
 
-/** Reads a client's reviews from Zernio (service client). */
+const label = (platform: string) => (platform === "facebook" ? "Facebook" : "Google")
+
+/**
+ * Reads a client's reviews from Zernio (service client), one account at a time: Zernio refuses a
+ * whole request when one of its accounts can't be read, and a broken Facebook page must not stop
+ * the Google reviews. What was refused stays on the page as the sync error.
+ */
 export async function syncClientReviews(db: Db, clientId: string): Promise<SyncResult> {
   const accounts = await reviewAccounts(db, clientId)
   const { data: settings } = await db
@@ -78,24 +115,40 @@ export async function syncClientReviews(db: Db, clientId: string): Promise<SyncR
     return total
   }
   try {
-    let cursor: string | null = null
-    for (let page = 0; page < (firstImport ? FULL_PAGES : QUICK_PAGES); page++) {
-      const result = await listReviews(
-        accounts.map((a) => a.zernio_account_id),
-        cursor,
-      )
-      const stored = await store(db, clientId, result.reviews, firstImport)
-      total.inserted += stored.inserted
-      total.updated += stored.updated
-      total.fresh.push(...stored.fresh)
-      cursor = result.nextCursor
-      if (!cursor) break
+    const refused: { platform: string; error: ZernioError }[] = []
+    for (const account of accounts) {
+      try {
+        let cursor: string | null = null
+        for (let page = 0; page < (firstImport ? FULL_PAGES : QUICK_PAGES); page++) {
+          const result = await listReviews([account.zernio_account_id], cursor)
+          const stored = await store(db, clientId, result.reviews, firstImport)
+          total.inserted += stored.inserted
+          total.updated += stored.updated
+          total.fresh.push(...stored.fresh)
+          cursor = result.nextCursor
+          if (!cursor) break
+        }
+      } catch (error) {
+        if (!isAccountProblem(error)) throw error
+        refused.push({ platform: account.platform, error })
+      }
     }
+    if (refused.length === accounts.length) throw refused[0].error
     await db.rpc("review_mark_synced", {
       p_client_id: clientId,
       p_full: firstImport,
       p_error: null as unknown as string,
     })
+    if (refused.length) {
+      total.problem = refused
+        .map((r) => `${label(r.platform)}: ${reviewsProblem(r.error)}`)
+        .join(" ")
+      await db.rpc("review_mark_synced", {
+        p_client_id: clientId,
+        p_full: false,
+        p_error: total.problem,
+      })
+    }
     return total
   } catch (error) {
     await db.rpc("review_mark_synced", {
@@ -146,14 +199,18 @@ export async function processReviewEvent(
     review?: { id?: unknown }
     account?: { accountId?: unknown; id?: unknown }
   }
-  const reviewId = typeof p.review?.id === "string" ? p.review.id : null
+  const sentId = typeof p.review?.id === "string" ? p.review.id : null
   const accountId =
     typeof p.account?.accountId === "string"
       ? p.account.accountId
-      : reviewId?.includes(":")
-        ? reviewId.split(":")[0]
-        : null
-  if (!reviewId || !accountId) return { clientId: null, fresh: [] }
+      : typeof p.account?.id === "string"
+        ? p.account.id
+        : sentId?.includes(":")
+          ? sentId.split(":")[0]
+          : null
+  if (!sentId || !accountId) return { clientId: null, fresh: [] }
+  // The webhook names the review the platform's way; we store and read it by Zernio's v2 id.
+  const reviewId = zernioReviewId(accountId, sentId)
 
   const { data: account } = await db
     .from("social_accounts")
@@ -165,21 +222,17 @@ export async function processReviewEvent(
 
   let row: ReviewRow | null
   if (event === "review.deleted") {
-    // Gone at the platform: mark ours deleted (keep what we have).
+    // Gone at the platform: mark ours deleted and keep what we have (the event carries no text).
     const { data: existing } = await db
       .from("reviews")
-      .select("zernio_review_id")
+      .select(
+        "zernio_review_id, zernio_account_id, platform, rating, recommendation, reviewer_name, reviewer_photo_url, anonymous, body, photos, posted_at, edited_at, has_reply, reply_text, reply_at",
+      )
       .eq("zernio_review_id", reviewId)
       .eq("client_id", account.client_id)
       .maybeSingle()
     if (!existing) return { clientId: account.client_id, fresh: [] }
-    row = reviewRow({ ...(p.review as object), id: reviewId, accountId }, true)
-    try {
-      const current = await getReview(reviewId)
-      if (current) row = { ...current, deleted: true }
-    } catch {
-      // A deleted review may not be readable any more; the hint is enough to mark it.
-    }
+    row = { ...existing, platform: existing.platform as ReviewRow["platform"], deleted: true }
   } else {
     row = await getReview(reviewId)
   }

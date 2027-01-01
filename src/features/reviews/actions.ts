@@ -394,7 +394,9 @@ export async function removeReviewReply(reviewId: string): Promise<ActionResult>
 /** Reads the client's reviews from Zernio now; new ones get drafts after the page is sent. */
 export async function syncReviewsNow(
   clientId: string,
-): Promise<ActionResult<{ inserted: number; updated: number; accounts: number }>> {
+): Promise<
+  ActionResult<{ inserted: number; updated: number; accounts: number; problem: string | null }>
+> {
   const g = await guard("reviews.reply")
   if ("error" in g) return { ok: false, error: g.error }
   if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
@@ -425,7 +427,12 @@ export async function syncReviewsNow(
       }
     return {
       ok: true,
-      data: { inserted: result.inserted, updated: result.updated, accounts: result.accounts },
+      data: {
+        inserted: result.inserted,
+        updated: result.updated,
+        accounts: result.accounts,
+        problem: result.problem ?? null,
+      },
     }
   } catch (e) {
     refresh()
