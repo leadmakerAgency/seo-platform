@@ -48,6 +48,7 @@ const PERMISSIONS = {
   "backlinks.manual": ["admin", "manager", "va"],
   "backlinks.weekly": ["admin", "manager", "va"],
   "backlinks.catalog": ["admin", "manager"],
+  "backlinks.undo_import": ["admin", "manager"],
   "ai_visibility.manage": ["admin", "manager"],
   "ai_visibility.work": ["admin", "manager", "va"],
   "ai_visibility.frequency": ["admin"],
@@ -93,6 +94,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "backlinks.weekly":
     "Add and review the sites a client posts on every week, and move places between One-time and Weekly (VAs: clients in their tasks)",
   "backlinks.catalog": "Edit, check and retire sites in the backlink catalog; accept VA suggestions",
+  "backlinks.undo_import": "Undo a list of links that was added to a client's Link report",
   "ai_visibility.manage": "Set up AI visibility: brands, platforms, questions and checks",
   "ai_visibility.work": "Work AI visibility actions and send cited sites to Backlinks (VAs: clients in their tasks)",
   "ai_visibility.frequency": "Check a client's AI visibility more often than weekly, and set its budgets",

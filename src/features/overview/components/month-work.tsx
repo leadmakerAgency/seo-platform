@@ -23,6 +23,7 @@ import { removeWork } from "../actions"
 import { DELIVERABLE_META, PROGRESS_META, SOURCE_LABELS } from "../constants"
 import type { DeliverableProgress, WorkItem } from "../queries"
 import { DELIVERABLE_ICON, DuoIcon } from "./duo-icon"
+import { reportHref } from "@/features/backlinks/components/mode-tabs"
 import { LogWorkDialog } from "./log-work-dialog"
 
 type Props = {
@@ -86,6 +87,7 @@ export function MonthWork(props: Props) {
           {canLogHere && (
             <LogWorkDialog
               clientId={props.clientId}
+              linkReportHref={reportHref(clientHref(props.slug, "backlinks"))}
               month={month}
               today={props.today}
               earliestMonth={props.earliestLogMonth}

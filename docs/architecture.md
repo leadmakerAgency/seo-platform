@@ -47,6 +47,7 @@ Browser ──> src/proxy.ts ──> app routes (thin) ──> features/<module>
 | `/clients/[clientSlug]/backlinks`   | Backlinks: places to get listed (`?tab=review|approved|rejected|hidden`), Find places, site strength   | Built       |
 | `…/backlinks?mode=&links=weekly`    | Weekly tab under each search: sites a client posts on again and again (`?tab=review|more|approved|paused|rejected|hidden`) | Built |
 | `…/backlinks?mode=manual&links=weekly` | The weekly work: the week's posts, my sites, catalog, add by hand (`?tab=week|sites|catalog|add&week=`) | Built |
+| `…/backlinks?mode=report`           | Link report: every live link in one sheet, add, import, export (`?week=`, `&view=month&month=`, `&view=all`) | Built |
 | `…/backlinks?mode=manual`           | Manual Search: pick from the catalog, add by hand, work every approved place to Live (`?stage=&from=&who=&sheet=`) | Built |
 | `/backlink-catalog`                 | The agency's backlink catalog: edit, check, retire, VA suggestions and problem reports, CSV            | Built       |
 | `/api/cron/backlinks`               | Every 15 minutes from pg_cron (Vault token): resume stopped searches, clean up (never starts one)     | Built       |

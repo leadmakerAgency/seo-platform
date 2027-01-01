@@ -1,7 +1,7 @@
 # 13 · One-time links, weekly links and the link report: master plan
 
-**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search), 4 (Shockwave AI Search) and 5 (Manual Search) are built**
-(the paid tests of Phases 3 and 4 are still open); Phase 6 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
+**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search), 4 (Shockwave AI Search), 5 (Manual Search) and 6 (Link report) are built**
+(the paid tests of Phases 3 and 4 are still open); Phase 7 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
 gets two tabs, **One-time** and **Weekly**.
 **Asked for by:** the client, in a video (transcript and 5 screenshots), 2026-12-31.
 **Builds on:** `08` (AI Search), `09` and `10` (Manual Search and catalog), `11` (competitor
@@ -784,7 +784,7 @@ live links counted.
 `tests/weekly-work.test.mjs`, and every screen with sample data. **Not tested yet:** the relevance check
 and the email draft with real answers (they use the AI budget).
 
-### Phase 6 · Link report sheet
+### Phase 6 · Link report sheet (built 2027-01-01, a real company file not tried yet)
 
 Files in `src/features/backlinks/links/`: `queries.ts`, `actions.ts`, `schemas.ts`, `url.ts`,
 `paste.ts`, `sheet.ts`, `components/`.
@@ -806,6 +806,33 @@ Files in `src/features/backlinks/links/`: `queries.ts`, `actions.ts`, `schemas.t
 
 **Done when:** links that go live under Weekly and One-time show up here by themselves, a real file from the outside company imports correctly, exports to the same shape, and
 importing it a second time adds nothing.
+
+**Decided while building:**
+
+- Address: `?mode=report`, with `&week=2026-11-16`, `&view=month&month=2026-11` or `&view=all`. It opens
+  before the setup is finished too, because old links can be added at any time.
+- **No new migration.** Everything goes through the Phase 1 functions (`link_report`, `log_backlink_posts`,
+  `save_backlink_post`, `decide_link_check`, `delete_backlink_post`, `undo_link_import`).
+- **Library (changes point 5):** our own small reader and writer, `links/xlsx.ts`, on `fflate` (MIT, no
+  dependencies) and `htmlparser2`, which we already had. The two libraries named above don't document
+  clickable links and bring about 40 packages.
+- **It runs in the browser (changes point 5),** loaded only when someone imports or exports. The file never
+  leaves the computer; only the links the user confirms are sent, and the server checks each one again.
+  Limits: 2 MB, 40 MB unpacked, 200,000 cells, 2,000 links.
+- After an import the page opens the week, month or all time those links belong to.
+- "Who made these links" has no default for a file. Links by the outside company show in the sheet but
+  never count as delivered.
+- **Lists you added or imported** shows every list, with **Take back** for admins and managers
+  (`backlinks.undo_import`).
+- A one-time listing is edited in Manual Search, not here. Marked gone, it goes back to work to do.
+- Gone links stay in the sheet, crossed out and last. The Excel file leaves them out; the CSV keeps them,
+  marked "Gone".
+- The Check column says "Not checked yet" until Phase 7.
+
+**Tested:** `tests/link-report.test.mjs`, a database test on a local copy (a made-up file in the company's
+shape: the second import adds nothing, our own export adds nothing, 2,000 links in one list), the exported
+file opened in real Excel, and every screen with sample data. **Not tested yet:** a real file from the
+outside company.
 
 ### Phase 7 · Link checker
 

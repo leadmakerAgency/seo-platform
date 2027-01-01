@@ -10,6 +10,8 @@ import { getCatalog, type LoginOption, type MemberOption } from "../manual/queri
 import { targetOf } from "../setup"
 import type { LinksKind, PostSiteStatus, PostStatus, PostType, SearchMode } from "./constants"
 import type { Evidence } from "./page-check"
+import type { ReportLink } from "./sheet"
+import { liveLinkKey } from "./url"
 
 /** Reads for the One-time and Weekly tabs. Everything goes through RLS (VAs see only their clients). */
 
@@ -266,4 +268,108 @@ export async function getLinkTabCounts(
   if (onetime.error) throw new Error(onetime.error.message)
   if (week.error) throw new Error(week.error.message)
   return { onetime: onetime.count ?? 0, weekly: week.count ?? 0 }
+}
+
+// ---------------------------------------------------------------------------
+// Link report
+// ---------------------------------------------------------------------------
+
+/** The most links link_report gives back; "All time" of a big client says so on the page. */
+export const REPORT_MAX = 5000
+
+/** Every live link of a period, from Weekly, One-time and pasted or imported lists. */
+export async function getReportLinks(clientId: string, from: string, to: string): Promise<ReportLink[]> {
+  const supabase = await createSupabaseServerClient()
+  const read = (at: number) =>
+    supabase.rpc("link_report", { p_client_id: clientId, p_from: from, p_to: to }).range(at, at + PAGE - 1)
+  const rows: NonNullable<Awaited<ReturnType<typeof read>>["data"]> = []
+  for (let at = 0; at < REPORT_MAX; at += PAGE) {
+    const { data, error } = await read(at)
+    if (error) throw new Error(error.message)
+    rows.push(...data)
+    if (data.length < PAGE) break
+  }
+  const people = [...new Set(rows.map((r) => r.assigned_to ?? r.created_by).filter(Boolean))]
+  const { data: members } = people.length
+    ? await supabase.from("team_members").select("id, full_name, email").in("id", people)
+    : { data: [] }
+  const name = new Map((members ?? []).map((m) => [m.id, m.full_name?.trim() || m.email]))
+  return rows.map((r) => ({
+    source: r.source as ReportLink["source"],
+    id: r.id,
+    sheet: r.sheet as ReportLink["sheet"],
+    siteName: r.site_name,
+    title: r.title,
+    url: r.url,
+    liveOn: r.live_on,
+    targetUrl: r.target_url,
+    gone: r.gone,
+    madeBy: r.made_by as ReportLink["madeBy"],
+    counted: r.counted,
+    onTopic: r.on_topic,
+    who: name.get(r.assigned_to ?? r.created_by) ?? null,
+  }))
+}
+
+export type LinkImport = {
+  id: string
+  fileName: string | null
+  madeBy: "team" | "vendor"
+  added: number
+  createdAt: string
+  by: string | null
+  undone: boolean
+}
+
+/** The latest lists of links that were pasted or imported. */
+export async function getLinkImports(clientId: string): Promise<LinkImport[]> {
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase
+    .from("backlink_link_imports")
+    .select("id, file_name, made_by, added, created_at, undone_at, author:team_members!backlink_link_imports_created_by_fkey(full_name, email)")
+    .eq("client_id", clientId)
+    .gt("added", 0)
+    .order("created_at", { ascending: false })
+    .limit(20)
+  if (error) throw new Error(error.message)
+  return data.map((r) => ({
+    id: r.id,
+    fileName: r.file_name,
+    madeBy: r.made_by as LinkImport["madeBy"],
+    added: r.added,
+    createdAt: r.created_at,
+    by: r.author && (r.author.full_name?.trim() || r.author.email),
+    undone: r.undone_at !== null,
+  }))
+}
+
+/** The keys (liveLinkKey) of every link this client has, so a preview can mark what is saved already. */
+export async function getSavedLinkKeys(clientId: string): Promise<string[]> {
+  const supabase = await createSupabaseServerClient()
+  const out: string[] = []
+  for (let at = 0; ; at += PAGE) {
+    const { data, error } = await supabase
+      .from("backlink_posts")
+      .select("live_key")
+      .eq("client_id", clientId)
+      .not("live_key", "is", null)
+      .order("id")
+      .range(at, at + PAGE - 1)
+    if (error) throw new Error(error.message)
+    out.push(...data.flatMap((r) => r.live_key ?? []))
+    if (data.length < PAGE) break
+  }
+  const { data, error } = await supabase
+    .from("backlink_submissions")
+    .select("listing_url")
+    .eq("client_id", clientId)
+    .eq("status", "live")
+  if (error) throw new Error(error.message)
+  return [...out, ...data.flatMap((r) => liveLinkKey(r.listing_url) ?? [])]
+}
+
+export async function getClientWebsite(clientId: string): Promise<string | null> {
+  const supabase = await createSupabaseServerClient()
+  const { data } = await supabase.from("clients").select("website").eq("id", clientId).maybeSingle()
+  return data?.website ?? null
 }

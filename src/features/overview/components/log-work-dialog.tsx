@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Plus } from "@/components/icons"
+import Link from "next/link"
 import { useState, useTransition } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
@@ -37,11 +38,13 @@ import { logWorkSchema, type LogWorkInput, type LogWorkValues } from "../schemas
  */
 export function LogWorkDialog({
   clientId,
+  linkReportHref,
   month,
   today,
   earliestMonth,
 }: {
   clientId: string
+  linkReportHref: string
   month: string
   today: string
   earliestMonth: string
@@ -69,6 +72,7 @@ export function LogWorkDialog({
   })
   const { errors } = form.formState
   const quantity = useWatch({ control: form.control, name: "quantity" })
+  const kind = useWatch({ control: form.control, name: "kind" })
   const correcting = typeof quantity === "number" && quantity < 0
 
   function onOpenChange(next: boolean) {
@@ -151,6 +155,15 @@ export function LogWorkDialog({
                 <FieldError errors={[errors.quantity]} />
               </Field>
             </div>
+            {kind === "backlinks" && !correcting && (
+              <p className="text-[13px] text-muted-foreground">
+                Have the live link?{" "}
+                <Link href={linkReportHref} className="text-brand hover:underline">
+                  Add it in the Link report
+                </Link>{" "}
+                instead. It counts there by itself, so don&apos;t log it here too.
+              </p>
+            )}
 
             <Field data-invalid={Boolean(errors.title)}>
               <FieldLabel htmlFor="lw-title">What was done</FieldLabel>

@@ -9,7 +9,8 @@ import type { LinksKind } from "../links/constants"
  * The three ways to find backlinks for a client, at the top of the Backlinks page (?mode=…).
  * They switch the whole page, so they use the shared section tabs
  * (`@/components/common/section-tabs`). Server-rendered links, so each mode has its own URL and
- * the back button works.
+ * the back button works. The Link report (?mode=report) sits beside them: it isn't a search, so it
+ * has its own type and opens before the backlink setup is complete.
  */
 
 export const MODES = ["standard", "ai", "manual"] as const
@@ -39,6 +40,10 @@ export const MODE_META: Record<
   },
 }
 
+/** What the page shows: one of the searches, or the sheet of every live link. */
+export type PageTab = Mode | "report"
+export const reportHref = (base: string) => `${base}?mode=report`
+
 /** Link to a mode; Standard Search keeps the plain page URL. */
 export const modeHref = (base: string, mode: Mode) =>
   mode === "standard" ? base : `${base}?mode=${mode}`
@@ -67,7 +72,7 @@ export function ModeTabs({
   locked = false,
 }: {
   base: string
-  mode: Mode
+  mode: PageTab
   /** Kept when switching to another search. */
   links?: LinksKind
   locked?: boolean
@@ -79,7 +84,7 @@ export function ModeTabs({
       className={cn(locked && "select-none")}
       tabs={[
         ...MODES.map((m) => ({
-          key: m as Mode | "report",
+          key: m as PageTab,
           label: MODE_META[m].label,
           short: MODE_META[m].short,
           description: MODE_META[m].caption,
@@ -88,7 +93,7 @@ export function ModeTabs({
           href: linksHref(base, m, links),
           locked: locked ? "Finish the backlink setup first" : undefined,
         })),
-        // Not a search: set apart, and locked until it's built (plan 13, Phase 6).
+        // Not a search: set apart, and open even while the searches are locked (plan 13, 4.1).
         {
           key: "report" as const,
           label: "Link report",
@@ -96,7 +101,7 @@ export function ModeTabs({
           description: "Every live link in one sheet",
           icon: Table2,
           apart: true,
-          locked: "Coming soon",
+          href: reportHref(base),
         },
       ]}
     />

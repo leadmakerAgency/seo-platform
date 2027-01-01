@@ -17,11 +17,12 @@ import { checkFields, checkSchema, type PlaceCheck } from "./check-schema"
 import { WEEKLY_POST_TYPES, MAX_WEEKLY_PICK, POST_TYPE_LABELS, type SearchMode } from "./constants"
 import type { Evidence } from "./page-check"
 import { checkPlace } from "./place-check"
-import { getWeeklyCatalog } from "./queries"
+import { getSavedLinkKeys, getWeeklyCatalog } from "./queries"
+import { editLinkSchema, newLinksSchema, type EditLinkInput, type NewLinksInput } from "./schemas"
 import { spaceOf, spaceProblem } from "./space"
 
 /**
- * Weekly sites and moving a place between One-time and Weekly. Each action checks its permission
+ * Weekly sites and posts, moving a place between One-time and Weekly, and the Link report. Each action checks its permission
  * here; the database functions check the role and the client again and own every rule.
  */
 
@@ -407,6 +408,116 @@ export async function addWeeklyLogin(siteId: string, input: z.input<typeof login
     p_has_2fa: v.has2fa,
   })
   if (error) return { ok: false, error: dbError(error, "Couldn't save the login. Try again.") }
+  refresh()
+  return { ok: true }
+}
+
+// ---------------------------------------------------------------------------
+// Link report
+// ---------------------------------------------------------------------------
+
+/** The links this client already has, to mark duplicates before anything is saved. */
+export async function savedLinkKeys(clientId: string): Promise<ActionResult<string[]>> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
+  return { ok: true, data: await getSavedLinkKeys(clientId) }
+}
+
+export type AddLinksResult = { importId: string; added: number; duplicates: number; refused: { url: string; reason: string }[] }
+
+/**
+ * One group of links that are already live. A long list comes in several calls with the same
+ * importId; the page refreshes once, after the last one.
+ */
+export async function addReportLinks(clientId: string, input: NewLinksInput): Promise<ActionResult<AddLinksResult>> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
+  const parsed = newLinksSchema.safeParse(input)
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the links." }
+  const v = parsed.data
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase.rpc("log_backlink_posts", {
+    p_client_id: clientId,
+    p_rows: v.links.map((l) => ({
+      url: l.url,
+      type: l.type,
+      live_on: l.liveOn,
+      site_name: l.siteName,
+      title: l.title,
+      target_url: l.targetUrl,
+    })) as Json,
+    p_made_by: v.madeBy,
+    p_file_name: v.fileName ?? undefined,
+    p_import_id: v.importId ?? undefined,
+  })
+  if (error) return { ok: false, error: dbError(error, "Couldn't save the links. Try again.") }
+  const r = data as { import_id: string; added: number; duplicates: number[]; refused: { row: number; reason: string }[] }
+  return {
+    ok: true,
+    data: {
+      importId: r.import_id,
+      added: r.added,
+      duplicates: r.duplicates.length,
+      refused: r.refused.map((x) => ({ url: v.links[x.row - 1]?.url ?? "", reason: x.reason })),
+    },
+  }
+}
+
+/** Takes back everything one paste or file added. */
+export async function undoLinkImport(importId: string): Promise<ActionResult<{ removed: number }>> {
+  const denied = await guard("backlinks.undo_import")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(importId)) return { ok: false, error: "Unknown import." }
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase.rpc("undo_link_import", { p_import_id: importId })
+  if (error) return { ok: false, error: dbError(error, "Couldn't undo it. Try again.") }
+  refresh()
+  return { ok: true, data: { removed: Number(data ?? 0) } }
+}
+
+export async function editReportLink(clientId: string, input: EditLinkInput): Promise<ActionResult> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
+  const parsed = editLinkSchema.safeParse(input)
+  if (!parsed.success) return formError(parsed.error)
+  const v = parsed.data
+  const supabase = await createSupabaseServerClient()
+  const { error } = await supabase.rpc("save_backlink_post", {
+    p_client_id: clientId,
+    p: {
+      id: v.id,
+      type: v.type,
+      ...(v.siteName === null ? {} : { site_name: v.siteName }),
+      live_url: v.url,
+      live_on: v.liveOn,
+      target_url: v.targetUrl,
+      title: v.title,
+    } as Json,
+  })
+  if (error) return { ok: false, error: dbError(error, "Couldn't save the link. Try again.") }
+  refresh()
+  return { ok: true }
+}
+
+/** "The link is gone" takes it out of the count; a mistake can be put back. A listing goes back to Manual Search. */
+export async function markReportLink(
+  clientId: string,
+  source: "post" | "listing",
+  id: string,
+  gone: boolean,
+): Promise<ActionResult> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(clientId) || !isUuid(id) || !["post", "listing"].includes(source) || (source === "listing" && !gone))
+    return { ok: false, error: "Unknown link." }
+  const supabase = await createSupabaseServerClient()
+  const { error } = gone
+    ? await supabase.rpc("decide_link_check", { p_source: source, p_id: id, p_gone: true })
+    : await supabase.rpc("save_backlink_post", { p_client_id: clientId, p: { id, status: "live" } as Json })
+  if (error) return { ok: false, error: dbError(error, "Couldn't save. Try again.") }
   refresh()
   return { ok: true }
 }

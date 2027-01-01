@@ -264,7 +264,10 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   `move_link_kind`. Reddit, Quora and Pinterest are weekly only, always as one topic place
   (`space.ts`). Posts (`backlink_posts`) change only through `save_backlink_post`; the database counts
   one when it is Live with a new link. Manual → Weekly is where posting happens (`?tab=`). A catalog row's
-  `cadence` says which tab offers it (`forTab`). The app writes drafts; a person sends and posts. Plan: `docs/plans/backlinks/13-one-time-and-weekly-links.md`.
+  `cadence` says which tab offers it (`forTab`). The app writes drafts; a person sends and posts.
+  **Link report** (`?mode=report`) reads `link_report`; pasted or imported links are saved only through
+  `log_backlink_posts` (outside-company links never count). Excel files are read and written in the browser
+  by `links/xlsx.ts`; add no spreadsheet library. Plan: `docs/plans/backlinks/13-one-time-and-weekly-links.md`.
 - **Clients and countries:** create clients only through `createClient` → `public.create_client`
   (one transaction with the profile and onboarding link); `/clients/new` is a route, so
   `slugify` never returns `new`. Countries come only from `src/lib/countries.ts` (every ISO

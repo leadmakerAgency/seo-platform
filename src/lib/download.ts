@@ -1,5 +1,5 @@
-/** Browser only: save text as a file (used by the CSV downloads). */
-export function downloadText(fileName: string, text: string, type = "text/csv;charset=utf-8"): void {
+/** Browser only: save text or bytes as a file (the CSV and Excel downloads). */
+export function downloadText(fileName: string, text: BlobPart, type = "text/csv;charset=utf-8"): void {
   const url = URL.createObjectURL(new Blob([text], { type }))
   const a = document.createElement("a")
   a.href = url
