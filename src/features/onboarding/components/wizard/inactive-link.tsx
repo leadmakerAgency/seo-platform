@@ -1,4 +1,4 @@
-/** Shown for a bad, revoked or expired onboarding link (no detail about why). */
+/** Shown for a bad or turned-off onboarding link (no detail about why). */
 export function InactiveLink() {
   return (
     <div className="flex flex-col gap-2 rounded-lg border bg-card p-6">

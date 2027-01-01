@@ -12,7 +12,6 @@ export type OnboardingLink = {
   id: string
   token: string
   status: Tables<"onboarding_links">["status"]
-  expiresAt: string
   createdAt: string
   createdBy: string | null
   firstOpenedAt: string | null
@@ -87,7 +86,7 @@ export async function getOnboardingOverview(clientId: string): Promise<Onboardin
     supabase
       .from("onboarding_links")
       .select(
-        "id, token, status, expires_at, created_at, first_opened_at, last_opened_at, creator:team_members!onboarding_links_created_by_fkey(full_name, email)",
+        "id, token, status, created_at, first_opened_at, last_opened_at, creator:team_members!onboarding_links_created_by_fkey(full_name, email)",
       )
       .eq("client_id", clientId)
       .order("created_at", { ascending: false })
@@ -149,7 +148,6 @@ export async function getOnboardingOverview(clientId: string): Promise<Onboardin
           id: link.data.id,
           token: link.data.token,
           status: link.data.status,
-          expiresAt: link.data.expires_at,
           createdAt: link.data.created_at,
           createdBy: nameOf(link.data.creator),
           firstOpenedAt: link.data.first_opened_at,

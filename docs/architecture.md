@@ -167,7 +167,7 @@ id). Zernio is the source of truth; our tables mirror it.
 ## Client onboarding
 
 A new client gets one private link (`onboarding_links`, one active per client, 22-character
-token, 30 days, revocable). The wizard (`/onboard/<slug>-<token>`; on `ONBOARDING_HOST` the proxy
+token, never expires, works until it is turned off or replaced). The wizard (`/onboard/<slug>-<token>`; on `ONBOARDING_HOST` the proxy
 serves only these routes) saves every answer immediately through token-checked `onboarding_*`
 security-definer functions (anon), which validate input, throttle writes per link and recompute the
 step statuses in `client_onboarding`.

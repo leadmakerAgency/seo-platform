@@ -235,7 +235,7 @@ Everything below in this section is the **later** subdomain switch. It's built n
 
 | Risk                                          | Prevention                                                                                                                                               |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Someone guesses a link                        | A 131-bit random token. Slug lookup is irrelevant. One active link per client; links expire after 30 days and can be revoked or replaced                 |
+| Someone guesses a link                        | A 131-bit random token. Slug lookup is irrelevant. One active link per client; links can be turned off or replaced (they no longer expire, migration 0140) |
 | The token leaks to third parties              | `no-referrer`; the token is never in Zernio's redirect (separate hashed callback key); `noindex` and `no-store`                                          |
 | Abuse or spam through the public functions    | Per-link write throttle; length and array caps in the database; at most 40 logins; zod on the server too                                                 |
 | Passwords exposed                             | Stored only in Supabase Vault; the client can't read them back; reveal is limited by role and assignment, logged, and never returned by `onboarding_get` |

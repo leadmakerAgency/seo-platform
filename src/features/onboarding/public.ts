@@ -44,7 +44,6 @@ export type OnboardingData = {
   token: string
   client: { name: string; slug: string }
   contact: string | null
-  expiresAt: string
   onboarding: {
     status: OnboardingStatus
     business: StepStatus
@@ -110,9 +109,8 @@ export function wpStatusFrom(raw: unknown): WpStatus | null {
 
 type Raw = Omit<
   OnboardingData,
-  "token" | "expiresAt" | "notUsing" | "businessFromProfile" | "git" | "wp"
+  "token" | "notUsing" | "businessFromProfile" | "git" | "wp"
 > & {
-  expires_at: string
   not_using: SocialPlatform[]
   business_from_profile?: boolean
 }
@@ -138,7 +136,6 @@ export async function getOnboarding(link: string): Promise<OnboardingData | null
     token,
     client: raw.client,
     contact: raw.contact,
-    expiresAt: raw.expires_at,
     onboarding: raw.onboarding,
     business: raw.business,
     businessFromProfile: Boolean(raw.business_from_profile),

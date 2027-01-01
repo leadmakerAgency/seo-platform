@@ -39,12 +39,11 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Input } from "@/components/ui/input"
 import { PLATFORM_META, PLATFORMS } from "@/features/connections/constants"
 import { actorLabel, describeActivity } from "@/features/team/activity"
-import { formatDate, formatRelative } from "@/lib/format"
+import { formatRelative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import {
   applyOnboardingProfile,
   createOnboardingLink,
-  extendOnboardingLink,
   markGoogleVerified,
   markOnboardingReviewed,
   reopenOnboarding,
@@ -265,7 +264,7 @@ function LinkCard({
   const [pending, startTransition] = useTransition()
   const [confirm, setConfirm] = useState<"new" | "off" | null>(null)
   const [copied, setCopied] = useState<"link" | "message" | null>(null)
-  const active = link?.status === "active" && Date.parse(link.expiresAt) > now.getTime()
+  const active = link?.status === "active"
   // A reviewed onboarding is locked: a new link would only let the client look.
   const locked = overview.progress?.status === "reviewed"
   const [unlock, setUnlock] = useState(true)
@@ -308,7 +307,7 @@ function LinkCard({
             `To get ${clientName} set up with LeadMaker, please fill in this short form and connect your Google and social accounts. It takes about 15 minutes and saves as you go:`,
             linkUrl,
             "",
-            `The link is private to you and works until ${formatDate(link.expiresAt)}.`,
+            "The link is private to you, and you can come back to it any time.",
             "",
             `Thanks, ${senderName}`,
           ].join("\n")
@@ -329,11 +328,7 @@ function LinkCard({
             <Link2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             <div className="flex flex-col gap-0.5">
               <p className="text-sm font-medium">
-                {link
-                  ? link.status === "revoked"
-                    ? "The last link was turned off"
-                    : "The last link expired"
-                  : "No onboarding link yet"}
+                {link ? "The last link was turned off" : "No onboarding link yet"}
               </p>
               <p className="text-sm text-muted-foreground">
                 {canManage
@@ -404,20 +399,11 @@ function LinkCard({
           {link.firstOpenedAt
             ? `Opened by the client ${formatRelative(link.lastOpenedAt ?? link.firstOpenedAt, now)}`
             : "The client hasn't opened it yet"}
-          {` · works until ${formatDate(link.expiresAt)}`}
+          {" · never expires"}
           {link.createdBy ? ` · created by ${link.createdBy}` : ""}
         </span>
         {canManage && (
           <span className="flex flex-wrap gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 text-muted-foreground"
-              disabled={pending}
-              onClick={() => run(() => extendOnboardingLink(link.id), "Link extended by 30 days")}
-            >
-              Extend 30 days
-            </Button>
             <Button
               variant="ghost"
               size="sm"

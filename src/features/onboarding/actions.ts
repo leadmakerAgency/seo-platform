@@ -79,23 +79,6 @@ export async function createOnboardingLink(
   return { ok: false, error: "Couldn't create the link. Try again." }
 }
 
-export async function extendOnboardingLink(linkId: string): Promise<ActionResult> {
-  const g = await guard("onboarding.manage")
-  if ("error" in g) return { ok: false, error: g.error }
-  if (!isUuid(linkId)) return { ok: false, error: "Unknown link." }
-  const supabase = await createSupabaseServerClient()
-  const { data, error } = await supabase
-    .from("onboarding_links")
-    .update({ expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString() })
-    .eq("id", linkId)
-    .eq("status", "active")
-    .select("id")
-  if (error || !data?.length)
-    return { ok: false, error: "That link isn't active any more. Create a new one." }
-  refresh()
-  return { ok: true }
-}
-
 export async function revokeOnboardingLink(linkId: string): Promise<ActionResult> {
   const g = await guard("onboarding.manage")
   if ("error" in g) return { ok: false, error: g.error }

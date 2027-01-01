@@ -571,7 +571,7 @@ export function NewClientForm({
               Create the onboarding link now
               <span className="text-[13px] text-muted-foreground">
                 What you filled in above is already in it, so the client only checks it and adds the rest:
-                opening hours, Google and social accounts, website access and logins. The link works for 30 days.
+                opening hours, Google and social accounts, website access and logins. The link works until you turn it off.
               </span>
             </span>
           </Label>

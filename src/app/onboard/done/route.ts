@@ -42,11 +42,11 @@ export async function GET(request: NextRequest) {
 
   const { data: link } = await db
     .from("onboarding_links")
-    .select("token, expires_at, client:clients(slug)")
+    .select("token, client:clients(slug)")
     .eq("client_id", attempt.client_id)
     .eq("status", "active")
     .maybeSingle()
-  if (!link?.client || Date.parse(link.expires_at) < Date.now()) return inactive()
+  if (!link?.client) return inactive()
 
   const back = (values: Record<string, string>) =>
     NextResponse.redirect(

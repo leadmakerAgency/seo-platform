@@ -195,11 +195,10 @@ export async function startOnboardingConnect(
   const db = createSupabaseAdminClient() as unknown as Db
   const { data: link } = await db
     .from("onboarding_links")
-    .select("client_id, status, expires_at, client:clients(id, name)")
+    .select("client_id, status, client:clients(id, name)")
     .eq("token", token)
     .maybeSingle()
-  if (!link?.client || link.status !== "active" || Date.parse(link.expires_at) < Date.now())
-    return BAD_LINK
+  if (!link?.client || link.status !== "active") return BAD_LINK
 
   try {
     const profileId = await ensureZernioProfile(db, link.client, null)
