@@ -26,6 +26,7 @@ import { parseRequestParams, requestsHref } from "@/features/requests/search-par
 import { getAssignableMembers } from "@/features/tasks/queries"
 import { getCurrentMember } from "@/lib/auth"
 import { agencyToday } from "@/lib/dates"
+import { reviewLinkBase } from "@/lib/env.server"
 import { clientHref, findClientSection } from "@/lib/navigation"
 import { requestOrigin } from "@/lib/origin"
 import { can } from "@/lib/roles"
@@ -102,7 +103,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
         <PortalLinkCard
           clientId={client.id}
           clientName={client.name}
-          portalUrl={link ? `${origin}/c/${link.token}` : null}
+          portalUrl={link ? `${reviewLinkBase(origin)}/c/${link.token}` : null}
           lastOpenedAt={link?.lastOpenedAt ?? null}
           nowIso={nowIso}
           canReplace={can(member.role, "requests.manage")}

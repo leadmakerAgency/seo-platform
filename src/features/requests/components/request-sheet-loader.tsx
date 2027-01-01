@@ -1,6 +1,7 @@
 import { getAssignableMembers } from "@/features/tasks/queries"
 import { getCurrentMember } from "@/lib/auth"
 import { agencyToday } from "@/lib/dates"
+import { reviewLinkBase } from "@/lib/env.server"
 import { requestOrigin } from "@/lib/origin"
 import { can } from "@/lib/roles"
 import { getOpenTasksForClient, getPortalLink, getRequestDetail } from "../queries"
@@ -36,7 +37,7 @@ export async function RequestSheetLoader({
       canCreate={canCreate}
       members={members}
       taskOptions={taskOptions}
-      portalUrl={link ? `${origin}/c/${link.token}` : null}
+      portalUrl={link ? `${reviewLinkBase(origin)}/c/${link.token}` : null}
     />
   )
 }

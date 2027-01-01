@@ -63,7 +63,9 @@ Vault token from `0089` and `app_base_url`; apply `0090` with the deploy that sh
 (`https://<app>/onboard/<client>-<code>`). For the subdomain later: add `connect.leadmaker.agency`
 under the app's Settings → Domains in DigitalOcean (CNAME at your DNS provider), then set
 `ONBOARDING_HOST=connect.leadmaker.agency` and `ONBOARDING_BASE_URL=https://connect.leadmaker.agency`
-and redeploy. On that host only the onboarding pages answer. Optional: `GOOGLE_REPORTING_EMAIL`
+and redeploy (both set since 2027-01-01). Client links then use that address: reports, review
+requests, onboarding and the client's approval page. Only those pages answer there; a new kind of
+client link must be added to `src/lib/client-host.ts`. Optional: `GOOGLE_REPORTING_EMAIL`
 (the reporting service account) and `AGENCY_ACCESS_EMAIL` (default `websites@leadmaker.agency`).
 
 If the values are missing anyway, the build stops in the first second with "Missing build-time

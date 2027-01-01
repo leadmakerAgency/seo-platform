@@ -1,12 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import { clientHostPage } from "@/lib/client-host"
 import { updateSession } from "@/lib/supabase/proxy"
 
-const ONBOARDING_PAGE = /^\/(?:[a-z0-9-]+-)?[A-Za-z0-9]{22}$/
-/** A customer's review page (review requests), its "stop" page and the review-site redirect. */
-const REVIEW_PAGE = /^\/r\/[A-Za-z0-9]{22}(?:\/(?:go|stop))?$/
-/** A client's monthly report (the link in the report email) and its PDF, and the weekly one with its files. */
-const REPORT_PAGE = /^\/report\/(?:[A-Za-z0-9]{22}(?:\/pdf)?|week\/[A-Za-z0-9]{22}(?:\/(?:pdf|xlsx))?)$/
 const PRIVATE_HEADERS: Record<string, string> = {
   "Referrer-Policy": "no-referrer",
   "X-Robots-Tag": "noindex, nofollow",
@@ -14,29 +10,20 @@ const PRIVATE_HEADERS: Record<string, string> = {
 }
 
 /**
- * The client onboarding subdomain (ONBOARDING_HOST, e.g. connect.leadmaker.agency)
- * serves only the onboarding wizard, customers' review pages (/r/<token>) and clients' monthly
- * reports (/report/<token>). Nothing else from the app answers there, and team sessions are
- * never touched.
+ * The client address (ONBOARDING_HOST, e.g. connect.leadmaker.agency) serves only the pages we send
+ * to clients and their customers (the list is in lib/client-host.ts). Nothing else from the app
+ * answers there, and team sessions are never touched.
  */
-function onboardingHost(request: NextRequest) {
+function clientHost(request: NextRequest) {
   const { pathname } = request.nextUrl
-  // The LeadMaker Connector's help page and zip are linked from the wizard, and review requests
-  // link customers to /r/<token>: public, no session.
-  if (pathname === "/connector" || pathname === "/bot" || pathname.startsWith("/downloads/") || REVIEW_PAGE.test(pathname) || REPORT_PAGE.test(pathname)) {
-    const response = NextResponse.next()
-    for (const [key, value] of Object.entries(PRIVATE_HEADERS)) response.headers.set(key, value)
-    return response
+  const page = clientHostPage(pathname)
+  if (!page) return new NextResponse("Not found", { status: 404, headers: PRIVATE_HEADERS })
+  let response = NextResponse.next()
+  if (page !== pathname) {
+    const url = request.nextUrl.clone()
+    url.pathname = page
+    response = NextResponse.rewrite(url)
   }
-  let target: string | null = null
-  if (pathname === "/") target = "/onboard"
-  else if (pathname === "/done") target = "/onboard/done"
-  else if (ONBOARDING_PAGE.test(pathname)) target = `/onboard${pathname}`
-
-  if (!target) return new NextResponse("Not found", { status: 404, headers: PRIVATE_HEADERS })
-  const url = request.nextUrl.clone()
-  url.pathname = target
-  const response = NextResponse.rewrite(url)
   for (const [key, value] of Object.entries(PRIVATE_HEADERS)) response.headers.set(key, value)
   return response
 }
@@ -48,7 +35,7 @@ export async function proxy(request: NextRequest) {
     .trim()
     .toLowerCase()
     .replace(/:\d+$/, "")
-  if (configured && host === configured) return onboardingHost(request)
+  if (configured && host === configured) return clientHost(request)
   return updateSession(request)
 }
 
