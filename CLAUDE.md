@@ -266,7 +266,7 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   (`space.ts`). Posts (`backlink_posts`) change only through `save_backlink_post`; the database counts
   one when it is Live with a new link. "Plan this week" picks lines in `links/plan.ts` and adds them only through
   `plan_backlink_week`; a Pin from Content comes in only through `add_pin_link`. AI texts come from
-  `links/post-writer.ts`, and what a person must look at is kept in `draft_note`. Manual → Weekly is where posting happens (`?tab=`). A catalog row's
+  `links/post-writer.ts` at the length the site's rules ask for (`wordRange`), and what a person must look at is kept in `draft_note`. A site in the catalog keeps the catalog's name; searches can't rename it (`0136`). Manual → Weekly is where posting happens (`?tab=`). A catalog row's
   `cadence` says which tab offers it (`forTab`). The app writes drafts; a person sends and posts.
   **Link report** (`?mode=report`) reads `link_report`; pasted or imported links are saved only through
   `log_backlink_posts` (outside-company links never count). Excel files are read and written in the browser

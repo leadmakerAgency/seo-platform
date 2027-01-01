@@ -14,6 +14,9 @@ export type Suggestion = {
   notes: string[]
 }
 
+/** The longest text a line can hold (the database checks the same number). */
+export const MAX_DRAFT = 16_000
+
 /** More shared six-word runs than this, and the text is called a near copy. */
 export const COPY_LIMIT = 0.15
 
@@ -36,6 +39,79 @@ export const TYPE_GUIDE: Record<PostType, string> = {
     "The description of a PDF or slides, 50 to 100 words: what is inside, who it helps, and what the page explains further.",
   profile_creation: "A company description of 60 to 120 words: what the business does, for whom and where.",
   other: "A short, useful post of 60 to 120 words that shares one point from the page.",
+}
+
+/** Kinds that are whole articles: they follow the site's length and end with a line about the author. */
+export const isArticle = (type: PostType) => type === "guest_article" || type === "blog_submission"
+
+export type WordRange = { min: number | null; max: number | null }
+
+/** The length a site asks for, read from its rules ("at least 1,200 words", "600 to 900 words"). */
+export function wordRange(rules: string | null | undefined): WordRange | null {
+  const found =
+    /(?:\b(at least|minimum(?: of)?|about|around|up to|at most|no more than|maximum(?: of)?|under)\s+)?(\d[\d,]*)(?:\s*(?:to|-|–)\s*(\d[\d,]*))?\s*(\+)?\s*words?\b(?:\s+(or more|minimum|or less|or fewer|maximum))?/gi
+  for (const [, before, a, b, plus, after] of (rules ?? "").matchAll(found)) {
+    const low = Number(a.replace(/,/g, ""))
+    const high = b ? Number(b.replace(/,/g, "")) : null
+    // "A bio of 50 words" isn't the article, and nobody asks for a book.
+    if (low < 200 || low > 5000) continue
+    if (high) return high > low ? { min: low, max: high } : null
+    const word = (before ?? "").toLowerCase()
+    if (/^(up to|at most|no more|maximum|under)/.test(word) || /less|fewer|maximum/i.test(after ?? "")) return { min: null, max: low }
+    if (/^(about|around)/.test(word) && !after) return { min: Math.round(low * 0.9), max: Math.round(low * 1.15) }
+    if (word || plus || after) return { min: low, max: null }
+    return { min: Math.round(low * 0.9), max: Math.round(low * 1.15) }
+  }
+  return null
+}
+
+/**
+ * The length to ask the writer for. It writes about a fifth less than it's asked, so the aim is well
+ * over the least, but never over the most or what fits.
+ */
+export function aimFor({ min, max }: WordRange): { from: number; to: number; aim: number } {
+  const from = min ?? Math.round((max ?? 600) * 0.7)
+  const to = Math.min(max ?? Math.round(from * 1.5), 2000)
+  return { from, to, aim: Math.round(Math.min(to, from * 1.35)) }
+}
+
+const count = (n: number) => n.toLocaleString("en-US")
+
+/** "at least 1,200 words", "800 to 1,200 words", "at most 700 words" */
+export const lengthLabel = ({ min, max }: WordRange) =>
+  min && max ? `${count(min)} to ${count(max)} words` : min ? `at least ${count(min)} words` : `at most ${count(max ?? 0)} words`
+
+export const wordCount = (s: string) => s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length
+
+/** The words of the article itself: the line for the author box at the end doesn't count. */
+export const articleWords = (s: string) => wordCount(s.replace(/\n\s*about the author\b[^\n]*\s*$/i, ""))
+
+/** What's wrong with the length, or null. */
+export function lengthProblem(text: string, range: WordRange | null): string | null {
+  if (!range) return null
+  const n = wordCount(text)
+  const wrong = (range.min && n < range.min) || (range.max && n > range.max)
+  return wrong ? `The article has ${count(n)} words, and the site asks for ${lengthLabel(range)}.` : null
+}
+
+/** What this kind of post is, at the length this site asks for. */
+export function typeGuide(type: PostType, range: WordRange | null): string {
+  if (!range || !isArticle(type)) return TYPE_GUIDE[type]
+  const { from, to, aim } = aimFor(range)
+  const parts = aim > 1000 ? "5 to 7 sections" : aim > 650 ? "4 to 6 sections" : "3 or 4 short sections"
+  return TYPE_GUIDE[type]
+    .replace(/\d+ to \d+ words/, `${count(from)} to ${count(to)} words, because this site asks for ${lengthLabel(range)} (aim for ${count(aim)})`)
+    .replace("original short article", "original article")
+    .replace("3 or 4 short sections", parts)
+}
+
+/** Shortens at the end of a sentence or a word, never inside one. */
+export function clip(s: string, max: number): string {
+  const t = s.replace(/\s+/g, " ").trim()
+  if (t.length <= max) return t
+  const cut = t.slice(0, max)
+  const stop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "))
+  return stop > max / 2 ? cut.slice(0, stop + 1) : `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:]$/, "")}…`
 }
 
 const words = (s: string) =>
@@ -129,10 +205,11 @@ const escape = (s: string) =>
 
 /**
  * The text with its link, twice: for editors that take formatting (the words are the link) and for
- * plain boxes (the address stands at the end).
+ * plain boxes (the address stands at the end). Without words to link, the text goes alone: some
+ * sites allow no link at all.
  */
 export function withLink(text: string, anchor: string | null, url: string | null): { html: string; plain: string } {
-  const safe = url && /^https?:\/\/[^\s"<>]+$/i.test(url) ? url : null
+  const safe = anchor?.trim() && url && /^https?:\/\/[^\s"<>]+$/i.test(url) ? url : null
   const a = safe ? anchorIn(text, anchor) : null
   const at = a ? text.indexOf(a) : -1
   const link = (label: string) => `<a href="${escape(safe!)}">${escape(label)}</a>`

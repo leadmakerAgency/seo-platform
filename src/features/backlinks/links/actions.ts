@@ -22,7 +22,7 @@ import { WEEKLY_POST_TYPES, MAX_WEEKLY_PICK, POST_TYPE_LABELS, type SearchMode }
 import type { Evidence } from "./page-check"
 import { checkPlace } from "./place-check"
 import { movedDue } from "./plan"
-import type { Suggestion } from "./post-text"
+import { MAX_DRAFT, type Suggestion } from "./post-text"
 import { writePostText } from "./post-writer"
 import { getSavedLinkKeys, getWeeklyCatalog } from "./queries"
 import { checkNowSchema, editLinkSchema, newLinksSchema, type CheckNowInput, type EditLinkInput, type NewLinksInput } from "./schemas"
@@ -319,7 +319,7 @@ const postSchema = z
     status: z.enum(["planned", "doing", "live", "gone", "skipped"]),
     title: z.string().trim().max(300, "Keep it under 300 characters."),
     brief: z.string().trim().max(1000, "Keep it under 1,000 characters."),
-    draft: z.string().trim().max(8000, "Keep the text under 8,000 characters."),
+    draft: z.string().trim().max(MAX_DRAFT, "Keep the text under 16,000 characters."),
     draftBy: z.enum(["ai", "team"]),
     draftNote: z.string().max(1500),
     articleId: z.uuid().nullable(),

@@ -24,7 +24,7 @@ import {
 } from "../actions"
 import { POST_STATUS_META, POST_TYPE_LABELS } from "../constants"
 import { nextWeekOf } from "../plan"
-import { anchorIn, withLink } from "../post-text"
+import { anchorIn, articleWords, isArticle, lengthLabel, MAX_DRAFT, withLink, wordRange } from "../post-text"
 import type { WeeklyPost, WeeklySite } from "../queries"
 import { timingWarnings, weekLabel, weekStart } from "../week"
 import { PostImagePicker } from "./post-image"
@@ -76,6 +76,7 @@ export function WorkSheet({
   const open = p.status === "planned" || p.status === "doing"
   const waits = site && open ? timingWarnings(site, p.weekStart, posts, p.id) : []
   const missing = anchor.trim() !== "" && draft.trim() !== "" && !anchorIn(draft, anchor)
+  const asked = isArticle(p.type) ? (wordRange(site?.rulesNote) ?? wordRange(site?.howTo)) : null
   const moveTo = nextWeekOf(p.weekStart, weekStart(today))
   const withImage = p.type === "image_sharing" || p.mediaId !== null
 
@@ -268,12 +269,18 @@ export function WorkSheet({
                 id="work-draft"
                 value={draft}
                 rows={draft.length > 700 ? 14 : 7}
-                maxLength={8000}
+                maxLength={MAX_DRAFT}
+                className="max-h-96"
                 onChange={(e) => setDraft(e.target.value)}
                 onBlur={saveText}
                 placeholder="Suggest a text, or write your own. New words for every site, as someone from the business."
                 disabled={!canWork || writing}
               />
+              {isArticle(p.type) && draft.trim() && (
+                <p className="text-[13px] text-muted-foreground tabular-nums">
+                  {articleWords(draft).toLocaleString("en-US")} words{asked && ` · the site asks for ${lengthLabel(asked)}`}
+                </p>
+              )}
               {errors.draft && <FieldError>{errors.draft}</FieldError>}
             </Field>
             {notes.length > 0 && (
@@ -347,6 +354,9 @@ export function WorkSheet({
                 </dd>
               </div>
             </dl>
+            {draft.trim() && !anchor.trim() && p.targetUrl && (
+              <p className="text-[13px] text-muted-foreground">No words to link, so the text is copied without the address.</p>
+            )}
             {missing && <p className="text-[13px] text-warning">These words aren&apos;t in the text, so the address goes at the end.</p>}
             {withImage && (
               <PostImagePicker
@@ -523,7 +533,7 @@ function CopyWithLink({ text, anchor, url }: { text: string; anchor: string; url
         }
       }}
     >
-      {done ? <Check /> : <Copy />} {done ? "Copied" : url ? "Copy text with the link" : "Copy text"}
+      {done ? <Check /> : <Copy />} {done ? "Copied" : url && anchor.trim() ? "Copy text with the link" : "Copy text"}
     </Button>
   )
 }

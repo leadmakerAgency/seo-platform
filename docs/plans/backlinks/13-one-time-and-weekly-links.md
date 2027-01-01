@@ -437,7 +437,7 @@ found (`found_in`). The One-time tabs keep reading today's tables, so nothing th
 |---|---|
 | `client_id`, `post_site_id` (may be empty), `directory_id` | Imported rows may have no saved site |
 | `type`, `status`, `week_start` | `week_start` must be a Monday |
-| `title`, `brief`, `draft`, `draft_by` | Suggested text (`ai` or `team`), up to 8,000 characters |
+| `title`, `brief`, `draft`, `draft_by` | Suggested text (`ai` or `team`), up to 16,000 characters (`0136`) |
 | `article_id`, `target_url`, `anchor` | What it shares and which client page it links to |
 | `assigned_to`, `due_on` | Who and when |
 | `live_url`, `live_key`, `final_url`, `live_on` | `live_key` = cleaned address, unique per client |
@@ -524,6 +524,8 @@ New permissions: `backlinks.weekly` (admin, manager, VA) and `backlinks.weekly_r
 - `0133`: catalog data: One-time, Weekly or both, new weekly sites, warnings (Phase 5).
 - `0134`: the link checker: Check now, looks that found no page, first checks for older links (Phase 7).
 - `0135`: plan a week in one go, an image and a "look at this" note on a post, Pins from Content (Phase 8).
+- `0136`: real names for catalog sites that kept an old search title, and longer texts (after the first
+  real week, Phase 8).
 - Next free numbers: `backlink_weekly_reports` and its functions (Phase 10), reminders and the report
   schedule (Phases 9 and 10).
 
@@ -953,8 +955,20 @@ automatic visits, so it will say "Check by hand".
 
 **Tested:** `tests/weekly-plan.test.mjs`, `tests/post-text.test.mjs`, a database test on a local copy (37
 checks), and the screens with sample data (light, dark, phone).
-**Not tested yet:** a text written by the real AI (about $0.02 each), and a full week with a real VA: no
-client has an approved weekly site yet.
+
+**First real week (1 January 2027, Philippine Leads):** five catalog sites, five lines and five AI texts
+($0.13 for seven calls). Every fact was right and nothing was posted. What it showed, and the fix:
+
+- **Length:** guest articles ignored the site's word count. It's now read from the site's rules
+  (`wordRange`) and asked for; a text that misses it is written once more, and the work view shows the count.
+- **Author box:** guest articles and blog submissions end with an "About the author" line, which carries the
+  link when the site doesn't allow one in the text. With no words to link, the text is copied without the address.
+- **Title:** written after the text, so it names what the text is about.
+- **Note:** only about steps a person must do, and never cut inside a word.
+- **Names:** 19 catalog sites carried an old search title or a bare address ("Guest post & … submission").
+  They have real names, and a search can't rename a site that is in the catalog (`0136`).
+
+**Not tested yet:** a full week with a real VA.
 
 ### Phase 9 · Targets and reminders
 
