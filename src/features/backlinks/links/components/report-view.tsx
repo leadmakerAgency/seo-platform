@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Pencil, Plus, RefreshCw, Search, Trash2, Undo2, Unlink, Upload } from "@/components/icons"
+import { ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Globe, Pencil, Plus, RefreshCw, Search, Target, Trash2, Undo2, Unlink, Upload } from "@/components/icons"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useState, useTransition, type ReactNode } from "react"
@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils"
 import { BacklinksHeader } from "../../components/backlinks-header"
 import { RowMenu, type RowAction } from "../../components/table-parts"
 import { formatPlainDay } from "../../manual/components/bits"
-import { checkReportLinks, confirmReportLink, deleteWeeklyPost, markReportLink, undoLinkImport } from "../actions"
+import { checkReportLinks, confirmReportLink, deleteWeeklyPost, markReportLink, setLinkTopic, undoLinkImport } from "../actions"
 import { checkView } from "../check-view"
 import type { LinkImport } from "../queries"
 import { CHECKS_PER_CALL } from "../schemas"
@@ -51,6 +51,7 @@ import {
 import { AddLinksDialog } from "./add-links-dialog"
 import { CheckState, type CheckActions } from "./check-state"
 import { EditLinkDialog } from "./edit-link-dialog"
+import { LinkQuality } from "./link-quality"
 
 const VIEW_LABELS: Record<View, string> = { week: "Week", month: "Month", all: "All time" }
 const VIEW_QUERY: Record<View, string> = { week: "", month: "&view=month", all: "&view=all" }
@@ -151,6 +152,18 @@ export function ReportView({
     })
   }
 
+  function judge(l: ReportLink, onTopic: boolean) {
+    startTransition(async () => {
+      const r = await setLinkTopic(l.id, onTopic)
+      if (!r.ok) {
+        toast.error(r.error)
+        return
+      }
+      const n = r.data.links
+      toast.success(`Saved as ${onTopic ? "on topic" : "a general site"}${n > 1 ? ` for ${formatNumber(n)} links on this website` : ""}.`)
+    })
+  }
+
   /** A few links per call, so each one finishes in time and the count moves. */
   async function checkNow(list: ReportLink[]) {
     setChecking({ done: 0, of: list.length })
@@ -215,6 +228,9 @@ export function ReportView({
     return [
       { label: "Edit", icon: Pencil, run: () => setEditing(l) },
       ...(l.gone ? [] : [{ label: "Check now", icon: RefreshCw, run: () => void checkNow([l]) }]),
+      // The client's own weekly sites have their relevance already.
+      ...(l.ownSite || l.onTopic === true ? [] : [{ label: "The site is on topic", icon: Target, run: () => judge(l, true) }]),
+      ...(l.ownSite || l.onTopic === false ? [] : [{ label: "It's a general site", icon: Globe, run: () => judge(l, false) }]),
       l.gone
         ? {
             label: "It's live again",
@@ -318,6 +334,8 @@ export function ReportView({
             ))}
           </nav>
         </div>
+
+        <LinkQuality links={links} today={today} />
 
         <div role="group" aria-label="Type of link" className="flex flex-wrap gap-x-5 border-b">
           {(["all", ...types] as const).map((t) => {

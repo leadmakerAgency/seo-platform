@@ -2454,6 +2454,7 @@ export type Database = {
           live_url: string | null
           made_by: string
           media_id: string | null
+          minutes: number | null
           next_check_at: string | null
           notes: string | null
           page_state: Database["public"]["Enums"]["link_page_state"] | null
@@ -2462,6 +2463,7 @@ export type Database = {
           status: Database["public"]["Enums"]["backlink_post_status"]
           target_url: string | null
           title: string | null
+          topic_ok: boolean | null
           type: Database["public"]["Enums"]["backlink_post_type"]
           updated_at: string
           updated_by: string | null
@@ -2499,6 +2501,7 @@ export type Database = {
           live_url?: string | null
           made_by?: string
           media_id?: string | null
+          minutes?: number | null
           next_check_at?: string | null
           notes?: string | null
           page_state?: Database["public"]["Enums"]["link_page_state"] | null
@@ -2507,6 +2510,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["backlink_post_status"]
           target_url?: string | null
           title?: string | null
+          topic_ok?: boolean | null
           type: Database["public"]["Enums"]["backlink_post_type"]
           updated_at?: string
           updated_by?: string | null
@@ -2543,6 +2547,7 @@ export type Database = {
           live_url?: string | null
           made_by?: string
           media_id?: string | null
+          minutes?: number | null
           next_check_at?: string | null
           notes?: string | null
           page_state?: Database["public"]["Enums"]["link_page_state"] | null
@@ -2551,6 +2556,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["backlink_post_status"]
           target_url?: string | null
           title?: string | null
+          topic_ok?: boolean | null
           type?: Database["public"]["Enums"]["backlink_post_type"]
           updated_at?: string
           updated_by?: string | null
@@ -10696,7 +10702,9 @@ export type Database = {
           link_state: Database["public"]["Enums"]["link_found_state"]
           live_on: string
           made_by: string
+          minutes: number
           on_topic: boolean
+          own_site: boolean
           page_state: Database["public"]["Enums"]["link_page_state"]
           sheet: string
           site_name: string
@@ -11294,6 +11302,10 @@ export type Database = {
           p_url_key?: string
         }
         Returns: undefined
+      }
+      set_link_topic: {
+        Args: { p_on_topic: boolean; p_post_id: string }
+        Returns: number
       }
       set_review_intake: {
         Args: { p_client_id: string; p_on: boolean }

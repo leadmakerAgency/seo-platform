@@ -12,6 +12,9 @@ export type PostType = Enums["backlink_post_type"]
 export type PostSiteStatus = Enums["post_site_status"]
 export type PostStatus = Enums["backlink_post_status"]
 
+/** The VA guide, also as a printed page. */
+export const GUIDE_HREF = "/weekly-links/guide"
+
 /** The two tabs under each search (?links=…). One-time is the default, so old links keep working. */
 export const LINK_KINDS = ["onetime", "weekly"] as const
 export type LinksKind = (typeof LINK_KINDS)[number]

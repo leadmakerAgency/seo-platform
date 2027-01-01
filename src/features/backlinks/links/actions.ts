@@ -331,6 +331,7 @@ const postSchema = z
     liveUrl: url(2000),
     liveOn: optionalDay,
     costUsd: z.number("Use a number.").min(0, "Can't be negative.").max(100000).nullable(),
+    minutes: z.int("Use whole minutes.").min(1, "Use 1 to 600 minutes.").max(600, "Use 1 to 600 minutes.").nullable(),
     notes: z.string().trim().max(2000, "Keep the notes under 2,000 characters."),
   })
   .partial()
@@ -356,6 +357,7 @@ const POST_FIELDS = {
   liveUrl: "live_url",
   liveOn: "live_on",
   costUsd: "cost_usd",
+  minutes: "minutes",
   notes: "notes",
 } as const satisfies Record<keyof WeeklyPostInput, string>
 
@@ -670,6 +672,18 @@ export async function editReportLink(clientId: string, input: EditLinkInput): Pr
   checkSoon()
   refresh()
   return { ok: true }
+}
+
+/** On topic or a general site, for links without a saved site. Also fills the same website's other links that have no answer. */
+export async function setLinkTopic(id: string, onTopic: boolean): Promise<ActionResult<{ links: number }>> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(id) || typeof onTopic !== "boolean") return { ok: false, error: "Unknown link." }
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase.rpc("set_link_topic", { p_post_id: id, p_on_topic: onTopic })
+  if (error) return { ok: false, error: dbError(error, "Couldn't save it. Try again.") }
+  refresh()
+  return { ok: true, data: { links: data } }
 }
 
 /** "The link is gone" takes it out of the count; a mistake can be put back. A listing goes back to Manual Search. */

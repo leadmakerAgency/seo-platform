@@ -148,6 +148,8 @@ export type WeeklyPost = {
   /** Counted in the month's delivered work (set by the database). */
   counted: boolean
   costUsd: number | null
+  /** How long it took, when someone wrote it down. */
+  minutes: number | null
   notes: string | null
 }
 
@@ -157,7 +159,7 @@ export async function getWeeklyPosts(clientId: string): Promise<WeeklyPost[]> {
   const { data, error } = await supabase
     .from("backlink_posts")
     .select(
-      "id, post_site_id, site_name, type, status, week_start, title, brief, draft, draft_note, article_id, media_id, target_url, anchor, due_on, live_url, live_on, counted, cost_usd, notes, assignee:team_members!backlink_posts_assigned_to_fkey(id, full_name, email)",
+      "id, post_site_id, site_name, type, status, week_start, title, brief, draft, draft_note, article_id, media_id, target_url, anchor, due_on, live_url, live_on, counted, cost_usd, minutes, notes, assignee:team_members!backlink_posts_assigned_to_fkey(id, full_name, email)",
     )
     .eq("client_id", clientId)
     .order("week_start", { ascending: false })
@@ -185,6 +187,7 @@ export async function getWeeklyPosts(clientId: string): Promise<WeeklyPost[]> {
     liveOn: r.live_on,
     counted: r.counted,
     costUsd: r.cost_usd === null ? null : Number(r.cost_usd),
+    minutes: r.minutes,
     notes: r.notes,
   }))
 }
@@ -408,6 +411,8 @@ export async function getReportLinks(clientId: string, from: string, to: string)
     madeBy: r.made_by as ReportLink["madeBy"],
     counted: r.counted,
     onTopic: r.on_topic,
+    ownSite: r.own_site,
+    minutes: r.minutes,
     who: name.get(r.assigned_to ?? r.created_by) ?? null,
     pageState: r.page_state,
     linkState: r.link_state,

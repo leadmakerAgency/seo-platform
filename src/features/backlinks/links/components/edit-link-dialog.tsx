@@ -24,8 +24,8 @@ export function EditLinkDialog({
   today: string
   onClose: () => void
 }) {
-  // Relevance is only known for one of the client's weekly sites, and that site gives the name.
-  const ownName = link.onTopic === null
+  // One of the client's weekly sites gives the name itself.
+  const ownName = !link.ownSite
   const [f, setF] = useState({
     type: link.sheet as PostType,
     siteName: link.siteName,

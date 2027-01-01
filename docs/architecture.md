@@ -50,6 +50,7 @@ Browser ──> src/proxy.ts ──> app routes (thin) ──> features/<module>
 | `…/backlinks?mode=report`           | Link report: every live link in one sheet with what the link checker found, add, import, export (`?week=`, `&view=month&month=`, `&view=all`) | Built |
 | `…/backlinks?mode=manual`           | Manual Search: pick from the catalog, add by hand, work every approved place to Live (`?stage=&from=&who=&sheet=`) | Built |
 | `/weekly-links`                     | Weekly links of every client in one week: done, goal, who works on it, gone links (`?week=`)          | Built       |
+| `/weekly-links/guide`               | How to make weekly links and when a link is good, for VAs; prints as one document                     | Built       |
 | `/backlink-catalog`                 | The agency's backlink catalog: edit, check, retire, VA suggestions and problem reports, CSV            | Built       |
 | `/api/cron/backlinks`               | Every 15 minutes from pg_cron (Vault token): resume stopped searches, clean up (never starts one)     | Built       |
 | `/clients/[clientSlug]/ai-visibility` | AI visibility: questions asked on ChatGPT, Gemini, Google AI Overview / AI Mode, Claude and Perplexity; brands, answers, sources, gap sites, actions (`?tab=&range=&models=&tags=&sheet=`) | Built |
@@ -395,6 +396,9 @@ Plan: `docs/plans/backlinks/09-manual-search.md`; site list: `10-manual-catalog.
   links. pg_cron `weekly-links-reminders` (Wednesday 07:00 Phoenix) notifies whoever works on a week
   that is under half (`weekly_links_due`); triggers on posts and submissions tell the account manager
   when a counted link is gone (`backlink_gone`). One unread message per person and client.
+- **Link quality** (`links/quality.ts`, `0141`): the Link report compares our team with the outside company on staying online,
+  clickable, not hidden from Google and on topic, plus average minutes per link (`backlink_posts.minutes`). A link without one
+  of the client's weekly sites gets its topic answer from `set_link_topic`.
 - **Logins**: `add_backlink_login` lets backlink workers save the directory account to the vault
   for a submission (password only in Vault).
 

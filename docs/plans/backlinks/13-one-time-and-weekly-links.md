@@ -1,7 +1,7 @@
 # 13 · One-time links, weekly links and the link report: master plan
 
 **Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search), 4 (Shockwave AI Search), 5 (Manual Search), 6 (Link report), 7 (Link checker), 8 (Weekly plan and drafts), 9 (Targets and reminders) and 10 (Weekly report) are built**
-(the paid tests of Phases 3 and 4 and the test email of Phase 10 are still open); Phase 11 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
+(the paid tests of Phases 3 and 4 and the first real company file are still open). Of Phase 11 the tools are built; the four pilot weeks wait for the user. Version 2 follows the user's layout: the three searches stay on top, and each one
 gets two tabs, **One-time** and **Weekly**.
 **Asked for by:** the client, in a video (transcript and 5 screenshots), 2026-12-31.
 **Builds on:** `08` (AI Search), `09` and `10` (Manual Search and catalog), `11` (competitor
@@ -1062,7 +1062,7 @@ choose arrives. I ask before that email.
 Excel file with sample data (light, dark, phone). **Not tested yet:** a real week, Claude's note, a real Monday
 and the test email.
 
-### Phase 11 · Pilot and handover
+### Phase 11 · Pilot and handover (tools built 2027-01-01, the pilot itself not started)
 
 1. Choose two clients (adding DMD needs your yes, Q2): **DMD Skin Sciences** (direct comparison) and **Philippine Leads** (setup done).
 2. Import the last month of the outside company's sheets as history and let the checker look at them.
@@ -1082,6 +1082,23 @@ and the test email.
 6. Update `CLAUDE.md`, `docs/architecture.md`, this folder and the Shockwave guide.
 7. **You and the client decide** whether to stop the outside company. Before that: make sure LeadMaker has
    the logins of every account they created for clients.
+
+**As built** (steps 3, 5 and 6; migration `0141`)
+
+- **"How good are these links?"** on the Link report (`links/quality.ts`, `components/link-quality.tsx`): our team and
+  the outside company beside the goals, for the week, month or all time on screen. One-time listings are left out.
+  Only clear answers count. A page the checker couldn't read, or a site nobody judged, is "not known" and never
+  moves a number. Before the first link is 4 weeks old, the first measure shows the day it can be judged.
+- **On topic for the outside company's links:** their links have no saved site, so the app can't know. In a link's menu a
+  person picks "The site is on topic" or "It's a general site" (`set_link_topic`). The same website's other
+  links without an answer get it too; an answer given before stays.
+- **Minutes per link** (`backlink_posts.minutes`, optional): asked next to the live link, averaged in the
+  comparison, and a column in the Excel and CSV files.
+- **VA guide** at `/weekly-links/guide`: seven steps, when a link is good, the goals, what the checker's words mean, kinds
+  of posts and what never to do. "Print" gives three pages. Linked from Weekly links, Manual Search → Weekly and the comparison.
+
+**Tested:** `tests/link-quality.test.mjs`, a database test on a local copy (21 checks), the screens with sample data (light,
+dark, phone) and the printed guide. **Waits for the user:** steps 1, 2 and 7, and posting for four weeks.
 
 ---
 

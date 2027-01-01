@@ -19,6 +19,7 @@ import {
   type PostSiteStatus,
   type WeeklyList,
   type WorkTab,
+  GUIDE_HREF,
 } from "../constants"
 import {
   getPinsToAdd,
@@ -224,6 +225,11 @@ export function ManualWeeklyContent({
             <p>
               <span className="text-foreground">Mostly on-topic.</span> At least 60% of the week should be on sites about
               the client&apos;s subject. Those are the links Google and readers care about.
+            </p>
+            <p>
+              <Link href={GUIDE_HREF} className="text-brand hover:underline">
+                Open the full guide
+              </Link>
             </p>
           </div>
         </details>

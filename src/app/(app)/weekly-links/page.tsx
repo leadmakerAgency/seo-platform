@@ -1,10 +1,13 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 import { Suspense } from "react"
 
 import { AccessGuard } from "@/components/layout/access-guard"
 import { PageHeader } from "@/components/layout/page-header"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { WeeklyOverview } from "@/features/backlinks/links/components/weekly-overview"
+import { GUIDE_HREF } from "@/features/backlinks/links/constants"
 import { weekPages } from "@/features/backlinks/links/goal"
 import { getWeeklySummary } from "@/features/backlinks/links/summary"
 import { getWeekStatuses } from "@/features/reports/weekly/queries"
@@ -27,6 +30,11 @@ export default function WeeklyLinksPage({ searchParams }: Props) {
       <PageHeader
         title="Weekly links"
         description="The weekly backlinks of every client you can see: what is done, who works on it and which links are gone."
+        actions={
+          <Button asChild variant="outline">
+            <Link href={GUIDE_HREF}>Guide</Link>
+          </Button>
+        }
       />
       <Suspense fallback={<Skeleton className="h-[420px] w-full rounded-lg" />}>
         <Body searchParams={searchParams} />

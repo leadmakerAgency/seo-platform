@@ -36,8 +36,13 @@ export type ReportLink = CheckedLink & {
   madeBy: "team" | "vendor"
   /** One unit of the month's delivered backlinks. */
   counted: boolean
+  /** From the client's own site, or said by a person; null when nobody did. */
   onTopic: boolean | null
+  /** On one of the client's weekly sites, which gives its name and relevance. */
+  ownSite: boolean
   who: string | null
+  /** How long the post took, when someone wrote it down. */
+  minutes: number | null
 }
 
 export const linkHeader = (sheet: SheetKey) => (sheet === "profile_creation" ? "Approved Links" : "Live Link")
@@ -139,6 +144,7 @@ export function excelSheets(rows: ReportLink[], site: string, more: boolean): Xl
             { header: "Page linked to", width: 50, link: true },
             { header: "Who", width: 22 },
             { header: "Relevance", width: 14 },
+            { header: "Minutes", width: 10 },
             { header: "Check", width: 34 },
           ]
         : []),
@@ -147,7 +153,7 @@ export function excelSheets(rows: ReportLink[], site: string, more: boolean): Xl
       i + 1,
       r.siteName,
       r.url,
-      ...(more ? [r.liveOn, r.targetUrl ?? "", r.who ?? "", relevanceText(r.onTopic), checkText(r)] : []),
+      ...(more ? [r.liveOn, r.targetUrl ?? "", r.who ?? "", relevanceText(r.onTopic), r.minutes ?? "", checkText(r)] : []),
     ]),
   }))
 }
@@ -155,7 +161,7 @@ export function excelSheets(rows: ReportLink[], site: string, more: boolean): Xl
 /** Everything about each link in one list, also the gone ones. */
 export function reportCsv(rows: ReportLink[]): string {
   return toCsv(
-    ["S.No", "Type", "Website", "Live Link", "Date", "Page linked to", "Who", "Relevance", "Made by", "Status", "Check"],
+    ["S.No", "Type", "Website", "Live Link", "Date", "Page linked to", "Who", "Relevance", "Minutes", "Made by", "Status", "Check"],
     bySheet(rows).flatMap(({ sheet, rows: list }) =>
       list.map((r, i) => [
         i + 1,
@@ -166,6 +172,7 @@ export function reportCsv(rows: ReportLink[]): string {
         r.targetUrl,
         r.who,
         relevanceText(r.onTopic),
+        r.minutes,
         MADE_BY_LABELS[r.madeBy],
         r.gone ? "Gone" : "Live",
         checkText(r),

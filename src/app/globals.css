@@ -405,3 +405,10 @@
     @apply pointer-events-none float-left h-0 text-muted-foreground;
   }
 }
+
+/* Printing a page (the weekly links guide): only the page itself, without the sidebar. */
+@media print {
+  [data-slot="sidebar"] {
+    display: none;
+  }
+}

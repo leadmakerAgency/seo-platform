@@ -62,6 +62,7 @@ export function WorkSheet({
   const [question, setQuestion] = useState(isAnswer ? (p.brief ?? "") : "")
   const [liveUrl, setLiveUrl] = useState(p.liveUrl ?? "")
   const [liveOn, setLiveOn] = useState(p.liveOn ?? "")
+  const [minutes, setMinutes] = useState(p.minutes ? String(p.minutes) : "")
   const notes = p.draftNotes
   const [before, setBefore] = useState<{ draft: string; anchor: string } | null>(null)
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({})
@@ -79,6 +80,8 @@ export function WorkSheet({
   const asked = isArticle(p.type) ? (wordRange(site?.rulesNote) ?? wordRange(site?.howTo)) : null
   const moveTo = nextWeekOf(p.weekStart, weekStart(today))
   const withImage = p.type === "image_sharing" || p.mediaId !== null
+
+  const minutesValue = minutes.trim() ? Number(minutes) : null
 
   const textFields = (): WeeklyPostInput => ({
     draft,
@@ -397,13 +400,32 @@ export function WorkSheet({
                 {errors.liveOn && <FieldError>{errors.liveOn}</FieldError>}
               </Field>
             )}
+            <Field data-invalid={Boolean(errors.minutes) || undefined}>
+              <FieldLabel htmlFor="work-minutes">Minutes it took (optional)</FieldLabel>
+              <Input
+                id="work-minutes"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={600}
+                value={minutes}
+                onChange={(e) => setMinutes(e.target.value)}
+                className="sm:w-44"
+                disabled={!canWork}
+              />
+              {errors.minutes ? (
+                <FieldError>{errors.minutes}</FieldError>
+              ) : (
+                <p className="text-[13px] text-muted-foreground">From opening the site to pasting the link. It shows what a link costs us.</p>
+              )}
+            </Field>
             {canWork && (
               <div className="flex flex-wrap gap-2">
                 {p.status !== "live" ? (
                   <Button
                     onClick={() =>
                       save(
-                        { ...(textChanged ? textFields() : {}), liveUrl, liveOn: p.status === "gone" ? liveOn : "", status: "live" },
+                        { ...(textChanged ? textFields() : {}), liveUrl, liveOn: p.status === "gone" ? liveOn : "", minutes: minutesValue, status: "live" },
                         "Done. The link is live and counts for the month.",
                         true,
                       )
@@ -415,8 +437,8 @@ export function WorkSheet({
                 ) : (
                   <>
                     <Button
-                      onClick={() => save({ liveUrl, liveOn, status: "live" }, "Saved.")}
-                      disabled={busy || (liveUrl.trim() === (p.liveUrl ?? "") && liveOn === (p.liveOn ?? ""))}
+                      onClick={() => save({ liveUrl, liveOn, minutes: minutesValue, status: "live" }, "Saved.")}
+                      disabled={busy || (liveUrl.trim() === (p.liveUrl ?? "") && liveOn === (p.liveOn ?? "") && minutesValue === p.minutes)}
                     >
                       Save
                     </Button>
