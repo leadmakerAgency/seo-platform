@@ -1,5 +1,6 @@
 import { toCsv } from "@/lib/csv"
 import { addDays, addMonths, daysInMonth, formatMonth, monthOf, parseMonth } from "@/lib/dates"
+import { checkView, type CheckedLink } from "./check-view"
 import { POST_TYPE_LABELS, type PostType } from "./constants"
 import { weekFrom, weekLabel, weekStart } from "./week"
 import type { XlsxSheet } from "./xlsx"
@@ -22,7 +23,7 @@ export const CLIENT_SHEETS: readonly SheetKey[] = [
   "qa_submission",
 ]
 
-export type ReportLink = {
+export type ReportLink = CheckedLink & {
   /** post: a weekly or pasted link. listing: a one-time listing, changed in Manual Search. */
   source: "post" | "listing"
   id: string
@@ -32,7 +33,6 @@ export type ReportLink = {
   url: string
   liveOn: string
   targetUrl: string | null
-  gone: boolean
   madeBy: "team" | "vendor"
   /** One unit of the month's delivered backlinks. */
   counted: boolean
@@ -45,6 +45,12 @@ export const sheetTitle = (sheet: SheetKey, site: string) => `${SHEET_LABELS[she
 
 export const relevanceText = (onTopic: boolean | null) => (onTopic === null ? "" : onTopic ? "On topic" : "General site")
 export const MADE_BY_LABELS = { team: "Our team", vendor: "Outside company" } as const
+
+/** The Check column as text, for the files. */
+export function checkText(r: ReportLink): string {
+  const v = checkView(r)
+  return v.hidden ? `${v.label}, hidden from Google` : v.label
+}
 
 /** The sections that have links, in the sheet's order. Links that are gone come last in each. */
 export function bySheet(rows: ReportLink[]): { sheet: SheetKey; rows: ReportLink[] }[] {
@@ -133,6 +139,7 @@ export function excelSheets(rows: ReportLink[], site: string, more: boolean): Xl
             { header: "Page linked to", width: 50, link: true },
             { header: "Who", width: 22 },
             { header: "Relevance", width: 14 },
+            { header: "Check", width: 34 },
           ]
         : []),
     ],
@@ -140,7 +147,7 @@ export function excelSheets(rows: ReportLink[], site: string, more: boolean): Xl
       i + 1,
       r.siteName,
       r.url,
-      ...(more ? [r.liveOn, r.targetUrl ?? "", r.who ?? "", relevanceText(r.onTopic)] : []),
+      ...(more ? [r.liveOn, r.targetUrl ?? "", r.who ?? "", relevanceText(r.onTopic), checkText(r)] : []),
     ]),
   }))
 }
@@ -148,7 +155,7 @@ export function excelSheets(rows: ReportLink[], site: string, more: boolean): Xl
 /** Everything about each link in one list, also the gone ones. */
 export function reportCsv(rows: ReportLink[]): string {
   return toCsv(
-    ["S.No", "Type", "Website", "Live Link", "Date", "Page linked to", "Who", "Relevance", "Made by", "Status"],
+    ["S.No", "Type", "Website", "Live Link", "Date", "Page linked to", "Who", "Relevance", "Made by", "Status", "Check"],
     bySheet(rows).flatMap(({ sheet, rows: list }) =>
       list.map((r, i) => [
         i + 1,
@@ -161,6 +168,7 @@ export function reportCsv(rows: ReportLink[]): string {
         relevanceText(r.onTopic),
         MADE_BY_LABELS[r.madeBy],
         r.gone ? "Gone" : "Live",
+        checkText(r),
       ]),
     ),
   )

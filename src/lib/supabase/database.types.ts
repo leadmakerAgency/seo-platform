@@ -10008,6 +10008,7 @@ export type Database = {
         Args: { p_limit?: number }
         Returns: {
           client_id: string
+          client_name: string
           id: string
           source: string
           url: string
@@ -10522,6 +10523,7 @@ export type Database = {
         Args: { p_client_id: string; p_from: string; p_to: string }
         Returns: {
           assigned_to: string
+          check_fails: number
           check_note: string
           checked_at: string
           confirmed_at: string
@@ -10840,6 +10842,17 @@ export type Database = {
           p_trigger?: Database["public"]["Enums"]["research_trigger"]
         }
         Returns: string
+      }
+      request_link_checks: {
+        Args: { p_client_id: string; p_listings: string[]; p_posts: string[] }
+        Returns: {
+          client_id: string
+          client_name: string
+          id: string
+          source: string
+          url: string
+          website: string
+        }[]
       }
       request_rank_check: { Args: { p_client_id: string }; Returns: string }
       request_rank_scan: {

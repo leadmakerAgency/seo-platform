@@ -113,9 +113,10 @@ async function politeWait(host: string) {
   if (lastHit.size > 2000) lastHit.clear()
 }
 
-async function readCapped(res: Response): Promise<string> {
+/** The body up to a limit; `cut` is true when there was more. */
+async function readCapped(res: Response, max = MAX_BYTES): Promise<{ text: string; cut: boolean }> {
   const reader = res.body?.getReader()
-  if (!reader) return ""
+  if (!reader) return { text: "", cut: false }
   const chunks: Uint8Array[] = []
   let size = 0
   while (true) {
@@ -123,12 +124,12 @@ async function readCapped(res: Response): Promise<string> {
     if (done) break
     size += value.byteLength
     chunks.push(value)
-    if (size >= MAX_BYTES) {
+    if (size >= max) {
       await reader.cancel().catch(() => {})
       break
     }
   }
-  const buf = new Uint8Array(Math.min(size, MAX_BYTES))
+  const buf = new Uint8Array(Math.min(size, max))
   let offset = 0
   for (const c of chunks) {
     const take = Math.min(c.byteLength, buf.byteLength - offset)
@@ -136,7 +137,7 @@ async function readCapped(res: Response): Promise<string> {
     offset += take
     if (offset >= buf.byteLength) break
   }
-  return new TextDecoder("utf-8", { fatal: false }).decode(buf)
+  return { text: new TextDecoder("utf-8", { fatal: false }).decode(buf), cut: size >= max }
 }
 
 const empty = (status: FetchStatus, extra: Partial<PageSignals> = {}): PageSignals => ({
@@ -160,19 +161,42 @@ const empty = (status: FetchStatus, extra: Partial<PageSignals> = {}): PageSigna
   ...extra,
 })
 
-/** Fetch and read one page. Never throws. */
-export async function fetchPage(rawUrl: string): Promise<PageSignals> {
+/** What came back for one address, before anything is read from it. `html` is set only for "ok". */
+export type OpenedPage = {
+  /** closed: a site `refuse` told us not to open. */
+  status: Exclude<FetchStatus, "js_only"> | "closed"
+  httpStatus: number | null
+  finalUrl: string | null
+  error: string | null
+  html: string
+  robotsHeader: string
+  /** The page was longer than the limit, so its end wasn't read. */
+  cut: boolean
+}
+
+/**
+ * Open one page with every safety rule above. Never throws. `refuse` is asked before every request,
+ * also after a redirect, so a short link can't lead to a site we don't open.
+ */
+export async function openPage(
+  rawUrl: string,
+  { maxBytes = MAX_BYTES, refuse }: { maxBytes?: number; refuse?: (host: string) => boolean } = {},
+): Promise<OpenedPage> {
+  const end = (status: OpenedPage["status"], extra: Partial<OpenedPage> = {}): OpenedPage => ({
+    status, httpStatus: null, finalUrl: null, error: null, html: "", robotsHeader: "", cut: false, ...extra,
+  })
   let url: URL
   try {
     url = new URL(rawUrl)
   } catch {
-    return empty("error", { error: "Not a valid web address." })
+    return end("error", { error: "Not a valid web address." })
   }
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    if (url.protocol !== "http:" && url.protocol !== "https:") return empty("unsafe", { error: "Only http(s) is fetched." })
+    if (url.protocol !== "http:" && url.protocol !== "https:") return end("unsafe", { error: "Only http(s) is fetched." })
+    if (refuse?.(url.hostname)) return end("closed", { finalUrl: url.toString() })
     const safety = await safeHost(url.hostname)
     if (safety !== "ok") {
-      return empty(safety, { error: safety === "unsafe" ? "Private or internal address." : "The domain doesn't resolve." })
+      return end(safety, { error: safety === "unsafe" ? "Private or internal address." : "The domain doesn't resolve." })
     }
     await politeWait(url.hostname)
     let res: Response
@@ -183,30 +207,38 @@ export async function fetchPage(rawUrl: string): Promise<PageSignals> {
         headers: { "user-agent": USER_AGENT, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5" },
       })
     } catch (e) {
-      return empty("error", { error: e instanceof Error ? e.message.slice(0, 200) : "Request failed." })
+      return end("error", { error: e instanceof Error ? e.message.slice(0, 200) : "Request failed." })
     }
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get("location")
-      if (!loc) return empty("error", { httpStatus: res.status, error: "Redirect without a location." })
+      if (!loc) return end("error", { httpStatus: res.status, error: "Redirect without a location." })
       try {
         url = new URL(loc, url)
       } catch {
-        return empty("error", { httpStatus: res.status, error: "Bad redirect." })
+        return end("error", { httpStatus: res.status, error: "Bad redirect." })
       }
       continue
     }
-    const finalUrl = url.toString()
-    if (res.status === 404 || res.status === 410) return empty("gone", { httpStatus: res.status, finalUrl })
-    if (res.status >= 500) return empty("server_error", { httpStatus: res.status, finalUrl })
-    if (res.status === 401 || res.status === 403 || res.status === 429) return empty("blocked", { httpStatus: res.status, finalUrl })
-    if (res.status >= 400) return empty("error", { httpStatus: res.status, finalUrl, error: `HTTP ${res.status}` })
+    const at = { httpStatus: res.status, finalUrl: url.toString() }
+    if (res.status === 404 || res.status === 410) return end("gone", at)
+    if (res.status >= 500) return end("server_error", at)
+    if (res.status === 401 || res.status === 403 || res.status === 429) return end("blocked", at)
+    if (res.status >= 400) return end("error", { ...at, error: `HTTP ${res.status}` })
     const type = res.headers.get("content-type") ?? ""
-    if (type && !/html|xml/i.test(type)) return empty("not_html", { httpStatus: res.status, finalUrl })
-    const html = await readCapped(res).catch(() => "")
-    const robotsHeader = res.headers.get("x-robots-tag") ?? ""
-    return parseHtml(html, url, res.status, robotsHeader)
+    if (type && !/html|xml/i.test(type)) return end("not_html", at)
+    const body = await readCapped(res, maxBytes).catch(() => null)
+    // A page that stopped halfway is not an empty page.
+    if (!body) return end("error", { ...at, error: "The page stopped loading." })
+    return end("ok", { ...at, html: body.text, cut: body.cut, robotsHeader: res.headers.get("x-robots-tag") ?? "" })
   }
-  return empty("error", { error: "Too many redirects." })
+  return end("error", { error: "Too many redirects." })
+}
+
+/** Fetch and read one page. Never throws. */
+export async function fetchPage(rawUrl: string): Promise<PageSignals> {
+  const p = await openPage(rawUrl)
+  if (p.status !== "ok" || !p.finalUrl) return empty(p.status === "closed" ? "blocked" : p.status, { httpStatus: p.httpStatus, finalUrl: p.finalUrl, error: p.error })
+  return parseHtml(p.html, new URL(p.finalUrl), p.httpStatus ?? 200, p.robotsHeader)
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" }
@@ -232,6 +264,17 @@ const ACTION_WORDS =
 const NOFOLLOW = /\bnofollow\b|(^|[,\s])none([,\s]|$)/i
 const NOINDEX = /\bnoindex\b|(^|[,\s])none([,\s]|$)/i
 
+/** What the robots meta tags and the X-Robots-Tag header say to Google. */
+export function readRobots(metas: (string | null)[], header: string): { noindex: boolean; nofollow: boolean } {
+  // "none" means noindex and nofollow. A rule for one named bot ("otherbot: noindex") isn't for everyone.
+  const forAll = header.split(",").filter((r) => !/^\s*(?!googlebot)[\w-]+\s*:/i.test(r) || /^\s*(max-|unavailable)/i.test(r))
+  const rules = [...metas, ...forAll]
+    .filter(Boolean)
+    .join(",")
+    .replace(/max-[\w-]+\s*:\s*[\w-]+/gi, "")
+  return { noindex: NOINDEX.test(rules), nofollow: NOFOLLOW.test(rules) }
+}
+
 /** Parse HTML without dependencies: title, meta, language, main text and links. */
 export function parseHtml(html: string, base: URL, httpStatus: number, robotsHeader = ""): PageSignals {
   const head = html.slice(0, 200_000)
@@ -239,12 +282,7 @@ export function parseHtml(html: string, base: URL, httpStatus: number, robotsHea
   const metaTags = head.match(/<meta\b[^>]*>/gi) ?? []
   const meta = (name: string) =>
     metaTags.map((t) => ((attr(t, "name") ?? attr(t, "property") ?? "").toLowerCase() === name ? attr(t, "content") : null)).find(Boolean) ?? null
-  // "none" means noindex and nofollow. A rule for one named bot ("otherbot: noindex") isn't for everyone.
-  const forAll = robotsHeader.split(",").filter((r) => !/^\s*(?!googlebot)[\w-]+\s*:/i.test(r) || /^\s*(max-|unavailable)/i.test(r))
-  const robots = [meta("robots"), meta("googlebot"), ...forAll]
-    .filter(Boolean)
-    .join(",")
-    .replace(/max-[\w-]+\s*:\s*[\w-]+/gi, "")
+  const robots = readRobots([meta("robots"), meta("googlebot")], robotsHeader)
   const lang = /<html\b[^>]*\blang\s*=\s*["']?([a-zA-Z-]{2,12})/i.exec(head)?.[1]?.toLowerCase() ?? null
 
   const body = html
@@ -321,8 +359,8 @@ export function parseHtml(html: string, base: URL, httpStatus: number, robotsHea
     text,
     words,
     outbound,
-    pageNofollow: NOFOLLOW.test(robots),
-    noindex: NOINDEX.test(robots),
+    pageNofollow: robots.nofollow,
+    noindex: robots.noindex,
     actionLinks,
     hasForm: /<form\b/i.test(body),
     internalLinks,
@@ -379,8 +417,8 @@ export async function fetchText(rawUrl: string): Promise<{ ok: boolean; status: 
       continue
     }
     if (res.status >= 400) return { ok: false, status: res.status, text: "" }
-    const text = await readCapped(res).catch(() => "")
-    return { ok: true, status: res.status, text: text.slice(0, 200_000) }
+    const body = await readCapped(res).catch(() => null)
+    return { ok: true, status: res.status, text: body?.text.slice(0, 200_000) ?? "" }
   }
   return { ok: false, status: null, text: "" }
 }

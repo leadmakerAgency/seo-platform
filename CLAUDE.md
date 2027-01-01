@@ -145,9 +145,10 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   job) and `review_backlink_opportunities` / `block_directory` / `unblock_directory` (people);
   strength only by `dfs_store_strength`. Footprints never contain search operators (5x price).
   Never spend without `request_backlink_discovery` / `request_strength_check` (budgets and limits
-  live there). Never fetch the URLs searches return on the server, with one exception: the sites in a
-  Weekly top list are opened once, only through the safe reader (`fetchMany` in
-  `ai-search/fetcher.ts`), and never Facebook, Instagram, LinkedIn, Pinterest, Quora or Reddit.
+  live there). Never fetch the URLs searches return on the server, with two exceptions: the sites in a
+  Weekly top list are opened once, and live links the team saved are opened by the link checker. Both
+  only through the safe reader (`fetchMany`/`openPage` in `ai-search/fetcher.ts`), and never Facebook,
+  Instagram, LinkedIn, Pinterest, Quora or Reddit.
   Searches come only from the
   client's `backlink_targets` (places the team added), never the client's own city; keep
   `buildQueries` limits and `private.backlink_search_estimate` in step. Never save a Google
@@ -267,7 +268,9 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   `cadence` says which tab offers it (`forTab`). The app writes drafts; a person sends and posts.
   **Link report** (`?mode=report`) reads `link_report`; pasted or imported links are saved only through
   `log_backlink_posts` (outside-company links never count). Excel files are read and written in the browser
-  by `links/xlsx.ts`; add no spreadsheet library. Plan: `docs/plans/backlinks/13-one-time-and-weekly-links.md`.
+  by `links/xlsx.ts`; add no spreadsheet library. The **link checker** (`links/check-links.ts`, in the
+  backlinks cron) only reports what it saw: it never changes a link's status or count, one missing
+  look is never "gone", and when unsure it says "Check by hand", never "followed". Plan: `docs/plans/backlinks/13-one-time-and-weekly-links.md`.
 - **Clients and countries:** create clients only through `createClient` → `public.create_client`
   (one transaction with the profile and onboarding link); `/clients/new` is a route, so
   `slugify` never returns `new`. Countries come only from `src/lib/countries.ts` (every ISO

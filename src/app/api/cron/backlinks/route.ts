@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server"
 
 import { processAiSearchRuns } from "@/features/backlinks/ai-search/pipeline"
 import { processBacklinkRuns } from "@/features/backlinks/discovery"
+import { processLinkChecks } from "@/features/backlinks/links/check-links"
 import type { Db } from "@/lib/dataforseo/client"
 import { hasAnthropicKey, hasDataForSeo } from "@/lib/env.server"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
@@ -10,7 +11,8 @@ import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/
  * Every 15 minutes (pg_cron, migration 0034), with a bearer token only the database knows.
  * It never starts a new search (searches start from the Find places button): it resumes
  * searches whose worker stopped (a redeploy, a crash), fails strength checks stuck for
- * 10 minutes and prunes old cached search results.
+ * 10 minutes and prunes old cached search results. It also opens the saved live links that are due
+ * for a check (plan 13, Phase 7; free).
  */
 export async function POST(request: Request) {
   if (!hasSupabaseSecretKey())
@@ -38,6 +40,15 @@ export async function POST(request: Request) {
       }
     })
   }
+
+  // The link checker needs no keys: it opens the links the team saved.
+  after(async () => {
+    try {
+      await processLinkChecks(db)
+    } catch (e) {
+      console.error("[link-check] cron failed", e)
+    }
+  })
 
   if (!hasDataForSeo()) {
     return NextResponse.json({

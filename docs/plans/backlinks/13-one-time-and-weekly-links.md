@@ -1,7 +1,7 @@
 # 13 · One-time links, weekly links and the link report: master plan
 
-**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search), 4 (Shockwave AI Search), 5 (Manual Search) and 6 (Link report) are built**
-(the paid tests of Phases 3 and 4 are still open); Phase 7 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
+**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search), 4 (Shockwave AI Search), 5 (Manual Search), 6 (Link report) and 7 (Link checker) are built**
+(the paid tests of Phases 3 and 4 are still open); Phase 8 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
 gets two tabs, **One-time** and **Weekly**.
 **Asked for by:** the client, in a video (transcript and 5 screenshots), 2026-12-31.
 **Builds on:** `08` (AI Search), `09` and `10` (Manual Search and catalog), `11` (competitor
@@ -521,6 +521,7 @@ New permissions: `backlinks.weekly` (admin, manager, VA) and `backlinks.weekly_r
   from the weekly catalog, a login for a weekly site (Phase 5).
 - `0132`: a site added by hand keeps its relevance check (Phase 5).
 - `0133`: catalog data: One-time, Weekly or both, new weekly sites, warnings (Phase 5).
+- `0134`: the link checker: Check now, looks that found no page, first checks for older links (Phase 7).
 - Next free numbers: `backlink_weekly_reports` and its functions (Phase 10), reminders and the report
   schedule (Phases 9 and 10).
 
@@ -834,7 +835,7 @@ shape: the second import adds nothing, our own export adds nothing, 2,000 links 
 file opened in real Excel, and every screen with sample data. **Not tested yet:** a real file from the
 outside company.
 
-### Phase 7 · Link checker
+### Phase 7 · Link checker (built 2027-01-01, the day of live checks comes after the release)
 
 1. Build on the page reader from Phase 3 (`ai-search/fetcher.ts`, which already blocks private addresses
    and limits size and time) and move it to a shared place. New: for the client's own domain it returns
@@ -865,6 +866,37 @@ outside company.
 check". It must never say "followed" for a nofollow link.
 
 **Done when:** the test set passes and a day of live checks causes no errors.
+
+**As built**
+
+- **Code:** `links/find-link.ts` (reads the page and decides, pure), `links/check-view.ts` (the words on
+  screen), `links/check-links.ts` (opens the pages and saves what was seen),
+  `components/check-state.tsx`. Database: `0134` (`request_link_checks` for "Check now"; `link_report`
+  also gives `check_fails`).
+- **The reader stayed where it is (changes point 1).** `openPage` in `ai-search/fetcher.ts` now gives the
+  page itself, and every other reader uses it too, so there is still one place with the safety rules.
+- **The words** are shorter, to fit the column: Followed link, Nofollow link, User post link, Sponsored
+  link, Name only, no link, No link found, Page not found (missing once), Page gone (missing twice),
+  Didn't open, Check by hand, Checked by hand. "Hidden from Google" is a second line, because it can go
+  with any of them. Press the tag for the reason, the date and the buttons.
+- **Only links to look at** shows the links that need a person. Two buttons there: "The link is there"
+  and "It's gone". "The link is there" ends by itself when a link the checker saw later disappears.
+- **A link through the site's own redirect address counts as nofollow,** never as followed. So does every
+  link on a page that tells Google to follow nothing.
+- **When unsure, it says "Check by hand":** robot checks, sign-in pages, pages that only fill themselves
+  in a browser, files, very long pages, and the sites we never open (Facebook, Instagram, LinkedIn,
+  Pinterest, Quora, Reddit, also through a short link).
+- **Times:** right after saving, a week after going live, then every 30 days for six months. A site with a
+  problem is tried again after two days. Two looks on one day count as one. Clients who left are skipped.
+- **"Check links now"** opens up to 100 shown links, 8 per call. Longer lists are left to the job.
+- The Excel file has the check only with "More columns", so the plain file keeps the client's shape.
+- The bell message for a gone link comes with Phase 9, with the other reminders.
+
+**Tested:** the 15 real links: seven are read and match section 2.3 (one missing page, three with a mark,
+three with only the name), eight say "Check by hand", none wrongly says "followed". Also
+`tests/link-check.test.mjs`, a database test on a local copy, and every screen with sample data.
+**Not tested yet:** a day of checks on the live site. The one live listing today (GoodFirms) refuses
+automatic visits, so it will say "Check by hand".
 
 **Release C.** He can see his sheet in Shockwave, with every link checked.
 

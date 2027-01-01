@@ -1,24 +1,27 @@
 "use server"
 
 import { refresh } from "next/cache"
+import { after } from "next/server"
 import { z } from "zod"
 
 import type { ActionResult } from "@/features/tasks/schemas"
 import { PermissionError, requirePermission } from "@/lib/auth"
 import type { Permission } from "@/lib/roles"
 import type { Json } from "@/lib/supabase/database.types"
+import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { REJECT_REASONS, type RejectReason } from "../constants"
 import { loginSchema } from "../manual/login-schema"
 import { setupProblem } from "../setup"
 import { displayHost, siteKeyOf, type SiteKey } from "../site-key"
 import { weeklyMarks } from "../manual/match"
+import { checkLinks, processLinkChecks } from "./check-links"
 import { checkFields, checkSchema, type PlaceCheck } from "./check-schema"
 import { WEEKLY_POST_TYPES, MAX_WEEKLY_PICK, POST_TYPE_LABELS, type SearchMode } from "./constants"
 import type { Evidence } from "./page-check"
 import { checkPlace } from "./place-check"
 import { getSavedLinkKeys, getWeeklyCatalog } from "./queries"
-import { editLinkSchema, newLinksSchema, type EditLinkInput, type NewLinksInput } from "./schemas"
+import { checkNowSchema, editLinkSchema, newLinksSchema, type CheckNowInput, type EditLinkInput, type NewLinksInput } from "./schemas"
 import { spaceOf, spaceProblem } from "./space"
 
 /**
@@ -416,6 +419,18 @@ export async function addWeeklyLogin(siteId: string, input: z.input<typeof login
 // Link report
 // ---------------------------------------------------------------------------
 
+/** New links are checked right after saving; what this misses, the 15-minute job finds. */
+function checkSoon() {
+  if (!hasSupabaseSecretKey()) return
+  after(async () => {
+    try {
+      await processLinkChecks(createSupabaseAdminClient())
+    } catch (e) {
+      console.error("[link-check] after saving failed", e)
+    }
+  })
+}
+
 /** The links this client already has, to mark duplicates before anything is saved. */
 export async function savedLinkKeys(clientId: string): Promise<ActionResult<string[]>> {
   const denied = await guard("backlinks.weekly")
@@ -454,6 +469,7 @@ export async function addReportLinks(clientId: string, input: NewLinksInput): Pr
   })
   if (error) return { ok: false, error: dbError(error, "Couldn't save the links. Try again.") }
   const r = data as { import_id: string; added: number; duplicates: number[]; refused: { row: number; reason: string }[] }
+  if (r.added) checkSoon()
   return {
     ok: true,
     data: {
@@ -498,6 +514,7 @@ export async function editReportLink(clientId: string, input: EditLinkInput): Pr
     } as Json,
   })
   if (error) return { ok: false, error: dbError(error, "Couldn't save the link. Try again.") }
+  checkSoon()
   refresh()
   return { ok: true }
 }
@@ -520,4 +537,39 @@ export async function markReportLink(
   if (error) return { ok: false, error: dbError(error, "Couldn't save. Try again.") }
   refresh()
   return { ok: true }
+}
+
+/** "I opened it, the link is there": for pages the checker can't read or read wrongly. */
+export async function confirmReportLink(source: "post" | "listing", id: string): Promise<ActionResult> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(id) || !["post", "listing"].includes(source)) return { ok: false, error: "Unknown link." }
+  const supabase = await createSupabaseServerClient()
+  const { error } = await supabase.rpc("decide_link_check", { p_source: source, p_id: id, p_gone: false })
+  if (error) return { ok: false, error: dbError(error, "Couldn't save. Try again.") }
+  refresh()
+  return { ok: true }
+}
+
+/** "Check now" for a few links. A longer list comes in several calls; the page refreshes after the last one. */
+export async function checkReportLinks(clientId: string, input: CheckNowInput): Promise<ActionResult<{ checked: number }>> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  const parsed = checkNowSchema.safeParse(input)
+  if (!isUuid(clientId) || !parsed.success) return { ok: false, error: "Unknown links." }
+  if (!hasSupabaseSecretKey()) return { ok: false, error: "Links can't be checked on this server." }
+  const ids = (source: "post" | "listing") => parsed.data.filter((l) => l.source === source).map((l) => l.id)
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase.rpc("request_link_checks", {
+    p_client_id: clientId,
+    p_posts: ids("post"),
+    p_listings: ids("listing"),
+  })
+  if (error) return { ok: false, error: dbError(error, "Couldn't start the check. Try again.") }
+  try {
+    return { ok: true, data: { checked: await checkLinks(createSupabaseAdminClient(), data) } }
+  } catch (e) {
+    console.error("[link-check] check now failed", e)
+    return { ok: false, error: "Couldn't save what was found. Try again." }
+  }
 }

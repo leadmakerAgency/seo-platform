@@ -308,6 +308,13 @@ export async function getReportLinks(clientId: string, from: string, to: string)
     counted: r.counted,
     onTopic: r.on_topic,
     who: name.get(r.assigned_to ?? r.created_by) ?? null,
+    pageState: r.page_state,
+    linkState: r.link_state,
+    indexable: r.indexable,
+    checkedAt: r.checked_at,
+    checkNote: r.check_note,
+    confirmedAt: r.confirmed_at,
+    checkFails: r.check_fails,
   }))
 }
 

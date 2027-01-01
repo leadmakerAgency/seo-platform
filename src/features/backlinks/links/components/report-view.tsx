@@ -1,12 +1,11 @@
 "use client"
 
-import { ChevronLeft, ChevronRight, Download, ExternalLink, Pencil, Plus, Search, Trash2, Undo2, Unlink, Upload } from "@/components/icons"
+import { ChevronLeft, ChevronRight, Download, ExternalLink, Pencil, Plus, RefreshCw, Search, Trash2, Undo2, Unlink, Upload } from "@/components/icons"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState, useTransition, type ReactNode } from "react"
+import { useEffect, useState, useTransition, type ReactNode } from "react"
 import { toast } from "sonner"
 
-import { StatusTag } from "@/components/common/status"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,8 +26,10 @@ import { cn } from "@/lib/utils"
 import { BacklinksHeader } from "../../components/backlinks-header"
 import { RowMenu, type RowAction } from "../../components/table-parts"
 import { formatPlainDay } from "../../manual/components/bits"
-import { deleteWeeklyPost, markReportLink, undoLinkImport } from "../actions"
+import { checkReportLinks, confirmReportLink, deleteWeeklyPost, markReportLink, undoLinkImport } from "../actions"
+import { checkView } from "../check-view"
 import type { LinkImport } from "../queries"
+import { CHECKS_PER_CALL } from "../schemas"
 import {
   bySheet,
   CLIENT_SHEETS,
@@ -48,12 +49,15 @@ import {
   type SheetKey,
 } from "../sheet"
 import { AddLinksDialog } from "./add-links-dialog"
+import { CheckState, type CheckActions } from "./check-state"
 import { EditLinkDialog } from "./edit-link-dialog"
 
 const VIEW_LABELS: Record<View, string> = { week: "Week", month: "Month", all: "All time" }
 const VIEW_QUERY: Record<View, string> = { week: "", month: "&view=month", all: "&view=all" }
 /** Rows of one section drawn at once; "All time" can hold thousands. */
 const STEP = 200
+/** Links "Check links" opens in one go; longer lists are checked by the job on their own. */
+const CHECK_MAX = 100
 
 type Asking =
   | { what: "delete"; link: ReportLink }
@@ -99,20 +103,38 @@ export function ReportView({
   const [adding, setAdding] = useState<"paste" | "file" | null>(null)
   const [editing, setEditing] = useState<ReportLink | null>(null)
   const [asking, setAsking] = useState<Asking | null>(null)
+  const [needsLook, setNeedsLook] = useState(false)
+  const [checking, setChecking] = useState<{ done: number; of: number } | null>(null)
   const [pending, startTransition] = useTransition()
 
   const live = links.filter((l) => !l.gone)
   const count = (t: SheetKey) => live.filter((l) => l.sheet === t).length
   const types = SHEET_KEYS.filter((t) => CLIENT_SHEETS.includes(t) || t === type || links.some((l) => l.sheet === t))
   const needle = q.trim().toLowerCase()
+  const toLookAt = live.filter((l) => checkView(l).needsLook).length
+  const onlyLook = needsLook && toLookAt > 0
   const shown = links.filter(
     (l) =>
+      (!onlyLook || checkView(l).needsLook) &&
       (type === "all" || l.sheet === type) &&
       (!needle || l.siteName.toLowerCase().includes(needle) || l.url.toLowerCase().includes(needle)),
   )
   const sections = bySheet(shown)
+  const checkable = shown.filter((l) => !l.gone)
   const counted = links.filter((l) => l.counted).length
   const vendor = live.filter((l) => l.madeBy === "vendor").length
+
+  // Links that were just saved are checked in the background; show the answers as they come in.
+  const waiting = live.some((l) => !l.checkedAt)
+  useEffect(() => {
+    if (!waiting) return
+    let left = 8
+    const timer = window.setInterval(() => {
+      if (left-- <= 0) window.clearInterval(timer)
+      else if (document.visibilityState === "visible") router.refresh()
+    }, 15_000)
+    return () => window.clearInterval(timer)
+  }, [waiting, router])
 
   function act(run: () => Promise<{ ok: true } | { ok: false; error: string }>, done: string) {
     startTransition(async () => {
@@ -124,6 +146,36 @@ export function ReportView({
       toast.success(done)
       setAsking(null)
     })
+  }
+
+  /** A few links per call, so each one finishes in time and the count moves. */
+  async function checkNow(list: ReportLink[]) {
+    setChecking({ done: 0, of: list.length })
+    let checked = 0
+    try {
+      for (let at = 0; at < list.length; at += CHECKS_PER_CALL) {
+        const group = list.slice(at, at + CHECKS_PER_CALL).map((l) => ({ source: l.source, id: l.id }))
+        const r = await checkReportLinks(client.id, group)
+        if (!r.ok) {
+          toast.error(r.error)
+          break
+        }
+        checked += r.data.checked
+        setChecking({ done: at + group.length, of: list.length })
+      }
+      if (checked) toast.success(`Checked ${formatNumber(checked)} ${checked === 1 ? "link" : "links"}.`)
+    } catch {
+      toast.error("The check stopped. Try again.")
+    } finally {
+      setChecking(null)
+      router.refresh()
+    }
+  }
+
+  const checkActions: CheckActions = {
+    onCheck: (l) => void checkNow([l]),
+    onSeen: (l) => act(() => confirmReportLink(l.source, l.id), "Saved. The link is there."),
+    onGone: (l) => setAsking({ what: "gone", link: l }),
   }
 
   async function exportFile(kind: "xlsx" | "csv") {
@@ -154,10 +206,12 @@ export function ReportView({
           icon: ExternalLink,
           run: () => router.push(`${base}?mode=manual&stage=live&sheet=${l.id}`),
         },
+        { label: "Check now", icon: RefreshCw, run: () => void checkNow([l]) },
         { label: "The link is gone", icon: Unlink, run: () => setAsking({ what: "gone", link: l }) },
       ]
     return [
       { label: "Edit", icon: Pencil, run: () => setEditing(l) },
+      ...(l.gone ? [] : [{ label: "Check now", icon: RefreshCw, run: () => void checkNow([l]) }]),
       l.gone
         ? {
             label: "It's live again",
@@ -297,6 +351,27 @@ export function ReportView({
               <Checkbox checked={more} onCheckedChange={(v) => setMore(v === true)} />
               More columns
             </label>
+            {toLookAt > 0 && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <Checkbox checked={onlyLook} onCheckedChange={(v) => setNeedsLook(v === true)} />
+                Only links to look at
+                <span className="text-xs text-muted-foreground tabular-nums">{formatNumber(toLookAt)}</span>
+              </label>
+            )}
+            {canWork && checkable.length > 0 && checkable.length <= CHECK_MAX && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-auto"
+                disabled={checking !== null || pending}
+                onClick={() => void checkNow(checkable)}
+              >
+                <RefreshCw className={cn(checking && "animate-spin")} />
+                {checking
+                  ? `Checking ${formatNumber(checking.done)} of ${formatNumber(checking.of)}`
+                  : `Check ${formatNumber(checkable.length)} ${checkable.length === 1 ? "link" : "links"} now`}
+              </Button>
+            )}
             {capped && (
               <p className="text-[13px] text-warning">Only the first {formatNumber(links.length)} links are shown. Pick a month to see the rest.</p>
             )}
@@ -327,7 +402,11 @@ export function ReportView({
           </div>
         ) : sections.length === 0 ? (
           <p className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">
-            {needle ? `No link matches “${q.trim()}” here.` : `No ${SHEET_LABELS[type as SheetKey]} links in this period.`}
+            {needle
+              ? `No link matches “${q.trim()}” here.`
+              : onlyLook
+                ? "Nothing to look at for this type."
+                : `No ${SHEET_LABELS[type as SheetKey]} links in this period.`}
           </p>
         ) : (
           sections.map((s) => (
@@ -339,7 +418,8 @@ export function ReportView({
               title={sheetTitle(s.sheet, site)}
               more={more}
               menu={canWork ? actionsFor : null}
-              disabled={pending}
+              check={canWork ? checkActions : null}
+              disabled={pending || checking !== null}
             />
           ))
         )}
@@ -415,6 +495,7 @@ function Section({
   title,
   more,
   menu,
+  check,
   disabled,
 }: {
   sheet: SheetKey
@@ -422,6 +503,7 @@ function Section({
   title: string
   more: boolean
   menu: ((l: ReportLink) => RowAction[]) | null
+  check: CheckActions | null
   disabled: boolean
 }) {
   const [limit, setLimit] = useState(STEP)
@@ -430,7 +512,7 @@ function Section({
     <div className="overflow-hidden rounded-lg border bg-card">
       <h3 className="bg-tab-active px-4 py-2 text-center text-sm font-semibold text-tab-active-foreground">{title}</h3>
       <div className="overflow-x-auto">
-        <table className={cn("w-full table-fixed text-sm", more && "min-w-[1040px]")}>
+        <table className={cn("w-full table-fixed text-sm", more && "min-w-[1080px]")}>
           <thead className="border-b bg-muted text-xs text-muted-foreground">
             <tr>
               <th className={cn(th, "w-14")}>S.No</th>
@@ -444,7 +526,7 @@ function Section({
                   <th className={cn(th, "w-28")}>Relevance</th>
                 </>
               )}
-              <th className={cn(th, "hidden w-34 @2xl:table-cell", more && "table-cell")}>Check</th>
+              <th className={cn(th, "hidden w-44 @2xl:table-cell", more && "table-cell")}>Check</th>
               {menu && (
                 <th className="w-12">
                   <span className="sr-only">Actions</span>
@@ -471,7 +553,7 @@ function Section({
                     {l.url}
                   </a>
                   <span className={cn("mt-1 block @2xl:hidden", more && "hidden")}>
-                    <CheckState gone={l.gone} />
+                    <CheckState link={l} actions={check} disabled={disabled} />
                   </span>
                 </td>
                 {more && (
@@ -487,7 +569,7 @@ function Section({
                   </>
                 )}
                 <td className={cn("hidden px-3 py-2.5 @2xl:table-cell", more && "table-cell")}>
-                  <CheckState gone={l.gone} />
+                  <CheckState link={l} actions={check} disabled={disabled} />
                 </td>
                 {menu && (
                   <td className="px-1 py-1.5 text-right">
@@ -507,15 +589,6 @@ function Section({
         </div>
       )}
     </div>
-  )
-}
-
-/** The link checker (Phase 7) fills this in; until then a person can only say a link is gone. */
-function CheckState({ gone }: { gone: boolean }) {
-  return gone ? (
-    <StatusTag tone="danger">Gone</StatusTag>
-  ) : (
-    <span className="text-[13px] text-muted-foreground">Not checked yet</span>
   )
 }
 

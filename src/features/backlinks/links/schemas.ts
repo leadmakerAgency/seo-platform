@@ -47,3 +47,11 @@ export const editLinkSchema = z.object({
   title: z.string().trim().max(300, "Keep it under 300 characters."),
 })
 export type EditLinkInput = z.input<typeof editLinkSchema>
+
+/** "Check now" opens this many pages in one call, so it always finishes in time. */
+export const CHECKS_PER_CALL = 8
+export const checkNowSchema = z
+  .array(z.object({ source: z.enum(["post", "listing"]), id: z.uuid() }))
+  .min(1)
+  .max(CHECKS_PER_CALL)
+export type CheckNowInput = z.input<typeof checkNowSchema>
