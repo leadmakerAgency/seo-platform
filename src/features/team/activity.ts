@@ -402,6 +402,10 @@ export function describeActivity(entry: ActivityLike): string {
       return `moved ${str(m.site) || "a site"} to the ${m.to === "weekly" ? "weekly" : "one-time"} backlinks`
     case "backlink.weekly_live":
       return `saved a live weekly link on ${str(m.site) || "a site"}`
+    case "backlink.week_planned": {
+      const n = Number(m.posts) || 0
+      return `planned ${n} weekly backlink post${n === 1 ? "" : "s"}`
+    }
     case "backlink.weekly_deleted":
       return `deleted a weekly backlink post for ${str(m.site) || "a site"}`
     case "backlink.links_added": {

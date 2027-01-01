@@ -1,65 +1,56 @@
 "use client"
 
-import { ArrowUpRight, Check, Trash2, TriangleAlert } from "@/components/icons"
+import { TriangleAlert } from "@/components/icons"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 
-import { StatusTag } from "@/components/common/status"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
-import { CopyButton } from "../../manual/components/bits"
-import { LoginSection } from "../../manual/components/login-section"
 import { PAID_LINK_RULE } from "../../manual/components/outreach-panel"
-import type { LoginOption, MemberOption } from "../../manual/queries"
-import { addWeeklyLogin, deleteWeeklyPost, linkWeeklyLogin, saveWeeklyPost } from "../actions"
+import type { MemberOption } from "../../manual/queries"
+import { saveWeeklyPost } from "../actions"
 import {
-  POST_STATUS_META,
   POST_TYPE_LABELS,
   relevanceBand,
   WEEKLY_POST_TYPES,
-  type PostStatus,
   type PostType,
 } from "../constants"
+import { whatToPost, type SharePage } from "../plan"
 import type { WeeklyPost, WeeklySite } from "../queries"
 import { timingWarnings, weekLabel } from "../week"
 
 const NONE = "__none"
 
-/** One line of the week: the site's rules and login, the text, and one box for the live link. */
+/** What a line of the week is: the site, the kind of post, who does it and what it shares. The work itself is WorkSheet. */
 export function PostSheet({
-  open,
   post: p,
   clientId,
   week,
-  today,
   posts,
   sites,
-  logins,
+  pages,
   members,
   memberId,
   website,
-  canWork,
-  onCreated,
+  onSaved,
   onClose,
 }: {
-  open: boolean
   /** Null: a new line. */
   post: WeeklyPost | null
   clientId: string
   week: string
-  today: string
   posts: WeeklyPost[]
   sites: WeeklySite[]
-  logins: LoginOption[]
+  pages: SharePage[]
   members: MemberOption[]
   memberId: string
   website: string | null
-  canWork: boolean
-  onCreated: (id: string) => void
+  /** Opens the line to work on it. */
+  onSaved: (id: string) => void
   onClose: () => void
 }) {
   const [f, setF] = useState({
@@ -67,18 +58,15 @@ export function PostSheet({
     type: (p?.type ?? "") as PostType | "",
     title: p?.title ?? "",
     brief: p?.brief ?? "",
-    draft: p?.draft ?? "",
+    articleId: p?.articleId ?? null,
+    mediaId: p?.mediaId ?? null,
     targetUrl: p ? (p.targetUrl ?? "") : (website ?? ""),
-    anchor: p?.anchor ?? "",
     assignedTo: p ? (p.assignedTo?.id ?? NONE) : members.some((m) => m.id === memberId) ? memberId : NONE,
     dueOn: p?.dueOn ?? "",
-    liveUrl: p?.liveUrl ?? "",
-    liveOn: p?.liveOn ?? "",
     cost: p?.costUsd == null ? "" : String(p.costUsd),
     notes: p?.notes ?? "",
   })
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({})
-  const [removing, setRemoving] = useState(false)
   const [pending, startTransition] = useTransition()
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }))
 
@@ -97,7 +85,22 @@ export function PostSheet({
     set({ siteId: id, type: keep ? f.type : (next?.postTypes[0] ?? "") })
   }
 
-  function save(status: PostStatus, message: string, close = false) {
+  /** Sharing another page also fills in what to post, unless someone wrote that by hand. */
+  function share(at: string) {
+    const page = pages[Number(at)]
+    if (!page) return
+    const type = f.type || "blog_sharing"
+    const old = pages.find((x) => x.url === f.targetUrl)
+    const ours = !f.title.trim() || (old && f.title === whatToPost(type, old.title))
+    set({
+      articleId: page.articleId,
+      targetUrl: page.url,
+      ...(type === "image_sharing" && page.imageId ? { mediaId: page.imageId } : {}),
+      ...(ours ? { title: whatToPost(type, page.title) } : {}),
+    })
+  }
+
+  function save() {
     if (f.cost.trim() !== "" && !Number.isFinite(Number(f.cost))) {
       setErrors({ costUsd: "Use a number." })
       return
@@ -105,73 +108,36 @@ export function PostSheet({
     setErrors({})
     startTransition(async () => {
       const r = await saveWeeklyPost(clientId, {
-        id: p?.id,
-        siteId: f.siteId || null,
-        type: f.type,
-        weekStart: week,
-        status,
+        ...(p ? { id: p.id } : { weekStart: week, status: "planned" as const }),
+        ...(f.siteId ? { siteId: f.siteId } : {}),
+        ...(f.type ? { type: f.type } : {}),
         title: f.title,
         brief: f.brief,
-        draft: f.draft,
+        articleId: f.articleId,
+        mediaId: f.mediaId,
         targetUrl: f.targetUrl,
-        anchor: f.anchor,
         assignedTo: f.assignedTo === NONE ? null : f.assignedTo,
         dueOn: f.dueOn,
-        liveUrl: f.liveUrl,
-        liveOn: status === "live" || status === "gone" ? f.liveOn : "",
         costUsd: f.cost.trim() === "" ? null : Number(f.cost),
         notes: f.notes,
       })
       if (!r.ok) {
-        // A refused live link comes back without a field name.
-        setErrors(r.fieldErrors ?? (/link/i.test(r.error) ? { liveUrl: r.error } : { form: r.error }))
+        setErrors(r.fieldErrors ?? { form: r.error })
         return
       }
-      toast.success(message)
-      if (close) onClose()
-      else if (!p) onCreated(r.data.id)
+      toast.success(p ? "Saved." : "Added to the week.")
+      onSaved(r.data.id)
     })
   }
 
-  function remove() {
-    if (!p) return
-    startTransition(async () => {
-      const r = await deleteWeeklyPost(p.id)
-      if (!r.ok) {
-        toast.error(r.error)
-        return
-      }
-      toast.success("Deleted.")
-      onClose()
-    })
-  }
-
-  const status: PostStatus = p?.status ?? "planned"
   const relevance = relevanceBand(site?.topicFit ?? null)
+  const shared = pages.findIndex((x) => x.url === f.targetUrl)
   return (
-    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full gap-0 sm:max-w-xl">
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
         <SheetHeader className="border-b">
-          {p && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <StatusTag tone={POST_STATUS_META[p.status].tone}>{POST_STATUS_META[p.status].label}</StatusTag>
-              {p.counted && <span className="text-xs text-muted-foreground">Counts for this client&apos;s month</span>}
-            </div>
-          )}
-          <SheetTitle className="text-lg">{p ? p.siteName : "Add a line"}</SheetTitle>
-          <SheetDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Week of {weekLabel(week)}</span>
-            {site && (
-              <a
-                href={site.url}
-                target="_blank"
-                rel="noopener noreferrer nofollow"
-                className="inline-flex items-center gap-1 text-brand hover:underline"
-              >
-                Open the site <ArrowUpRight className="size-3.5" aria-hidden />
-              </a>
-            )}
-          </SheetDescription>
+          <SheetTitle className="text-lg">{p ? `Edit: ${p.siteName}` : "Add a line"}</SheetTitle>
+          <SheetDescription>Week of {weekLabel(week)}</SheetDescription>
         </SheetHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4 text-sm">
@@ -179,7 +145,7 @@ export function PostSheet({
             <div className="grid gap-4 sm:grid-cols-2">
               <Field data-invalid={Boolean(errors.siteId) || undefined}>
                 <FieldLabel htmlFor="post-site">Site</FieldLabel>
-                <Select value={f.siteId} onValueChange={pickSite} disabled={!canWork || done}>
+                <Select value={f.siteId} onValueChange={pickSite} disabled={done}>
                   <SelectTrigger id="post-site" className="w-full">
                     <SelectValue placeholder={p ? p.siteName : "Pick one of My sites"} />
                   </SelectTrigger>
@@ -199,7 +165,7 @@ export function PostSheet({
               </Field>
               <Field data-invalid={Boolean(errors.type) || undefined}>
                 <FieldLabel htmlFor="post-type">Type</FieldLabel>
-                <Select value={f.type} onValueChange={(v) => set({ type: v as PostType })} disabled={!canWork}>
+                <Select value={f.type} onValueChange={(v) => set({ type: v as PostType })}>
                   <SelectTrigger id="post-type" className="w-full">
                     <SelectValue placeholder="What kind of post" />
                   </SelectTrigger>
@@ -215,7 +181,7 @@ export function PostSheet({
               </Field>
               <Field>
                 <FieldLabel htmlFor="post-who">Who</FieldLabel>
-                <Select value={f.assignedTo} onValueChange={(v) => set({ assignedTo: v })} disabled={!canWork}>
+                <Select value={f.assignedTo} onValueChange={(v) => set({ assignedTo: v })}>
                   <SelectTrigger id="post-who" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -236,7 +202,6 @@ export function PostSheet({
                   type="date"
                   value={f.dueOn}
                   onChange={(e) => set({ dueOn: e.target.value })}
-                  disabled={!canWork}
                 />
                 {errors.dueOn && <FieldError>{errors.dueOn}</FieldError>}
               </Field>
@@ -257,101 +222,54 @@ export function PostSheet({
                 maxLength={300}
                 onChange={(e) => set({ title: e.target.value })}
                 placeholder="Answer: how long until turmeric soap shows results?"
-                disabled={!canWork}
               />
               {errors.title && <FieldError>{errors.title}</FieldError>}
             </Field>
             <Field data-invalid={Boolean(errors.brief) || undefined}>
-              <FieldLabel htmlFor="post-brief">Instructions (optional)</FieldLabel>
+              <FieldLabel htmlFor="post-brief">
+                {f.type === "qa_submission" ? "The question to answer (or paste it later)" : "Instructions (optional)"}
+              </FieldLabel>
               <Textarea
                 id="post-brief"
                 value={f.brief}
                 rows={2}
                 maxLength={1000}
                 onChange={(e) => set({ brief: e.target.value })}
-                placeholder="What to say, what to avoid"
-                disabled={!canWork}
+                placeholder={f.type === "qa_submission" ? "A real question from the site" : "What to say, what to avoid"}
               />
               {errors.brief && <FieldError>{errors.brief}</FieldError>}
             </Field>
           </section>
 
-          {site && (site.rulesNote || site.rulesUrl || site.howTo || site.warnings) && (
-            <section className="flex flex-col gap-1.5" aria-label="The site's rules">
-              <h3 className="font-semibold">Rules and how to post</h3>
-              {site.rulesNote && <p>{site.rulesNote}</p>}
-              {site.howTo && <p className="whitespace-pre-line text-muted-foreground">{site.howTo}</p>}
-              {site.warnings && <p className="text-warning">{site.warnings}</p>}
-              {site.rulesUrl && (
-                <a
-                  href={site.rulesUrl}
-                  target="_blank"
-                  rel="noopener noreferrer nofollow"
-                  className="w-fit text-brand hover:underline"
-                >
-                  Read the site&apos;s rules
-                </a>
-              )}
-            </section>
-          )}
-
-          {site && p && (
-            <LoginSection
-              key={site.id}
-              current={site.login}
-              logins={logins}
-              canWork={canWork}
-              siteName={site.name}
-              siteUrl={site.url}
-              onLink={(id) => linkWeeklyLogin(clientId, site.id, id)}
-              onAdd={(login) => addWeeklyLogin(site.id, login)}
-            />
-          )}
-
-          <section className="flex flex-col gap-4" aria-label="The text">
-            <Field data-invalid={Boolean(errors.draft) || undefined}>
-              <FieldLabel htmlFor="post-draft" className="justify-between">
-                Text <CopyButton value={f.draft} label="the text" />
-              </FieldLabel>
-              <Textarea
-                id="post-draft"
-                value={f.draft}
-                rows={p ? 7 : 3}
-                maxLength={8000}
-                onChange={(e) => set({ draft: e.target.value })}
-                disabled={!canWork}
-              />
-              {errors.draft ? (
-                <FieldError>{errors.draft}</FieldError>
-              ) : (
-                <FieldDescription>
-                  Write it new for each site, as someone from the business. No promises about results or prices.
-                </FieldDescription>
-              )}
-            </Field>
+          <section className="flex flex-col gap-4" aria-label="What it shares">
+            {pages.length > 0 && (
+              <Field>
+                <FieldLabel htmlFor="post-share">Article to share</FieldLabel>
+                <Select value={shared < 0 ? "" : String(shared)} onValueChange={share}>
+                  <SelectTrigger id="post-share" className="w-full">
+                    <SelectValue placeholder="Pick one, or use another page below" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {pages.map((x, i) => (
+                      <SelectItem key={x.url} value={String(i)}>
+                        {x.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
             <Field data-invalid={Boolean(errors.targetUrl) || undefined}>
-              <FieldLabel htmlFor="post-target" className="justify-between">
-                Page to link to <CopyButton value={f.targetUrl} label="the page address" />
-              </FieldLabel>
+              <FieldLabel htmlFor="post-target">Page to link to</FieldLabel>
               <Input
                 id="post-target"
                 value={f.targetUrl}
-                onChange={(e) => set({ targetUrl: e.target.value })}
+                onChange={(e) =>
+                  set({ targetUrl: e.target.value, articleId: pages.find((x) => x.url === e.target.value)?.articleId ?? null })
+                }
                 placeholder="https://"
-                disabled={!canWork}
               />
               {errors.targetUrl && <FieldError>{errors.targetUrl}</FieldError>}
-            </Field>
-            <Field data-invalid={Boolean(errors.anchor) || undefined}>
-              <FieldLabel htmlFor="post-anchor">Words to link (optional)</FieldLabel>
-              <Input
-                id="post-anchor"
-                value={f.anchor}
-                maxLength={200}
-                onChange={(e) => set({ anchor: e.target.value })}
-                disabled={!canWork}
-              />
-              {errors.anchor && <FieldError>{errors.anchor}</FieldError>}
             </Field>
             <Field data-invalid={Boolean(errors.costUsd) || undefined}>
               <FieldLabel htmlFor="post-cost">Cost paid in USD (optional)</FieldLabel>
@@ -361,7 +279,6 @@ export function PostSheet({
                 value={f.cost}
                 onChange={(e) => set({ cost: e.target.value })}
                 className="sm:w-40"
-                disabled={!canWork}
               />
               {errors.costUsd && <FieldError>{errors.costUsd}</FieldError>}
               {Number(f.cost) > 0 && <FieldDescription className="text-warning">{PAID_LINK_RULE}</FieldDescription>}
@@ -375,110 +292,22 @@ export function PostSheet({
                 maxLength={2000}
                 onChange={(e) => set({ notes: e.target.value })}
                 placeholder="Never put passwords here."
-                disabled={!canWork}
               />
               {errors.notes && <FieldError>{errors.notes}</FieldError>}
             </Field>
           </section>
 
-          {p && (
-            <section className="flex flex-col gap-3 rounded-lg border bg-brand-soft p-4" aria-label="The live link">
-              <Field data-invalid={Boolean(errors.liveUrl) || undefined}>
-                <FieldLabel htmlFor="post-live">{done ? "Live link" : "Paste the live link"}</FieldLabel>
-                <Input
-                  id="post-live"
-                  value={f.liveUrl}
-                  onChange={(e) => set({ liveUrl: e.target.value })}
-                  placeholder="The address of the post itself"
-                  className="bg-card"
-                  disabled={!canWork}
-                />
-                {errors.liveUrl && <FieldError>{errors.liveUrl}</FieldError>}
-              </Field>
-              {done && (
-                <Field data-invalid={Boolean(errors.liveOn) || undefined}>
-                  <FieldLabel htmlFor="post-live-on">Live on</FieldLabel>
-                  <Input
-                    id="post-live-on"
-                    type="date"
-                    max={today}
-                    value={f.liveOn}
-                    onChange={(e) => set({ liveOn: e.target.value })}
-                    className="bg-card sm:w-44"
-                    disabled={!canWork}
-                  />
-                  {errors.liveOn && <FieldError>{errors.liveOn}</FieldError>}
-                </Field>
-              )}
-              {canWork && p.status !== "live" && (
-                <Button
-                  className="self-start"
-                  onClick={() => save("live", "Live. It counts for the month.", true)}
-                  disabled={pending || !f.liveUrl.trim()}
-                >
-                  <Check /> Mark as live
-                </Button>
-              )}
-              {canWork && p.status === "live" && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="self-start"
-                  onClick={() => save("gone", "Marked as gone.")}
-                  disabled={pending}
-                >
-                  The link is gone
-                </Button>
-              )}
-            </section>
-          )}
           {errors.form && <p className="text-danger">{errors.form}</p>}
         </div>
 
-        {canWork && (
-          <SheetFooter className="flex-row flex-wrap items-center gap-2 border-t">
-            <Button onClick={() => save(status, p ? "Saved." : "Added to the week.")} disabled={pending}>
-              {pending ? "Saving…" : p ? "Save" : "Add to the week"}
-            </Button>
-            {p?.status === "planned" && (
-              <Button variant="outline" onClick={() => save("doing", "Started.")} disabled={pending}>
-                Start
-              </Button>
-            )}
-            {p && (p.status === "planned" || p.status === "doing") && (
-              <Button variant="ghost" onClick={() => save("skipped", "Skipped.", true)} disabled={pending}>
-                Skip
-              </Button>
-            )}
-            {p?.status === "skipped" && (
-              <Button variant="outline" onClick={() => save("planned", "Back on the list.")} disabled={pending}>
-                Plan it again
-              </Button>
-            )}
-            {p &&
-              (removing ? (
-                <span className="ml-auto flex items-center gap-2">
-                  <span className="text-[13px]">{p.counted ? "Delete it? It stops counting." : "Delete it?"}</span>
-                  <Button size="sm" variant="destructive" onClick={remove} disabled={pending}>
-                    Delete
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setRemoving(false)}>
-                    Keep
-                  </Button>
-                </span>
-              ) : (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="ml-auto"
-                  onClick={() => setRemoving(true)}
-                  aria-label="Delete this line"
-                >
-                  <Trash2 />
-                </Button>
-              ))}
-          </SheetFooter>
-        )}
+        <SheetFooter className="flex-row items-center gap-2 border-t">
+          <Button onClick={save} disabled={pending}>
+            {pending ? "Saving…" : p ? "Save" : "Add to the week"}
+          </Button>
+          <Button variant="ghost" onClick={onClose} disabled={pending}>
+            Cancel
+          </Button>
+        </SheetFooter>
       </SheetContent>
     </Sheet>
   )

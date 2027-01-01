@@ -2434,6 +2434,7 @@ export type Database = {
           client_id: string
           confirmed_at: string | null
           confirmed_by: string | null
+          content_target_id: string | null
           cost_usd: number | null
           counted: boolean
           created_at: string
@@ -2441,6 +2442,7 @@ export type Database = {
           directory_id: string | null
           draft: string | null
           draft_by: string | null
+          draft_note: string | null
           due_on: string | null
           final_url: string | null
           id: string
@@ -2451,6 +2453,7 @@ export type Database = {
           live_on: string | null
           live_url: string | null
           made_by: string
+          media_id: string | null
           next_check_at: string | null
           notes: string | null
           page_state: Database["public"]["Enums"]["link_page_state"] | null
@@ -2476,6 +2479,7 @@ export type Database = {
           client_id: string
           confirmed_at?: string | null
           confirmed_by?: string | null
+          content_target_id?: string | null
           cost_usd?: number | null
           counted?: boolean
           created_at?: string
@@ -2483,6 +2487,7 @@ export type Database = {
           directory_id?: string | null
           draft?: string | null
           draft_by?: string | null
+          draft_note?: string | null
           due_on?: string | null
           final_url?: string | null
           id?: string
@@ -2493,6 +2498,7 @@ export type Database = {
           live_on?: string | null
           live_url?: string | null
           made_by?: string
+          media_id?: string | null
           next_check_at?: string | null
           notes?: string | null
           page_state?: Database["public"]["Enums"]["link_page_state"] | null
@@ -2517,6 +2523,7 @@ export type Database = {
           client_id?: string
           confirmed_at?: string | null
           confirmed_by?: string | null
+          content_target_id?: string | null
           cost_usd?: number | null
           counted?: boolean
           created_at?: string
@@ -2524,6 +2531,7 @@ export type Database = {
           directory_id?: string | null
           draft?: string | null
           draft_by?: string | null
+          draft_note?: string | null
           due_on?: string | null
           final_url?: string | null
           id?: string
@@ -2534,6 +2542,7 @@ export type Database = {
           live_on?: string | null
           live_url?: string | null
           made_by?: string
+          media_id?: string | null
           next_check_at?: string | null
           notes?: string | null
           page_state?: Database["public"]["Enums"]["link_page_state"] | null
@@ -2577,6 +2586,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "backlink_posts_content_target_id_fkey"
+            columns: ["content_target_id"]
+            isOneToOne: false
+            referencedRelation: "content_post_targets"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "backlink_posts_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
@@ -2595,6 +2611,13 @@ export type Database = {
             columns: ["import_id"]
             isOneToOne: false
             referencedRelation: "backlink_link_imports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_posts_media_id_fkey"
+            columns: ["media_id"]
+            isOneToOne: false
+            referencedRelation: "content_media"
             referencedColumns: ["id"]
           },
           {
@@ -9847,6 +9870,7 @@ export type Database = {
         Returns: Json
       }
       add_manual_site: { Args: { p: Json; p_client_id: string }; Returns: Json }
+      add_pin_link: { Args: { p_target_id: string }; Returns: string }
       add_post_site_login: {
         Args: {
           p_has_2fa: boolean
@@ -10641,6 +10665,10 @@ export type Database = {
       pick_catalog_sites: {
         Args: { p_catalog_ids: string[]; p_client_id: string }
         Returns: Json
+      }
+      plan_backlink_week: {
+        Args: { p_client_id: string; p_lines: Json; p_week: string }
+        Returns: number
       }
       portal_attach_file: {
         Args: {

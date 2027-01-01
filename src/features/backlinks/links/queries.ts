@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server"
 import type { RejectReason } from "../constants"
 import { displayHost } from "../site-key"
 import { countryName } from "@/lib/countries"
+import { agencyToday } from "@/lib/dates"
 import { snapshotOf } from "../brief"
 import { forTab, matchCatalog, matchContext, weeklyOrder, type Match, type MatchContext } from "../manual/match"
 import { getCatalog, type LoginOption, type MemberOption } from "../manual/queries"
@@ -11,6 +12,7 @@ import { targetOf } from "../setup"
 import type { LinksKind, PostSiteStatus, PostStatus, PostType, SearchMode } from "./constants"
 import type { Evidence } from "./page-check"
 import type { ReportLink } from "./sheet"
+import type { SharePage } from "./plan"
 import { liveLinkKey } from "./url"
 
 /** Reads for the One-time and Weekly tabs. Everything goes through RLS (VAs see only their clients). */
@@ -132,6 +134,11 @@ export type WeeklyPost = {
   title: string | null
   brief: string | null
   draft: string | null
+  /** What to look at in an AI text before posting, until someone ticks it off. */
+  draftNotes: string[]
+  /** The article it shares, and the image to post (from the client's library). */
+  articleId: string | null
+  mediaId: string | null
   targetUrl: string | null
   anchor: string | null
   assignedTo: { id: string; name: string } | null
@@ -150,7 +157,7 @@ export async function getWeeklyPosts(clientId: string): Promise<WeeklyPost[]> {
   const { data, error } = await supabase
     .from("backlink_posts")
     .select(
-      "id, post_site_id, site_name, type, status, week_start, title, brief, draft, target_url, anchor, due_on, live_url, live_on, counted, cost_usd, notes, assignee:team_members!backlink_posts_assigned_to_fkey(id, full_name, email)",
+      "id, post_site_id, site_name, type, status, week_start, title, brief, draft, draft_note, article_id, media_id, target_url, anchor, due_on, live_url, live_on, counted, cost_usd, notes, assignee:team_members!backlink_posts_assigned_to_fkey(id, full_name, email)",
     )
     .eq("client_id", clientId)
     .order("week_start", { ascending: false })
@@ -167,6 +174,9 @@ export async function getWeeklyPosts(clientId: string): Promise<WeeklyPost[]> {
     title: r.title,
     brief: r.brief,
     draft: r.draft,
+    draftNotes: r.draft_note?.split("\n").filter(Boolean) ?? [],
+    articleId: r.article_id,
+    mediaId: r.media_id,
     targetUrl: r.target_url,
     anchor: r.anchor,
     assignedTo: r.assignee && { id: r.assignee.id, name: r.assignee.full_name?.trim() || r.assignee.email },
@@ -185,9 +195,11 @@ export async function getWeeklyWorkOptions(clientId: string): Promise<{
   website: string | null
   logins: LoginOption[]
   members: MemberOption[]
+  /** VAs with a task for this client, the latest first: who a planned week goes to. */
+  workers: string[]
 }> {
   const supabase = await createSupabaseServerClient()
-  const [{ data: c }, { data: logins }, { data: members }] = await Promise.all([
+  const [{ data: c }, { data: logins }, { data: members }, { data: tasks }] = await Promise.all([
     supabase.from("clients").select("website, weekly_links_target").eq("id", clientId).single(),
     supabase.from("client_logins").select("id, site_name, site_url, username, has_2fa").eq("client_id", clientId).order("site_name"),
     supabase
@@ -196,13 +208,102 @@ export async function getWeeklyWorkOptions(clientId: string): Promise<{
       .eq("status", "active")
       .in("role", ["admin", "manager", "va"])
       .order("full_name"),
+    supabase
+      .from("task_clients")
+      .select("task:tasks!inner(assignee_id, created_at)")
+      .eq("client_id", clientId)
+      .not("task.assignee_id", "is", null)
+      .limit(200),
   ])
+  const vas = new Set((members ?? []).filter((m) => m.role === "va").map((m) => m.id))
+  const workers = (tasks ?? [])
+    .map((t) => t.task)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .flatMap((t) => (t.assignee_id && vas.has(t.assignee_id) ? [t.assignee_id] : []))
   return {
     target: c?.weekly_links_target ?? 0,
     website: c?.website ?? null,
     logins: (logins ?? []).map((l) => ({ id: l.id, siteName: l.site_name, siteUrl: l.site_url, username: l.username, has2fa: l.has_2fa })),
     members: (members ?? []).map((m) => ({ id: m.id, name: m.full_name?.trim() || m.email, role: m.role })),
+    workers: [...new Set(workers)],
   }
+}
+
+const SHARE_PAGES = 150
+
+/** What the client has to share, the newest first: articles published from Content, then the other posts on the site. */
+export async function getSharePages(clientId: string): Promise<SharePage[]> {
+  const supabase = await createSupabaseServerClient()
+  const [articles, posts] = await Promise.all([
+    supabase
+      .from("content_articles")
+      .select("id, title, live_url, wp_url, featured_media_id")
+      .eq("client_id", clientId)
+      .eq("status", "published")
+      .is("removed_at", null)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .limit(SHARE_PAGES),
+    supabase
+      .from("site_pages")
+      .select("url, h1, seo_title")
+      .eq("client_id", clientId)
+      .eq("kind", "post")
+      .eq("state", "ok")
+      .eq("noindex", false)
+      .is("hidden_at", null)
+      .order("first_seen_at", { ascending: false })
+      .order("url")
+      .limit(SHARE_PAGES),
+  ])
+  if (articles.error) throw new Error(articles.error.message)
+  if (posts.error) throw new Error(posts.error.message)
+  const out: SharePage[] = []
+  const seen = new Set<string>()
+  const add = (p: SharePage) => {
+    const key = liveLinkKey(p.url)
+    if (!key || !p.title.trim() || seen.has(key)) return
+    seen.add(key)
+    out.push(p)
+  }
+  for (const a of articles.data) {
+    const url = a.live_url ?? a.wp_url
+    if (url) add({ articleId: a.id, url, title: a.title, imageId: a.featured_media_id })
+  }
+  for (const p of posts.data) add({ articleId: null, url: p.url, title: p.h1 ?? p.seo_title ?? "", imageId: null })
+  return out.slice(0, SHARE_PAGES)
+}
+
+export type PinToAdd = { id: string; title: string; url: string; link: string; publishedOn: string }
+
+/**
+ * Pins that Content published in the last 60 days with a link to the client's site, and that aren't
+ * in the report yet. `known` holds the addresses already saved, so a Pin pasted by hand isn't offered.
+ */
+export async function getPinsToAdd(clientId: string, website: string | null, known: Set<string>): Promise<PinToAdd[]> {
+  const own = liveLinkKey(website)?.split(/[/?]/)[0]
+  if (!own) return []
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase
+    .from("content_post_targets")
+    .select("id, platform_post_url, published_at, settings, post:content_posts!inner(title, content), saved:backlink_posts(id)")
+    .eq("client_id", clientId)
+    .eq("platform", "pinterest")
+    .eq("status", "published")
+    .not("platform_post_url", "is", null)
+    .gte("published_at", new Date(Date.now() - 60 * 86_400_000).toISOString())
+    .order("published_at", { ascending: false })
+    .limit(50)
+  if (error) throw new Error(error.message)
+  return data.flatMap((t) => {
+    const s = (t.settings ?? {}) as { link?: unknown; title?: unknown }
+    const link = typeof s.link === "string" ? s.link : ""
+    const host = liveLinkKey(link)?.split(/[/?]/)[0] ?? ""
+    const key = liveLinkKey(t.platform_post_url)
+    if (!key || known.has(key) || t.saved.length > 0 || !t.platform_post_url || !t.published_at) return []
+    if (host !== own && !host.endsWith(`.${own}`)) return []
+    const title = (typeof s.title === "string" && s.title.trim()) || t.post.title?.trim() || t.post.content.replace(/\s+/g, " ").trim()
+    return [{ id: t.id, title: title.slice(0, 120) || "Pin", url: t.platform_post_url, link, publishedOn: agencyToday(new Date(t.published_at)) }]
+  })
 }
 
 /** The catalog's weekly sites, matched to this client's setup, the most related first. */

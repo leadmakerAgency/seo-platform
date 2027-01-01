@@ -264,7 +264,9 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   `review_post_sites` / `save_post_site`, and places move between the tabs only through
   `move_link_kind`. Reddit, Quora and Pinterest are weekly only, always as one topic place
   (`space.ts`). Posts (`backlink_posts`) change only through `save_backlink_post`; the database counts
-  one when it is Live with a new link. Manual → Weekly is where posting happens (`?tab=`). A catalog row's
+  one when it is Live with a new link. "Plan this week" picks lines in `links/plan.ts` and adds them only through
+  `plan_backlink_week`; a Pin from Content comes in only through `add_pin_link`. AI texts come from
+  `links/post-writer.ts`, and what a person must look at is kept in `draft_note`. Manual → Weekly is where posting happens (`?tab=`). A catalog row's
   `cadence` says which tab offers it (`forTab`). The app writes drafts; a person sends and posts.
   **Link report** (`?mode=report`) reads `link_report`; pasted or imported links are saved only through
   `log_backlink_posts` (outside-company links never count). Excel files are read and written in the browser

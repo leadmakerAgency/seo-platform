@@ -4,6 +4,7 @@ import { refresh } from "next/cache"
 import { after } from "next/server"
 import { z } from "zod"
 
+import { getMedia } from "@/features/content/queries"
 import type { ActionResult } from "@/features/tasks/schemas"
 import { PermissionError, requirePermission } from "@/lib/auth"
 import type { Permission } from "@/lib/roles"
@@ -20,9 +21,13 @@ import { checkFields, checkSchema, type PlaceCheck } from "./check-schema"
 import { WEEKLY_POST_TYPES, MAX_WEEKLY_PICK, POST_TYPE_LABELS, type SearchMode } from "./constants"
 import type { Evidence } from "./page-check"
 import { checkPlace } from "./place-check"
+import { movedDue } from "./plan"
+import type { Suggestion } from "./post-text"
+import { writePostText } from "./post-writer"
 import { getSavedLinkKeys, getWeeklyCatalog } from "./queries"
 import { checkNowSchema, editLinkSchema, newLinksSchema, type CheckNowInput, type EditLinkInput, type NewLinksInput } from "./schemas"
 import { spaceOf, spaceProblem } from "./space"
+import { weekStart } from "./week"
 
 /**
  * Weekly sites and posts, moving a place between One-time and Weekly, and the Link report. Each action checks its permission
@@ -303,27 +308,65 @@ const url = (max: number) =>
     .refine((s) => s === "" || /^https?:\/\/\S+$/i.test(s), "Use a full link starting with https://")
 const optionalDay = z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date.")])
 
-const postSchema = z.object({
-  id: z.uuid().optional(),
-  siteId: z.uuid("Pick the site.").nullable(),
-  type: z.enum(Object.keys(POST_TYPE_LABELS) as [string, ...string[]], "Pick what kind of post it is."),
-  weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  status: z.enum(["planned", "doing", "live", "gone", "skipped"]),
-  title: z.string().trim().max(300, "Keep it under 300 characters."),
-  brief: z.string().trim().max(1000, "Keep it under 1,000 characters."),
-  draft: z.string().trim().max(8000, "Keep the text under 8,000 characters."),
-  targetUrl: url(1000),
-  anchor: z.string().trim().max(200, "Keep it under 200 characters."),
-  assignedTo: z.uuid().nullable(),
-  dueOn: optionalDay,
-  liveUrl: url(2000),
-  liveOn: optionalDay,
-  costUsd: z.number("Use a number.").min(0, "Can't be negative.").max(100000).nullable(),
-  notes: z.string().trim().max(2000, "Keep the notes under 2,000 characters."),
-})
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date.")
+/** One line of the week. Only the fields sent are changed; a new line needs its site, type and week. */
+const postSchema = z
+  .object({
+    id: z.uuid(),
+    siteId: z.uuid("Pick the site."),
+    type: z.enum(Object.keys(POST_TYPE_LABELS) as [string, ...string[]], "Pick what kind of post it is."),
+    weekStart: day,
+    status: z.enum(["planned", "doing", "live", "gone", "skipped"]),
+    title: z.string().trim().max(300, "Keep it under 300 characters."),
+    brief: z.string().trim().max(1000, "Keep it under 1,000 characters."),
+    draft: z.string().trim().max(8000, "Keep the text under 8,000 characters."),
+    draftBy: z.enum(["ai", "team"]),
+    draftNote: z.string().max(1500),
+    articleId: z.uuid().nullable(),
+    mediaId: z.uuid().nullable(),
+    targetUrl: url(1000),
+    anchor: z.string().trim().max(200, "Keep it under 200 characters."),
+    assignedTo: z.uuid().nullable(),
+    dueOn: optionalDay,
+    liveUrl: url(2000),
+    liveOn: optionalDay,
+    costUsd: z.number("Use a number.").min(0, "Can't be negative.").max(100000).nullable(),
+    notes: z.string().trim().max(2000, "Keep the notes under 2,000 characters."),
+  })
+  .partial()
 export type WeeklyPostInput = z.input<typeof postSchema>
 
-/** One line of the week: a site, what to post, who does it, and in the end its live link. */
+const POST_FIELDS = {
+  id: "id",
+  siteId: "post_site_id",
+  type: "type",
+  weekStart: "week_start",
+  status: "status",
+  title: "title",
+  brief: "brief",
+  draft: "draft",
+  draftBy: "draft_by",
+  draftNote: "draft_note",
+  articleId: "article_id",
+  mediaId: "media_id",
+  targetUrl: "target_url",
+  anchor: "anchor",
+  assignedTo: "assigned_to",
+  dueOn: "due_on",
+  liveUrl: "live_url",
+  liveOn: "live_on",
+  costUsd: "cost_usd",
+  notes: "notes",
+} as const satisfies Record<keyof WeeklyPostInput, string>
+
+const postRow = (v: z.output<typeof postSchema>) =>
+  Object.fromEntries(
+    Object.entries(v)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [POST_FIELDS[key as keyof WeeklyPostInput], value]),
+  )
+
+/** Add or change one line of the week: a site, what to post, its text, who does it, and its live link. */
 export async function saveWeeklyPost(clientId: string, input: WeeklyPostInput): Promise<ActionResult<{ id: string }>> {
   const denied = await guard("backlinks.weekly")
   if (denied) return { ok: false, error: denied }
@@ -331,39 +374,149 @@ export async function saveWeeklyPost(clientId: string, input: WeeklyPostInput): 
   const parsed = postSchema.safeParse(input)
   if (!parsed.success) return formError(parsed.error)
   const v = parsed.data
-  if (!v.id && !v.siteId) return { ok: false, error: "Pick the site.", fieldErrors: { siteId: "Pick the site." } }
-  if (v.status === "live" && !v.liveUrl)
-    return { ok: false, error: "Paste the live link first.", fieldErrors: { liveUrl: "Paste the live link first." } }
   if (!v.id) {
+    if (!v.siteId) return { ok: false, error: "Pick the site.", fieldErrors: { siteId: "Pick the site." } }
+    if (!v.type)
+      return { ok: false, error: "Pick what kind of post it is.", fieldErrors: { type: "Pick what kind of post it is." } }
+    if (!v.weekStart) return { ok: false, error: "Pick the week." }
     const notReady = await setupProblem(clientId)
     if (notReady) return { ok: false, error: notReady }
   }
+  if (v.status === "live" && !v.liveUrl)
+    return { ok: false, error: "Paste the live link first.", fieldErrors: { liveUrl: "Paste the live link first." } }
   const supabase = await createSupabaseServerClient()
-  const { data, error } = await supabase.rpc("save_backlink_post", {
-    p_client_id: clientId,
-    p: {
-      ...(v.id ? { id: v.id } : {}),
-      // An older line may have lost its site; it keeps the name it was saved with.
-      ...(v.siteId ? { post_site_id: v.siteId } : {}),
-      type: v.type,
-      week_start: v.weekStart,
-      status: v.status,
-      title: v.title,
-      brief: v.brief,
-      draft: v.draft,
-      target_url: v.targetUrl,
-      anchor: v.anchor,
-      assigned_to: v.assignedTo,
-      due_on: v.dueOn,
-      live_url: v.liveUrl,
-      live_on: v.liveOn,
-      cost_usd: v.costUsd,
-      notes: v.notes,
-    } as Json,
-  })
+  const { data, error } = await supabase.rpc("save_backlink_post", { p_client_id: clientId, p: postRow(v) as Json })
   if (error) return { ok: false, error: dbError(error, "Couldn't save the post. Try again.") }
   refresh()
   return { ok: true, data: { id: String(data) } }
+}
+
+const planSchema = z
+  .array(
+    postSchema.pick({ siteId: true, type: true, title: true, articleId: true, mediaId: true, targetUrl: true, assignedTo: true, dueOn: true }),
+  )
+  .min(1, "There's nothing to add.")
+  .max(50)
+export type PlanLineInput = z.input<typeof planSchema>[number]
+
+/** "Plan this week": every line at once, or none. The database checks each site and its weekly limit again. */
+export async function planWeeklyPosts(
+  clientId: string,
+  week: string,
+  lines: PlanLineInput[],
+): Promise<ActionResult<{ added: number }>> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  const parsed = planSchema.safeParse(lines)
+  if (!isUuid(clientId) || !day.safeParse(week).success || !parsed.success)
+    return { ok: false, error: "The plan couldn't be read. Reload the page and try again." }
+  const notReady = await setupProblem(clientId)
+  if (notReady) return { ok: false, error: notReady }
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase.rpc("plan_backlink_week", {
+    p_client_id: clientId,
+    p_week: week,
+    p_lines: parsed.data.map(postRow) as Json,
+  })
+  if (error) return { ok: false, error: dbError(error, "Couldn't save the plan. Try again.") }
+  refresh()
+  return { ok: true, data: { added: Number(data) || 0 } }
+}
+
+/** Unfinished lines to another week, with their text. Each keeps its weekday as the due date. */
+export async function moveWeeklyPosts(
+  clientId: string,
+  ids: string[],
+  week: string,
+): Promise<ActionResult<{ moved: number }>> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(clientId) || ids.length === 0 || ids.length > 50 || !ids.every(isUuid) || !day.safeParse(week).success)
+    return { ok: false, error: "Unknown line." }
+  const to = weekStart(week)
+  const supabase = await createSupabaseServerClient()
+  const { data: rows, error } = await supabase
+    .from("backlink_posts")
+    .select("id, week_start, due_on")
+    .eq("client_id", clientId)
+    .in("id", ids)
+    .in("status", ["planned", "doing"])
+  if (error) return { ok: false, error: "Couldn't move it. Try again." }
+  let moved = 0
+  let problem: string | null = null
+  for (const r of rows) {
+    const { error: refused } = await supabase.rpc("save_backlink_post", {
+      p_client_id: clientId,
+      p: { id: r.id, week_start: to, due_on: movedDue(r.due_on, r.week_start, to) } as Json,
+    })
+    if (refused) problem ??= dbError(refused, "Couldn't move it. Try again.")
+    else moved++
+  }
+  if (moved) refresh()
+  return moved || !problem ? { ok: true, data: { moved } } : { ok: false, error: problem }
+}
+
+/**
+ * Writes a text for one line and saves it there, for a person to read and post (post-writer.ts).
+ * `question`: what an answer replies to, pasted from the site.
+ */
+export async function suggestPostText(
+  clientId: string,
+  postId: string,
+  question: string | null,
+): Promise<ActionResult<Suggestion>> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(clientId) || !isUuid(postId) || (question !== null && question.length > 1000))
+    return { ok: false, error: question && question.length > 1000 ? "Keep the question under 1,000 characters." : "Unknown line." }
+  const written = await writePostText(clientId, postId, question)
+  if (!written.ok) return written
+  const { brief, ...text } = written.data
+  const supabase = await createSupabaseServerClient()
+  const { error } = await supabase.rpc("save_backlink_post", {
+    p_client_id: clientId,
+    p: {
+      id: postId,
+      ...(text.title ? { title: text.title } : {}),
+      ...(question ? { brief } : {}),
+      draft: text.text,
+      draft_by: "ai",
+      draft_note: text.notes.join("\n").slice(0, 1500),
+      anchor: text.anchor,
+    } as Json,
+  })
+  if (error) return { ok: false, error: dbError(error, "Couldn't save the text. Try again.") }
+  refresh()
+  return { ok: true, data: text }
+}
+
+export type PostImage = { id: string; name: string; alt: string | null; previewUrl: string | null }
+
+/** The client's own images, for a post that needs one. Signed for an hour. */
+export async function getPostImages(clientId: string): Promise<ActionResult<PostImage[]>> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(clientId)) return { ok: false, error: "Unknown client." }
+  const media = await getMedia(clientId)
+  return {
+    ok: true,
+    data: media
+      .filter((m) => m.kind === "image")
+      .map((m) => ({ id: m.id, name: m.fileName, alt: m.altText ?? m.title, previewUrl: m.previewUrl })),
+  }
+}
+
+/** A Pin that Content published, added to the report once. Everything comes from the saved post. */
+export async function addPinLink(targetId: string): Promise<ActionResult> {
+  const denied = await guard("backlinks.weekly")
+  if (denied) return { ok: false, error: denied }
+  if (!isUuid(targetId)) return { ok: false, error: "Unknown Pin." }
+  const supabase = await createSupabaseServerClient()
+  const { error } = await supabase.rpc("add_pin_link", { p_target_id: targetId })
+  if (error) return { ok: false, error: dbError(error, "Couldn't add the Pin. Try again.") }
+  checkSoon()
+  refresh()
+  return { ok: true }
 }
 
 export async function deleteWeeklyPost(id: string): Promise<ActionResult> {

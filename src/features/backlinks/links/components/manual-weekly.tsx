@@ -21,13 +21,18 @@ import {
   type WorkTab,
 } from "../constants"
 import {
+  getPinsToAdd,
+  getSharePages,
   getWeeklyCatalog,
   getWeeklyPosts,
   getWeeklySites,
   getWeeklyWorkOptions,
+  type PinToAdd,
   type WeeklyPost,
   type WeeklySite,
 } from "../queries"
+import type { SharePage } from "../plan"
+import { liveLinkKey } from "../url"
 import { lastPosted, weekFrom } from "../week"
 import { AddWeeklySite } from "./add-weekly-site"
 import { WeekView } from "./week-view"
@@ -58,13 +63,28 @@ const isWorkTab = (v: string | undefined): v is WorkTab => (WORK_TABS as readonl
 export async function ManualWeekly(props: Props) {
   const tab = one(props.search.tab)
   const needsCatalog = tab === "catalog" || (tab === "add" && Boolean(one(props.search.on)))
-  const [sites, posts, options, catalog] = await Promise.all([
+  const onWeek = !isWorkTab(tab) || tab === "week"
+  const [sites, posts, options, catalog, pages] = await Promise.all([
     getWeeklySites(props.client.id),
     getWeeklyPosts(props.client.id),
     getWeeklyWorkOptions(props.client.id),
     needsCatalog ? getWeeklyCatalog(props.client.id) : null,
+    onWeek ? getSharePages(props.client.id) : [],
   ])
-  return <ManualWeeklyContent {...props} sites={sites} posts={posts} options={options} catalog={catalog} today={agencyToday()} />
+  const known = new Set(posts.flatMap((p) => liveLinkKey(p.liveUrl) ?? []))
+  const pins = onWeek ? await getPinsToAdd(props.client.id, options.website, known) : []
+  return (
+    <ManualWeeklyContent
+      {...props}
+      sites={sites}
+      posts={posts}
+      pages={pages}
+      pins={pins}
+      options={options}
+      catalog={catalog}
+      today={agencyToday()}
+    />
+  )
 }
 
 export function ManualWeeklyContent({
@@ -75,10 +95,20 @@ export function ManualWeeklyContent({
   chrome,
   sites,
   posts,
+  pages,
+  pins,
   options,
   catalog,
   today,
-}: Props & { sites: WeeklySite[]; posts: WeeklyPost[]; options: Options; catalog: Catalog | null; today: string }) {
+}: Props & {
+  sites: WeeklySite[]
+  posts: WeeklyPost[]
+  pages: SharePage[]
+  pins: PinToAdd[]
+  options: Options
+  catalog: Catalog | null
+  today: string
+}) {
   const canWork = can(member.role, "backlinks.weekly")
   const raw = one(search.tab)
   const tabs = WORK_TABS.filter((t) => t !== "add" || canWork)
@@ -133,8 +163,11 @@ export function ManualWeeklyContent({
           today={today}
           posts={posts}
           sites={sites}
+          pages={pages}
+          pins={pins}
           logins={options.logins}
           members={options.members}
+          who={usualPerson(posts, options, member.id)}
           memberId={member.id}
           website={options.website}
           target={options.target}
@@ -197,6 +230,13 @@ export function ManualWeeklyContent({
       )}
     </>
   )
+}
+
+/** Who did this client's posts last, else the VA with a task for the client, else the person looking. */
+function usualPerson(posts: WeeklyPost[], options: Options, me: string): string | null {
+  const active = new Set(options.members.map((m) => m.id))
+  const last = posts.find((p) => p.assignedTo && active.has(p.assignedTo.id))?.assignedTo?.id
+  return last ?? options.workers.find((id) => active.has(id)) ?? (active.has(me) ? me : null)
 }
 
 function platformFrom(catalog: Catalog | null, host: string | undefined) {

@@ -1,7 +1,7 @@
 # 13 · One-time links, weekly links and the link report: master plan
 
-**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search), 4 (Shockwave AI Search), 5 (Manual Search), 6 (Link report) and 7 (Link checker) are built**
-(the paid tests of Phases 3 and 4 are still open); Phase 8 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
+**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search), 4 (Shockwave AI Search), 5 (Manual Search), 6 (Link report), 7 (Link checker) and 8 (Weekly plan and drafts) are built**
+(the paid tests of Phases 3 and 4 are still open); Phase 9 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
 gets two tabs, **One-time** and **Weekly**.
 **Asked for by:** the client, in a video (transcript and 5 screenshots), 2026-12-31.
 **Builds on:** `08` (AI Search), `09` and `10` (Manual Search and catalog), `11` (competitor
@@ -488,7 +488,8 @@ Security-definer, role checks inside, mirrored in `src/lib/roles.ts`.
 | `review_post_sites` | admin, manager, VA | Approve, reject, restore, move up, pause, resume, for many rows at once |
 | `move_link_kind(from, row)` | admin, manager, VA | One-time ↔ Weekly. Refused once links exist on it |
 | `store_post_sites(run, rows)` | service role | Weekly results of a run; keeps at most 30 waiting per search |
-| `plan_backlink_week(client, week)` | admin, manager, VA | Fills the week (**not built yet**, Phase 8) |
+| `plan_backlink_week(client, week, lines)` | admin, manager, VA | Adds the lines of a week, all or none (`0135`, Phase 8) |
+| `add_pin_link(target)` | admin, manager, VA | A Pin published from Content into the report, once (`0135`, Phase 8) |
 | `save_backlink_post`, `delete_backlink_post` | admin, manager, VA (own rows; managers any) | One post |
 | `log_backlink_posts(client, rows)` | admin, manager, VA | Paste and import, up to 200 rows per call; returns added, duplicate and refused rows |
 | `undo_link_import(import)` | admin, manager | Removes that import only |
@@ -522,6 +523,7 @@ New permissions: `backlinks.weekly` (admin, manager, VA) and `backlinks.weekly_r
 - `0132`: a site added by hand keeps its relevance check (Phase 5).
 - `0133`: catalog data: One-time, Weekly or both, new weekly sites, warnings (Phase 5).
 - `0134`: the link checker: Check now, looks that found no page, first checks for older links (Phase 7).
+- `0135`: plan a week in one go, an image and a "look at this" note on a post, Pins from Content (Phase 8).
 - Next free numbers: `backlink_weekly_reports` and its functions (Phase 10), reminders and the report
   schedule (Phases 9 and 10).
 
@@ -900,7 +902,7 @@ automatic visits, so it will say "Check by hand".
 
 **Release C.** He can see his sheet in Shockwave, with every link checked.
 
-### Phase 8 · Weekly plan and drafts
+### Phase 8 · Weekly plan and drafts (built 2027-01-01)
 
 1. **Plan this week** fills the weekly number:
    - active sites only, longest since last post first;
@@ -923,6 +925,36 @@ automatic visits, so it will say "Check by hand".
 8. Move an unfinished line to next week with one click.
 
 **Done when:** a VA can finish a five-link week from this page alone, with no separate sheet.
+
+**As built**
+
+- **Code:** `links/plan.ts` (picks the lines, pure), `links/post-text.ts` (checks a text, pure),
+  `links/post-writer.ts` (writes it), `components/plan-dialog.tsx`, `components/work-sheet.tsx` (the work
+  view), `components/post-image.tsx`. `components/post-sheet.tsx` is now only "Edit the line". Database: `0135`.
+- **Plan this week** shows the lines before it adds them. The number is asked for each time (the client's
+  weekly number, or 5 when it isn't set, minus what is on the list), because that setting comes in Phase 9.
+  The database checks every line again and adds all of them or none.
+- **Too few sites:** it plans fewer and says how many on-topic sites to add, and whether general sites were
+  left out by the 60% rule or sites were used too recently.
+- **Who:** the person who did the client's posts last, else the VA with a task for the client, else you.
+- **What to share:** articles published from Content, then the other posts on the site, the newest first.
+- **Suggested text:** "Suggest a text" on a line, or "Suggest 5 texts" for the week, one after the other so
+  each differs from the ones before. Written by Sonnet 5.5 and shown under "Weekly post text" in the costs.
+  A near copy is written once more. What a person must look at (a copied sentence, a number that isn't in the
+  facts, a risky promise, a site rule) stays on the line as "Text to check" until someone ticks it off.
+- **Q&A lines** need the real question first; the app never makes one up.
+- **Work view:** three steps: open the site, copy the text, paste the live link. "Copy text with the link"
+  copies linked words for editors with formatting, and the address at the end for plain boxes. Text is saved
+  when you leave the box. Opening the site turns your own line to "Doing".
+- **Pins:** Pins from the last 60 days with a link to the client's site are offered on this week's page. One
+  Pin is one link, also when someone pastes its address by hand.
+- **Moving:** the arrow on a line moves it to next week with its text. Unfinished lines of earlier weeks are
+  offered on this week's page and move together.
+
+**Tested:** `tests/weekly-plan.test.mjs`, `tests/post-text.test.mjs`, a database test on a local copy (37
+checks), and the screens with sample data (light, dark, phone).
+**Not tested yet:** a text written by the real AI (about $0.02 each), and a full week with a real VA: no
+client has an approved weekly site yet.
 
 ### Phase 9 · Targets and reminders
 
