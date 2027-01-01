@@ -13,6 +13,7 @@ import { SetupBar, SetupGate } from "@/features/backlinks/components/setup-panel
 import { SetupSheet } from "@/features/backlinks/components/setup-sheet"
 import { StandardSearch } from "@/features/backlinks/components/standard-search"
 import { ManualSearch } from "@/features/backlinks/manual/components/manual-search"
+import { GoalLine } from "@/features/backlinks/links/components/goal-line"
 import { LinkKindTabs } from "@/features/backlinks/links/components/link-kind-tabs"
 import { LinkReport } from "@/features/backlinks/links/components/link-report"
 import { ManualWeekly } from "@/features/backlinks/links/components/manual-weekly"
@@ -72,6 +73,9 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
         search={search}
         chrome={
           <div className="flex flex-col gap-3">
+            <Suspense fallback={<Skeleton className="h-9 w-full rounded-lg" />}>
+              <GoalLine clientId={client.id} />
+            </Suspense>
             <ModeTabs base={base} mode="report" locked={!setup.complete} />
             {!setup.complete && (
               <p className="text-[13px] text-muted-foreground">
@@ -120,7 +124,12 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   const counts = await getLinkTabCounts(client.id, mode)
   const chrome = (
     <>
-      <SetupBar setup={setup} />
+      <div className="flex flex-col gap-3">
+        <SetupBar setup={setup} />
+        <Suspense fallback={<Skeleton className="h-9 w-full rounded-lg" />}>
+          <GoalLine clientId={client.id} />
+        </Suspense>
+      </div>
       <div className="flex flex-col gap-4">
         <ModeTabs base={base} mode={mode} links={links} />
         <LinkKindTabs base={base} mode={mode} links={links} counts={counts} />

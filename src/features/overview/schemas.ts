@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { addClientSchema } from "@/features/clients/schemas"
+import { MAX_WEEKLY_LINKS } from "@/features/backlinks/links/goal"
 import { DELIVERABLES, PACKAGES } from "./constants"
 
 const deliverable = z.enum(DELIVERABLES as [string, ...string[]], {
@@ -67,6 +68,7 @@ export const editClientSchema = addClientSchema
     gbpPosts: target(),
     reviewRequests: target(),
     aiFixes: target(),
+    weeklyLinks: target(MAX_WEEKLY_LINKS),
   })
 
 export type EditClientInput = z.input<typeof editClientSchema>

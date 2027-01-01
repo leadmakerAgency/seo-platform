@@ -57,6 +57,7 @@ const MARKET_FIELD_WORDS: Record<string, string> = {
 
 const TARGET_LABELS: Record<string, string> = {
   keywords: "keywords",
+  weekly_links: "weekly links a week",
   ...Object.fromEntries(DELIVERABLES.map((k) => [k, DELIVERABLE_META[k].many])),
 }
 

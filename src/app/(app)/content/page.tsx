@@ -4,6 +4,7 @@ import Link from "next/link"
 import { Suspense } from "react"
 
 import { PlatformLogo } from "@/components/brand/platform-icons"
+import { Dash, ProgressCount } from "@/components/common/progress-count"
 import { StatusTag } from "@/components/common/status"
 import { AccessGuard } from "@/components/layout/access-guard"
 import { PageHeader, Section } from "@/components/layout/page-header"
@@ -15,7 +16,6 @@ import { getCurrentMember } from "@/lib/auth"
 import { agencyMonth, agencyToday, daysLeftInMonth } from "@/lib/dates"
 import { formatNumber } from "@/lib/format"
 import { clientHref, findAgencyItem } from "@/lib/navigation"
-import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Content" }
 
@@ -117,10 +117,10 @@ async function Body() {
                         </Link>
                       </td>
                       <td className="px-3 py-2.5">
-                        <Progress done={r.articlesDone} target={r.articlesTarget} />
+                        <ProgressCount done={r.articlesDone} target={r.articlesTarget} />
                       </td>
                       <td className="px-3 py-2.5">
-                        <Progress done={r.gbpDone} target={r.gbpTarget} />
+                        <ProgressCount done={r.gbpDone} target={r.gbpTarget} />
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums">{r.scheduled ? formatNumber(r.scheduled) : <Dash />}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums">{r.drafts ? formatNumber(r.drafts) : <Dash />}</td>
@@ -145,24 +145,5 @@ async function Body() {
         )}
       </Section>
     </>
-  )
-}
-
-const Dash = () => <span className="text-muted-foreground/60">–</span>
-
-/** "2 of 4" with a thin line; plain count when the client has no target. */
-function Progress({ done, target }: { done: number; target: number }) {
-  if (!target) return done ? <span className="tabular-nums">{formatNumber(done)}</span> : <Dash />
-  const met = done >= target
-  return (
-    <span className="flex w-[110px] flex-col gap-1">
-      <span className="tabular-nums">
-        <span className={cn("font-medium", met && "text-success")}>{formatNumber(done)}</span>
-        <span className="text-muted-foreground"> of {formatNumber(target)}</span>
-      </span>
-      <span className="h-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={target} aria-valuenow={Math.min(done, target)}>
-        <span className="block h-full bg-success-dot" style={{ width: `${Math.min(100, (done / target) * 100)}%` }} />
-      </span>
-    </span>
   )
 }

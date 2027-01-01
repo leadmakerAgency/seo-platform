@@ -36,6 +36,8 @@ export type OverviewDetails = {
     review_requests_target: number
     ai_fixes_target: number
   }
+  /** Weekly links per week; 0 = no weekly goal. */
+  weeklyLinks: number
   contact: { name: string | null; email: string | null; phone: string | null } | null
   primaryCategory: string | null
   onboarding: {
@@ -57,7 +59,7 @@ export async function getOverviewDetails(clientId: string): Promise<OverviewDeta
     supabase
       .from("clients")
       .select(
-        "id, slug, name, website, city, region, country_code, industry, package, stage, health, health_reason, started_on, keywords_target, backlinks_target, articles_target, gbp_posts_target, review_requests_target, ai_fixes_target, owner:team_members!clients_owner_id_fkey(id, full_name, email)",
+        "id, slug, name, website, city, region, country_code, industry, package, stage, health, health_reason, started_on, keywords_target, backlinks_target, articles_target, gbp_posts_target, review_requests_target, ai_fixes_target, weekly_links_target, owner:team_members!clients_owner_id_fkey(id, full_name, email)",
       )
       .eq("id", clientId)
       .maybeSingle(),
@@ -114,6 +116,7 @@ export async function getOverviewDetails(clientId: string): Promise<OverviewDeta
       review_requests_target: c.review_requests_target,
       ai_fixes_target: c.ai_fixes_target,
     },
+    weeklyLinks: c.weekly_links_target,
     contact:
       p && (p.contact_name || p.contact_email || p.contact_phone || p.phone)
         ? {

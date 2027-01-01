@@ -13,6 +13,7 @@ import type { LoginOption, MemberOption } from "../../manual/queries"
 import { formatPlainDay } from "../../manual/components/bits"
 import { addPinLink, moveWeeklyPosts, suggestPostText } from "../actions"
 import { POST_STATUS_META, POST_TYPE_LABELS } from "../constants"
+import { ofGoal } from "../goal"
 import { nextWeekOf, type SharePage } from "../plan"
 import { needsQuestion } from "../post-text"
 import type { PinToAdd, WeeklyPost, WeeklySite } from "../queries"
@@ -154,7 +155,7 @@ export function WeekView({
         </div>
         {rows.length > 0 && (
           <p className="text-sm text-muted-foreground tabular-nums">
-            {mix.done} of {Math.max(target, mix.lines)} done · On-topic {mix.onTopic} of {mix.lines}
+            {target > 0 ? ofGoal(mix.done, target) : `${mix.done} of ${mix.lines}`} done · On-topic {mix.onTopic} of {mix.lines}
           </p>
         )}
         {canWork && active.length > 0 && (

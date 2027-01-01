@@ -8,6 +8,7 @@ import { AccessGuard } from "@/components/layout/access-guard"
 import { PageHeader, Section } from "@/components/layout/page-header"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { GoalLine } from "@/features/backlinks/links/components/goal-line"
 import { ClientAvatarEditor } from "@/features/clients/components/client-avatar-editor"
 import { ClientMenu } from "@/features/clients/components/delete-client-dialog"
 import { money } from "@/features/costs/labels"
@@ -218,23 +219,28 @@ async function Work({
   const hrefFor = (m: string) => (m === currentMonth ? base : `${base}?month=${m.slice(0, 7)}`)
 
   return (
-    <MonthWork
-      clientId={details.id}
-      slug={details.slug}
-      stage={details.stage}
-      startedOn={details.startedOn}
-      month={month}
-      currentMonth={currentMonth}
-      today={today}
-      daysLeft={daysLeftInMonth(today)}
-      rows={rows}
-      prevHref={prev >= firstMonth ? hrefFor(prev) : null}
-      nextHref={next <= currentMonth ? hrefFor(next) : null}
-      canLog={canLog}
-      canManage={canManage}
-      memberId={memberId}
-      earliestLogMonth={addMonths(currentMonth, -1)}
-    />
+    <div className="flex flex-col gap-3">
+      <MonthWork
+        clientId={details.id}
+        slug={details.slug}
+        stage={details.stage}
+        startedOn={details.startedOn}
+        month={month}
+        currentMonth={currentMonth}
+        today={today}
+        daysLeft={daysLeftInMonth(today)}
+        rows={rows}
+        prevHref={prev >= firstMonth ? hrefFor(prev) : null}
+        nextHref={next <= currentMonth ? hrefFor(next) : null}
+        canLog={canLog}
+        canManage={canManage}
+        memberId={memberId}
+        earliestLogMonth={addMonths(currentMonth, -1)}
+      />
+      <Suspense fallback={<Skeleton className="h-9 w-full rounded-lg" />}>
+        <GoalLine clientId={details.id} month={month === currentMonth ? undefined : month} />
+      </Suspense>
+    </div>
   )
 }
 

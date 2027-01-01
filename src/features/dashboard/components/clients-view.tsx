@@ -33,6 +33,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { linksHref } from "@/features/backlinks/components/mode-tabs"
+import { ofGoal } from "@/features/backlinks/links/goal"
 import { HealthBadge } from "@/features/clients/components/health-badge"
 import { STAGE_LABELS } from "@/features/clients/constants"
 import { displayUrl, formatDate, formatNumber, initials } from "@/lib/format"
@@ -131,6 +133,26 @@ const columns = column.columns([
         </span>
       ) : (
         <span className="text-muted-foreground">Nothing planned</span>
+      )
+    },
+  }),
+  column.display({
+    id: "weekly",
+    header: "Weekly links",
+    cell: ({ row }) => {
+      const w = row.original.weeklyLinks
+      return w ? (
+        <Link
+          href={`${linksHref(clientHref(row.original.slug, "backlinks"), "manual", "weekly")}&tab=week`}
+          className={cn(
+            "whitespace-nowrap tabular-nums underline-offset-4 hover:underline",
+            w.behind && "font-medium text-warning",
+          )}
+        >
+          {ofGoal(w.done, w.target)}
+        </Link>
+      ) : (
+        <span className="whitespace-nowrap text-muted-foreground">No goal</span>
       )
     },
   }),
@@ -249,7 +271,7 @@ export function ClientsView({
               <Button
                 variant="outline"
                 onClick={() =>
-                  go({ q: undefined, health: undefined, country: undefined, owner: undefined })
+                  go({ q: undefined, health: undefined, country: undefined, owner: undefined, weekly: undefined })
                 }
               >
                 Clear filters
@@ -257,7 +279,7 @@ export function ClientsView({
             </EmptyContent>
           </Empty>
         ) : (
-          <Table className="min-w-[980px]">
+          <Table className="min-w-[1080px]">
             <TableHeader>
               {table.getHeaderGroups().map((group) => (
                 <TableRow key={group.id} className="hover:bg-transparent">
@@ -384,6 +406,19 @@ function Toolbar({
       </Select>
 
       <Select
+        value={params.weekly ?? ALL}
+        onValueChange={(v) => onChange({ weekly: v === "behind" ? "behind" : undefined })}
+      >
+        <SelectTrigger className="w-[200px]" aria-label="Weekly links">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>All weekly links</SelectItem>
+          <SelectItem value="behind">Behind on weekly links</SelectItem>
+        </SelectContent>
+      </Select>
+
+      <Select
         value={params.sort}
         onValueChange={(v) => onChange({ sort: v as DashboardParams["sort"] })}
       >
@@ -405,7 +440,7 @@ function Toolbar({
           onClick={() => {
             setQuery("")
             lastSent.current = ""
-            onChange({ q: undefined, health: undefined, country: undefined, owner: undefined })
+            onChange({ q: undefined, health: undefined, country: undefined, owner: undefined, weekly: undefined })
           }}
         >
           <X />

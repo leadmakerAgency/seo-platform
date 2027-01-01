@@ -11329,9 +11329,29 @@ export type Database = {
         Returns: boolean
       }
       verify_zernio_cron_token: { Args: { p_token: string }; Returns: boolean }
-      weekly_links_progress: {
-        Args: { p_client_id: string; p_day?: string }
-        Returns: Json
+      weekly_links_summary: {
+        Args: { p_client_ids?: string[]; p_day?: string }
+        Returns: {
+          avatar_path: string
+          behind: boolean
+          client_id: string
+          done: number
+          gone: number
+          month: string
+          month_done: number
+          month_status: string
+          month_target: number
+          month_weekly: number
+          name: string
+          on_topic: number
+          planned: number
+          slug: string
+          stage: Database["public"]["Enums"]["client_stage"]
+          target: number
+          to_check: number
+          week_start: string
+          workers: string[]
+        }[]
       }
       withdraw_content_approval: {
         Args: { p_id: string; p_kind: string }

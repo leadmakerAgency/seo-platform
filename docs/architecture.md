@@ -49,6 +49,7 @@ Browser ──> src/proxy.ts ──> app routes (thin) ──> features/<module>
 | `…/backlinks?mode=manual&links=weekly` | The weekly work: the week's posts (plan the week, suggested texts, work view), my sites, catalog, add by hand (`?tab=week|sites|catalog|add&week=`) | Built |
 | `…/backlinks?mode=report`           | Link report: every live link in one sheet with what the link checker found, add, import, export (`?week=`, `&view=month&month=`, `&view=all`) | Built |
 | `…/backlinks?mode=manual`           | Manual Search: pick from the catalog, add by hand, work every approved place to Live (`?stage=&from=&who=&sheet=`) | Built |
+| `/weekly-links`                     | Weekly links of every client in one week: done, goal, who works on it, gone links (`?week=`)          | Built       |
 | `/backlink-catalog`                 | The agency's backlink catalog: edit, check, retire, VA suggestions and problem reports, CSV            | Built       |
 | `/api/cron/backlinks`               | Every 15 minutes from pg_cron (Vault token): resume stopped searches, clean up (never starts one)     | Built       |
 | `/clients/[clientSlug]/ai-visibility` | AI visibility: questions asked on ChatGPT, Gemini, Google AI Overview / AI Mode, Claude and Perplexity; brands, answers, sources, gap sites, actions (`?tab=&range=&models=&tags=&sheet=`) | Built |
@@ -388,6 +389,10 @@ Plan: `docs/plans/backlinks/09-manual-search.md`; site list: `10-manual-catalog.
 - **Follow-ups**: pg_cron `backlinks-follow-ups` (daily 07:00 Phoenix) notifies the assignee
   (`backlink_follow_up`, one per person and client) for due follow-ups and listings waiting 21+
   days in Submitted.
+- **Weekly goal**: `weekly_links_summary` (`0137`) is the one read for a client's week and month of
+  links. pg_cron `weekly-links-reminders` (Wednesday 07:00 Phoenix) notifies whoever works on a week
+  that is under half (`weekly_links_due`); triggers on posts and submissions tell the account manager
+  when a counted link is gone (`backlink_gone`). One unread message per person and client.
 - **Logins**: `add_backlink_login` lets backlink workers save the directory account to the vault
   for a submission (password only in Vault).
 

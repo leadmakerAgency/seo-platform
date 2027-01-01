@@ -140,6 +140,7 @@ export async function updateClientDetails(input: EditClientInput): Promise<FormR
       gbp_posts_target: v.gbpPosts,
       review_requests_target: v.reviewRequests,
       ai_fixes_target: v.aiFixes,
+      weekly_links_target: v.weeklyLinks,
     })
     .eq("id", v.clientId)
     .select("id")

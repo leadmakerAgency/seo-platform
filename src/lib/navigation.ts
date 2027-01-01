@@ -13,6 +13,7 @@ import {
   NotebookPen,
   Plug,
   Radar,
+  Repeat,
   Star,
   Users,
   Wallet,
@@ -67,6 +68,15 @@ export const AGENCY_NAV: AgencyNavItem[] = [
     roles: ["admin", "manager", "writer", "viewer"],
     comingSoon: false,
     summary: "This month's articles and posts for every client: what is done, what is on the way and what waits on a client.",
+  },
+  {
+    id: "weekly-links",
+    title: "Weekly links",
+    href: "/weekly-links",
+    icon: Repeat,
+    roles: ["admin", "manager", "va", "viewer"],
+    comingSoon: false,
+    summary: "This week's backlinks for every client: what is done, who works on it and which links are gone.",
   },
   {
     id: "backlink-catalog",

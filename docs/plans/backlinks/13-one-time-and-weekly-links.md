@@ -1,7 +1,7 @@
 # 13 · One-time links, weekly links and the link report: master plan
 
-**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search), 4 (Shockwave AI Search), 5 (Manual Search), 6 (Link report), 7 (Link checker) and 8 (Weekly plan and drafts) are built**
-(the paid tests of Phases 3 and 4 are still open); Phase 9 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
+**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search), 4 (Shockwave AI Search), 5 (Manual Search), 6 (Link report), 7 (Link checker), 8 (Weekly plan and drafts) and 9 (Targets and reminders) are built**
+(the paid tests of Phases 3 and 4 are still open); Phase 10 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
 gets two tabs, **One-time** and **Weekly**.
 **Asked for by:** the client, in a video (transcript and 5 screenshots), 2026-12-31.
 **Builds on:** `08` (AI Search), `09` and `10` (Manual Search and catalog), `11` (competitor
@@ -509,7 +509,7 @@ New permissions: `backlinks.weekly` (admin, manager, VA) and `backlinks.weekly_r
 - A post keeps its `site_name`. Links imported from a file never add sites to our library.
 - The same link can't be saved both as a listing and as a weekly link.
 - A rejected or approved site is never changed by a later run.
-- `costs_by_client` should also count `backlink_posts.cost_usd` (do it with Phase 9).
+- `costs_by_client` counts the price of weekly posts too, since `0137`.
 - The type generator now writes `NonNullable<Json>`; it is turned back into `Json` in
   `database.types.ts`, and `set_site_page_type.p_type` keeps `| null`.
 
@@ -526,8 +526,9 @@ New permissions: `backlinks.weekly` (admin, manager, VA) and `backlinks.weekly_r
 - `0135`: plan a week in one go, an image and a "look at this" note on a post, Pins from Content (Phase 8).
 - `0136`: real names for catalog sites that kept an old search title, and longer texts (after the first
   real week, Phase 8).
-- Next free numbers: `backlink_weekly_reports` and its functions (Phase 10), reminders and the report
-  schedule (Phases 9 and 10).
+- `0137`: the weekly goal: one read for every page that shows it, the Wednesday reminder, the message for
+  a gone link, prices of weekly posts in the costs (Phase 9).
+- Next free numbers: `backlink_weekly_reports`, its functions and its schedule (Phase 10).
 
 ---
 
@@ -783,7 +784,7 @@ live links counted.
 - Add from catalog lists sites about the client's subject first, then general ones (`weeklyOrder`).
 - Hardly any forum passed the tests; most new sites are magazines that take articles, often once or twice
   a month, not weekly. The searches and Add by hand must bring the topic places.
-- Until Phase 9 sets a target, the week shows only how many of its own lines are done.
+- Without a weekly goal (Phase 9), the week shows only how many of its own lines are done.
 
 **Tested:** a database test on a local copy, including two weeks on one site counted as two links,
 `tests/weekly-work.test.mjs`, and every screen with sample data. **Not tested yet:** the relevance check
@@ -894,7 +895,7 @@ check". It must never say "followed" for a nofollow link.
   problem is tried again after two days. Two looks on one day count as one. Clients who left are skipped.
 - **"Check links now"** opens up to 100 shown links, 8 per call. Longer lists are left to the job.
 - The Excel file has the check only with "More columns", so the plain file keeps the client's shape.
-- The bell message for a gone link comes with Phase 9, with the other reminders.
+- The bell message for a gone link came with Phase 9.
 
 **Tested:** the 15 real links: seven are read and match section 2.3 (one missing page, three with a mark,
 three with only the name), eight say "Check by hand", none wrongly says "followed". Also
@@ -934,7 +935,7 @@ automatic visits, so it will say "Check by hand".
   `links/post-writer.ts` (writes it), `components/plan-dialog.tsx`, `components/work-sheet.tsx` (the work
   view), `components/post-image.tsx`. `components/post-sheet.tsx` is now only "Edit the line". Database: `0135`.
 - **Plan this week** shows the lines before it adds them. The number is asked for each time (the client's
-  weekly number, or 5 when it isn't set, minus what is on the list), because that setting comes in Phase 9.
+  weekly goal, or 5 when it isn't set, minus what is on the list).
   The database checks every line again and adds all of them or none.
 - **Too few sites:** it plans fewer and says how many on-topic sites to add, and whether general sites were
   left out by the 60% rule or sites were used too recently.
@@ -970,7 +971,7 @@ checks), and the screens with sample data (light, dark, phone).
 
 **Not tested yet:** a full week with a real VA.
 
-### Phase 9 · Targets and reminders
+### Phase 9 · Targets and reminders (built 2027-01-01)
 
 1. Edit client: "Weekly links per week", with a live hint: "5 a week is about 20 to 25 a month, inside
    your target of 25".
@@ -983,6 +984,30 @@ checks), and the screens with sample data (light, dark, phone).
 6. The existing "behind on backlinks" alert keeps using the one monthly total, so nothing alerts twice.
 
 **Done when:** the numbers on Overview, Dashboard, Backlinks and the report are the same.
+
+**As built**
+
+- **Code:** `links/goal.ts` (the hint and the order of clients, pure), `links/summary.ts` (the one read),
+  `components/goal-line.tsx`, `components/weekly-overview.tsx`, the page `/weekly-links`. Database: `0137`.
+- **One read:** `weekly_links_summary` gives the week and the month of any client. Backlinks, Overview,
+  Dashboard and Weekly links all use it. The month comes from `month_progress`, as everywhere else.
+- **The goal** is in Edit details under "Every week", 0 to 50, 0 = no goal. A change is in the history.
+- **The line** "Links this month 14 of 25 · Weekly 10 · One-time 4 | Weekly links this week 3 of 5" is above
+  the tabs on Backlinks and under the month's work on the Overview. A past month shows no week.
+- **Behind** means: Active client, and from Wednesday fewer than half done, at the weekend fewer than the
+  goal. Monday and Tuesday never say "behind". A past week says "Short by 2".
+- **Weekly links** is in the agency menu. VAs see the clients they have tasks for. Clients without a goal and
+  without links are only named under the table.
+- **Who works on it:** the people on the week's lines, else who posted last, else the VA with the latest
+  task, else the account manager. The Wednesday message (07:00 Phoenix) goes to the same people.
+- **Gone link:** the account manager hears it (every admin and manager when the client has none) on the
+  checker's second miss, or when someone else marks a counted link as gone. One-time listings too.
+- **Costs** count the price of a weekly post in the month it went live.
+- **Texts:** the writer no longer uses words of its instructions, such as "A short ending", as a heading.
+- The Monthly report doesn't show weekly links apart yet; that comes with Phase 10. Its total is the same.
+
+**Tested:** `tests/weekly-goal.test.mjs`, a database test on a local copy (50 checks), and the screens with
+sample data (light, dark, phone). **Not tested yet:** a real Wednesday message, and a new AI text.
 
 ### Phase 10 · Weekly report
 

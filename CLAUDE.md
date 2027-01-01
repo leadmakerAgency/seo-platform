@@ -272,7 +272,10 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   `log_backlink_posts` (outside-company links never count). Excel files are read and written in the browser
   by `links/xlsx.ts`; add no spreadsheet library. The **link checker** (`links/check-links.ts`, in the
   backlinks cron) only reports what it saw: it never changes a link's status or count, one missing
-  look is never "gone", and when unsure it says "Check by hand", never "followed". Plan: `docs/plans/backlinks/13-one-time-and-weekly-links.md`.
+  look is never "gone", and when unsure it says "Check by hand", never "followed". The **weekly goal** is
+  `clients.weekly_links_target` (0 = none), a part of the monthly backlinks target and never added to it. Every page
+  that shows a week or the weekly/one-time split reads `getWeeklySummary` (`weekly_links_summary`, `0137`); don't
+  count posts another way. Plan: `docs/plans/backlinks/13-one-time-and-weekly-links.md`.
 - **Clients and countries:** create clients only through `createClient` → `public.create_client`
   (one transaction with the profile and onboarding link); `/clients/new` is a route, so
   `slugify` never returns `new`. Countries come only from `src/lib/countries.ts` (every ISO

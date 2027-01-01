@@ -81,6 +81,12 @@ function describe(n: NotificationItem) {
   if (n.kind === "backlink_follow_up") {
     return `Backlink listings for ${n.client?.name ?? "a client"} need a follow-up today`
   }
+  if (n.kind === "weekly_links_due") {
+    return `${n.client?.name ?? "A client"} has less than half of this week's links. Open the week and post the rest`
+  }
+  if (n.kind === "backlink_gone") {
+    return `A backlink of ${n.client?.name ?? "a client"} is gone. See it in the Link report`
+  }
   if (n.kind === "report_ready") {
     return `The monthly report for ${n.client?.name ?? "a client"} is ready to check`
   }
@@ -170,6 +176,12 @@ function hrefFor(n: NotificationItem) {
   }
   if (n.kind === "backlink_follow_up" && n.client) {
     return `${clientHref(n.client.slug, "backlinks")}?mode=manual&stage=open&who=me`
+  }
+  if (n.kind === "weekly_links_due" && n.client) {
+    return `${clientHref(n.client.slug, "backlinks")}?mode=manual&links=weekly&tab=week`
+  }
+  if (n.kind === "backlink_gone" && n.client) {
+    return `${clientHref(n.client.slug, "backlinks")}?mode=report&view=all`
   }
   if ((n.kind === "report_ready" || n.kind === "report_failed") && n.client) {
     return clientHref(n.client.slug, "report")

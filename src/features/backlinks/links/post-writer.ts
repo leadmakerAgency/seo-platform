@@ -72,6 +72,7 @@ Rules:
 - New wording every time. Don't copy sentences from the source page or from the earlier texts; choose a different point and a different opening than the earlier texts.
 - Follow the site's own rules when they are given: length, spelling, tone, subject. Do what they ask yourself; never leave it to the person in the note. They already see the site's rules and steps, so the note doesn't repeat them.
 - An article reaches its full length with useful detail: how to do each step, what to look for, what goes wrong and why. Never with repetition, and never with facts, numbers or cases that aren't in the source.
+- Every heading says what its own section is about. The description of the kind of post (an opening, an ending, a number of sections) is for you: none of its words become a heading.
 - title: write it last. It says the one point this text makes, so a reader who opens the text finds exactly that. Not the page's title, and not a line from the page about something else.
 - author_line: one or two plain sentences with the business name, what it does and where, and the page as a place to read more. Never a made-up person. In every other kind of post it is null.
 - Where the link goes: when the rules forbid links or promotion in the text, or keep links for the author box, the article doesn't name the business and link_words come from the author line. Only when the rules allow no link anywhere is link_words null.

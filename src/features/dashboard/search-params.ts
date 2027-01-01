@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 /**
- * Dashboard filters live in the URL (?q=&health=&country=&owner=&sort=&page=)
+ * Dashboard filters live in the URL (?q=&health=&country=&owner=&weekly=&sort=&page=)
  * so every view can be linked and survives the back button. Bad values fall
  * back to defaults instead of erroring.
  */
@@ -30,6 +30,8 @@ const schema = z.object({
     )
     .catch(undefined),
   owner: z.preprocess(one, z.literal("me").optional()).catch(undefined),
+  /** Weekly backlinks: only the clients behind this week. */
+  weekly: z.preprocess(one, z.literal("behind").optional()).catch(undefined),
   sort: z.preprocess(one, z.enum(["urgent", "name", "newest"]).default("urgent")).catch("urgent"),
   page: z.preprocess(one, z.coerce.number().int().min(1).max(10_000).default(1)).catch(1),
 })
@@ -42,7 +44,7 @@ export function parseDashboardParams(raw: Record<string, string | string[] | und
 }
 
 export function hasFilters(params: DashboardParams) {
-  return Boolean(params.q || params.health || params.country || params.owner)
+  return Boolean(params.q || params.health || params.country || params.owner || params.weekly)
 }
 
 /**
@@ -58,6 +60,7 @@ export function dashboardHref(params: DashboardParams, patch: Partial<DashboardP
   if (next.health) search.set("health", next.health)
   if (next.country) search.set("country", next.country)
   if (next.owner) search.set("owner", next.owner)
+  if (next.weekly) search.set("weekly", next.weekly)
   if (next.sort && next.sort !== "urgent") search.set("sort", next.sort)
   if (next.page && next.page > 1) search.set("page", String(next.page))
 

@@ -1,5 +1,6 @@
 import "server-only"
 
+import { getWeeklySummary } from "@/features/backlinks/links/summary"
 import type { ClientHealth } from "@/features/clients/constants"
 import { formatLocation } from "@/lib/format"
 import { ilikePattern } from "@/lib/search"
@@ -81,7 +82,8 @@ export type ClientRow = {
   progress: Partial<
     Record<"backlinks" | "articles", { done: number; target: number; behind: boolean }>
   >
-  /** Google top 10 in the latest full weekly check (Rankings), or null before the first. */
+  /** This week's backlinks that come every week, or null without a goal and without links. */
+  weeklyLinks: { done: number; target: number; behind: boolean } | null
   /** The home location's latest full Google check; `others` = other live locations checked. */
   googleTop10: { top10: number; keywords: number; others: number } | null
   createdAt: string
@@ -100,6 +102,10 @@ export async function getClientsPage(
       { count: "exact" },
     )
     .is("delete_after", null)
+
+  // Behind on weekly links is worked out per client, so the list is narrowed to those clients.
+  if (params.weekly === "behind")
+    query = query.in("id", (await getWeeklySummary(null)).filter((w) => w.behind).map((w) => w.clientId))
 
   const pattern = ilikePattern(params.q)
   if (pattern) {
@@ -122,12 +128,17 @@ export async function getClientsPage(
   const { data, count, error } = await query.range(from, from + DASHBOARD_PAGE_SIZE - 1)
   if (error) throw new Error(`Could not load clients: ${error.message}`)
 
-  // One call for the whole page: this month's backlinks and articles per client.
+  // One call each for the whole page: this month's backlinks and articles, and this week's links.
   const progress = new Map<string, ClientRow["progress"]>()
+  const weekly = new Map<string, ClientRow["weeklyLinks"]>()
   if (data?.length) {
-    const { data: summary } = await supabase.rpc("month_progress_summary", {
-      p_client_ids: data.map((c) => c.id),
-    })
+    const ids = data.map((c) => c.id)
+    const [{ data: summary }, weeks] = await Promise.all([
+      supabase.rpc("month_progress_summary", { p_client_ids: ids }),
+      getWeeklySummary(ids),
+    ])
+    for (const w of weeks)
+      if (w.target > 0 || w.done > 0) weekly.set(w.clientId, { done: w.done, target: w.target, behind: w.behind })
     for (const s of summary ?? []) {
       if (s.kind !== "backlinks" && s.kind !== "articles") continue
       const entry = progress.get(s.client_id) ?? {}
@@ -174,6 +185,7 @@ export async function getClientsPage(
     total: count ?? 0,
     rows: (data ?? []).map((c) => ({
       progress: progress.get(c.id) ?? {},
+      weeklyLinks: weekly.get(c.id) ?? null,
       googleTop10: top10.get(c.id) ?? null,
       id: c.id,
       slug: c.slug,

@@ -38,6 +38,7 @@ import { STAGE_LABELS } from "@/features/clients/constants"
 import { CountryPicker } from "@/components/common/country-picker"
 import { RegionInput } from "@/components/common/region-field"
 import { regionLabel } from "@/lib/regions"
+import { MAX_WEEKLY_LINKS, weeklyGoalHint } from "@/features/backlinks/links/goal"
 import { updateClientDetails } from "../actions"
 import { PACKAGES } from "../constants"
 import type { OverviewDetails } from "../queries"
@@ -73,6 +74,7 @@ function valuesOf(d: OverviewDetails): EditClientInput {
     gbpPosts: d.targets.gbp_posts_target,
     reviewRequests: d.targets.review_requests_target,
     aiFixes: d.targets.ai_fixes_target,
+    weeklyLinks: d.weeklyLinks,
   }
 }
 
@@ -94,6 +96,7 @@ export function EditClientDialog({
   })
   const { errors } = form.formState
   const country = useWatch({ control: form.control, name: "country" }) ?? "US"
+  const [weeklyLinks, backlinks] = useWatch({ control: form.control, name: ["weeklyLinks", "backlinks"] })
 
   function onOpenChange(next: boolean) {
     setOpen(next)
@@ -299,6 +302,31 @@ export function EditClientDialog({
                 </Field>
               ))}
             </div>
+          </FieldSet>
+
+          <FieldSet className="gap-3">
+            <FieldLegend variant="label">Every week</FieldLegend>
+            <Field data-invalid={Boolean(errors.weeklyLinks)}>
+              <FieldLabel htmlFor="ec-weeklyLinks" className="font-normal text-muted-foreground">
+                Weekly links per week
+              </FieldLabel>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <Input
+                  id="ec-weeklyLinks"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={MAX_WEEKLY_LINKS}
+                  className="w-24 tabular-nums"
+                  aria-describedby="ec-weeklyLinks-hint"
+                  {...form.register("weeklyLinks", { valueAsNumber: true })}
+                />
+                <FieldDescription id="ec-weeklyLinks-hint" className="min-w-0 flex-1 basis-60">
+                  {weeklyGoalHint(Number(weeklyLinks), Number(backlinks))}
+                </FieldDescription>
+              </div>
+              <FieldError errors={[errors.weeklyLinks]} />
+            </Field>
           </FieldSet>
 
           {formError && (
