@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 
 import { agencyToday } from "@/lib/dates"
+import { canAccess, findClientSection } from "@/lib/navigation"
 import { can, type AppRole } from "@/lib/roles"
 import { reportHref } from "../../components/mode-tabs"
 import { hostOf } from "../paste"
@@ -65,6 +66,7 @@ export function LinkReportContent({
       ownHost={host}
       canWork={can(member.role, "backlinks.weekly")}
       canUndo={can(member.role, "backlinks.undo_import")}
+      weeklyReport={canAccess(findClientSection("report")!, member.role)}
       chrome={chrome}
     />
   )

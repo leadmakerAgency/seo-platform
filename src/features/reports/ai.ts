@@ -150,6 +150,9 @@ export function narrativeFacts(d: ReportData): string {
     parts.push(
       "\n## Backlinks",
       `New backlinks live this month: ${d.backlinks.live}${d.backlinks.target ? ` (target ${d.backlinks.target})` : ""}; submitted and waiting: ${d.backlinks.submitted}; live in total: ${d.backlinks.totalLive}`,
+      d.backlinks.weekly
+        ? `Of the new ones: ${d.backlinks.weekly.oneTime} one-time listings and ${d.backlinks.weekly.live} weekly posts (${d.backlinks.weekly.byType.map((t) => `${t.label}: ${t.count}`).join(", ")})`
+        : null,
     )
   else parts.push(stateLine("Backlinks", d.backlinks))
   if (d.content.state === "ok")
@@ -182,7 +185,7 @@ export function narrativeFacts(d: ReportData): string {
   return parts.filter(Boolean).join("\n")
 }
 
-const clean = (s: string, max: number) =>
+export const clean = (s: string, max: number) =>
   s
     .replace(/[\u{1F300}-\u{1FAFF}]/gu, "")
     .replace(/\s+/g, " ")

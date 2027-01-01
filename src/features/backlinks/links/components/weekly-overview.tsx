@@ -6,6 +6,8 @@ import { ChevronLeft, ChevronRight } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { ClientAvatar } from "@/features/clients/components/client-avatar"
 import { STAGE_LABELS } from "@/features/clients/constants"
+import { REPORT_STATUS_META } from "@/features/reports/constants"
+import type { WeeklyStatus } from "@/features/reports/weekly/data"
 import { formatMonth } from "@/lib/dates"
 import { formatNumber } from "@/lib/format"
 import { clientHref } from "@/lib/navigation"
@@ -21,11 +23,16 @@ export function WeeklyOverview({
   rows,
   pages,
   canSetGoal,
+  reports,
+  canMakeReport,
 }: {
   rows: WeeklySummary[]
   pages: ReturnType<typeof weekPages>
   /** Admins and managers: where to set a goal. */
   canSetGoal: boolean
+  /** This week's client reports, by client; null for people who can't open them. */
+  reports: Map<string, WeeklyStatus> | null
+  canMakeReport: boolean
 }) {
   const { shown, without, behind, done, target } = splitGoals(rows)
   const month = rows[0]?.month
@@ -94,6 +101,7 @@ export function WeeklyOverview({
                 <th className="px-3 py-2 font-medium">Who works on it</th>
                 <th className="px-3 py-2 font-medium">Gone links</th>
                 <th className="px-3 py-2 font-medium">{month ? `All links in ${formatMonth(month)}` : "All links"}</th>
+                {reports && <th className="px-3 py-2 font-medium">Client report</th>}
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -139,6 +147,15 @@ export function WeeklyOverview({
                         Weekly {r.monthWeekly} · One-time {r.monthDone - r.monthWeekly}
                       </span>
                     </td>
+                    {reports && (
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <ReportCell
+                          href={`${base}/weekly-report?week=${pages.week}`}
+                          status={reports.get(r.clientId)}
+                          canMake={canMakeReport && !pages.current && r.done > 0}
+                        />
+                      </td>
+                    )}
                   </tr>
                 )
               })}
@@ -153,6 +170,16 @@ export function WeeklyOverview({
         </p>
       )}
     </section>
+  )
+}
+
+function ReportCell({ href, status, canMake }: { href: string; status: WeeklyStatus | undefined; canMake: boolean }) {
+  if (!status && !canMake) return <Dash />
+  const meta = status && REPORT_STATUS_META[status]
+  return (
+    <Link href={href} className="font-medium hover:underline">
+      {meta ? <StatusTag tone={meta.tone}>{meta.label}</StatusTag> : "Make it"}
+    </Link>
   )
 }
 

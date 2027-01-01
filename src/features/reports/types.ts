@@ -132,7 +132,19 @@ export type BacklinksSection = SectionBase & {
   target: number | null
   submitted: number
   totalLive: number
+  /** One-time links only. */
   rows: { site: string; kind: string | null; status: string; date: string | null; url: string | null }[]
+  /**
+   * The weekly posts (plan 13, Phase 10); absent in older reports and when there were none. With it,
+   * `live` and `totalLive` count both kinds, like the month's target does.
+   */
+  weekly?: {
+    live: number
+    oneTime: number
+    byType: { label: string; count: number }[]
+    /** The best new ones: on topic and followed first. */
+    best: { site: string; type: string; kind: string | null; date: string; url: string }[]
+  }
 }
 
 export type ContentSection = SectionBase & {

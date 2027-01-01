@@ -275,7 +275,9 @@ Supabase project: `seo-platform` (ref `wervcffooayfcqikrplj`). Use the Supabase 
   look is never "gone", and when unsure it says "Check by hand", never "followed". The **weekly goal** is
   `clients.weekly_links_target` (0 = none), a part of the monthly backlinks target and never added to it. Every page
   that shows a week or the weekly/one-time split reads `getWeeklySummary` (`weekly_links_summary`, `0137`); don't
-  count posts another way. Plan: `docs/plans/backlinks/13-one-time-and-weekly-links.md`.
+  count posts another way. The **weekly report** (`features/reports/weekly/`, `0139`) keeps its rows frozen in
+  `backlink_weekly_reports` and changes only through its functions; nothing reaches a client unless
+  `weekly_report_on` is set and a manager pressed Send. Plan: `docs/plans/backlinks/13-one-time-and-weekly-links.md`.
 - **Clients and countries:** create clients only through `createClient` → `public.create_client`
   (one transaction with the profile and onboarding link); `/clients/new` is a route, so
   `slugify` never returns `new`. Countries come only from `src/lib/countries.ts` (every ISO

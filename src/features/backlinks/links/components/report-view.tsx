@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronLeft, ChevronRight, Download, ExternalLink, Pencil, Plus, RefreshCw, Search, Trash2, Undo2, Unlink, Upload } from "@/components/icons"
+import { ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Pencil, Plus, RefreshCw, Search, Trash2, Undo2, Unlink, Upload } from "@/components/icons"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useState, useTransition, type ReactNode } from "react"
@@ -78,6 +78,7 @@ export function ReportView({
   ownHost,
   canWork,
   canUndo,
+  weeklyReport,
   chrome,
 }: {
   client: { id: string; name: string }
@@ -94,6 +95,8 @@ export function ReportView({
   ownHost: string | null
   canWork: boolean
   canUndo: boolean
+  /** Who may open the client's weekly report. */
+  weeklyReport: boolean
   chrome: ReactNode
 }) {
   const router = useRouter()
@@ -230,6 +233,13 @@ export function ReportView({
         description="Every live link in one sheet, from One-time, Weekly and the lists you add"
         actions={
           <>
+            {weeklyReport && (
+              <Button asChild variant="outline">
+                <Link href={`${base}/weekly-report${period.view === "week" ? `?week=${period.from}` : ""}`}>
+                  <FileText /> Weekly report
+                </Link>
+              </Button>
+            )}
             {links.some((l) => !l.gone) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

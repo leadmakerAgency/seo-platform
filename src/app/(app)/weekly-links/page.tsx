@@ -7,9 +7,10 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { WeeklyOverview } from "@/features/backlinks/links/components/weekly-overview"
 import { weekPages } from "@/features/backlinks/links/goal"
 import { getWeeklySummary } from "@/features/backlinks/links/summary"
+import { getWeekStatuses } from "@/features/reports/weekly/queries"
 import { getCurrentMember } from "@/lib/auth"
-import { agencyToday } from "@/lib/dates"
-import { findAgencyItem } from "@/lib/navigation"
+import { addDays, agencyToday } from "@/lib/dates"
+import { canAccess, findAgencyItem, findClientSection } from "@/lib/navigation"
 import { can } from "@/lib/roles"
 
 export const metadata: Metadata = { title: "Weekly links" }
@@ -36,8 +37,21 @@ export default function WeeklyLinksPage({ searchParams }: Props) {
 
 async function Body({ searchParams }: Pick<Props, "searchParams">) {
   const [member, search] = await Promise.all([getCurrentMember(), searchParams])
-  const raw = Array.isArray(search.week) ? search.week[0] : search.week
-  const pages = weekPages(raw, agencyToday())
-  const rows = await getWeeklySummary(null, pages.current ? undefined : pages.week)
-  return <WeeklyOverview rows={rows} pages={pages} canSetGoal={can(member.role, "clients.update")} />
+  const today = agencyToday()
+  // ?reports=last: the message about Monday's reports opens last week, whenever it is read that week.
+  const raw = search.reports === "last" ? addDays(today, -7) : Array.isArray(search.week) ? search.week[0] : search.week
+  const pages = weekPages(raw, today)
+  const [rows, reports] = await Promise.all([
+    getWeeklySummary(null, pages.current ? undefined : pages.week),
+    canAccess(findClientSection("report")!, member.role) ? getWeekStatuses(pages.week) : null,
+  ])
+  return (
+    <WeeklyOverview
+      rows={rows}
+      pages={pages}
+      canSetGoal={can(member.role, "clients.update")}
+      reports={reports}
+      canMakeReport={can(member.role, "backlinks.weekly_report")}
+    />
+  )
 }

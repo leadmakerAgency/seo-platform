@@ -16,7 +16,7 @@ export function LeadMakerMark() {
       alt="LeadMaker"
       loading="eager"
       sizes="160px"
-      className="h-10 w-auto select-none"
+      className="h-10 w-fit select-none"
       draggable={false}
     />
   )

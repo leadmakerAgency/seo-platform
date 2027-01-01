@@ -59,10 +59,12 @@ Browser ──> src/proxy.ts ──> app routes (thin) ──> features/<module>
 | `/r/[token]/go?to=google\|facebook` | Records the click and redirects (303) to the client's saved review link                              | Built       |
 | `/api/cron/reviews`                 | Every 5 minutes from pg_cron (Vault token): send requests, reminders and feedback emails; sync stale clients; auto-drafts | Built |
 | `/api/reviews/intake/[token]`       | A client's booking tool adds a finished job's customer (POST JSON; 32-character token, no session)    | Built       |
+| `…/backlinks/weekly-report`, `/pdf`, `/xlsx` | The client's weekly work report: make, edit the note, approve, send, files (`?week=`)          | Built       |
+| `/report/week/[token]`, `/pdf`, `/xlsx` | A client's weekly work report and its files: public, no sign-in, the token is the key              | Built       |
 | `/clients/[clientSlug]/report`      | Monthly report: make, edit the text, hide sections, approve, send, history (`?month=2026-11`)          | Built       |
 | `/clients/[clientSlug]/report/pdf`  | The report as a PDF (`?month=`; DRAFT watermark until approved)                                      | Built       |
 | `/report/[token]`, `/report/[token]/pdf` | A client's monthly report and its PDF: public, no sign-in, the token is the key (also on `connect.<domain>`) | Built |
-| `/api/cron/reports`                 | Every 15 minutes from pg_cron (Vault token): queue last month's drafts, make a few in the background | Built       |
+| `/api/cron/reports`                 | Every 15 minutes from pg_cron (Vault token): queue last month's drafts, make a few in the background; on Mondays last week's weekly reports | Built       |
 | `/api/clients/search?q=`            | Client search in the sidebar (Ctrl/Cmd+K focuses it)                                                  | Built       |
 | `/api/notifications`                | Latest notifications for the header bell                                                              | Built       |
 

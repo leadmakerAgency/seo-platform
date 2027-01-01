@@ -5,8 +5,8 @@ import { updateSession } from "@/lib/supabase/proxy"
 const ONBOARDING_PAGE = /^\/(?:[a-z0-9-]+-)?[A-Za-z0-9]{22}$/
 /** A customer's review page (review requests), its "stop" page and the review-site redirect. */
 const REVIEW_PAGE = /^\/r\/[A-Za-z0-9]{22}(?:\/(?:go|stop))?$/
-/** A client's monthly report (the link in the report email) and its PDF. */
-const REPORT_PAGE = /^\/report\/[A-Za-z0-9]{22}(?:\/pdf)?$/
+/** A client's monthly report (the link in the report email) and its PDF, and the weekly one with its files. */
+const REPORT_PAGE = /^\/report\/(?:[A-Za-z0-9]{22}(?:\/pdf)?|week\/[A-Za-z0-9]{22}(?:\/(?:pdf|xlsx))?)$/
 const PRIVATE_HEADERS: Record<string, string> = {
   "Referrer-Policy": "no-referrer",
   "X-Robots-Tag": "noindex, nofollow",

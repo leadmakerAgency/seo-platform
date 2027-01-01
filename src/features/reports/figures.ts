@@ -185,7 +185,15 @@ export function trafficFigures(d: ReportData): Figure[] {
 export function backlinkFigures(d: ReportData): Figure[] {
   const s = d.backlinks
   return [
-    { key: "live", label: "Went live this month", value: fmt(s.live), note: s.target ? `Target ${fmt(s.target)}` : null },
+    {
+      key: "live",
+      label: "Went live this month",
+      value: fmt(s.live),
+      note:
+        [s.target && `Target ${fmt(s.target)}`, s.weekly && `${fmt(s.weekly.live)} weekly, ${fmt(s.weekly.oneTime)} one-time`]
+          .filter(Boolean)
+          .join(" · ") || null,
+    },
     { key: "sub", label: "Submitted, waiting to go live", value: fmt(s.submitted) },
     { key: "total", label: "Live in total", value: fmt(s.totalLive) },
   ]

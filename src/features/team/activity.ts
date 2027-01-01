@@ -511,6 +511,16 @@ export function describeActivity(entry: ActivityLike): string {
       return `reopened the ${str(m.month) || "monthly"} report for changes`
     case "report.sent":
       return `emailed the ${str(m.month) || "monthly"} report to the client`
+    case "weekly_report.created":
+      return `made the weekly report for the week of ${str(m.week)}`
+    case "weekly_report.approved":
+      return `approved the weekly report for the week of ${str(m.week)}`
+    case "weekly_report.reopened":
+      return `reopened the weekly report for the week of ${str(m.week)}`
+    case "weekly_report.sent":
+      return `emailed the weekly report for the week of ${str(m.week)}`
+    case "weekly_report.switched":
+      return m.on === true ? "turned on weekly report emails to the client" : "turned off weekly report emails to the client"
     default:
       return entry.action.replace(/[._]/g, " ")
   }

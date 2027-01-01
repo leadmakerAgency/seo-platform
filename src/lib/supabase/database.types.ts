@@ -3200,6 +3200,142 @@ export type Database = {
           },
         ]
       }
+      backlink_weekly_reports: {
+        Row: {
+          ai_error: string | null
+          approved_at: string | null
+          approved_by: string | null
+          cc: string[]
+          client_id: string
+          created_at: string
+          created_by: string | null
+          email_message_id: string | null
+          id: string
+          message: string | null
+          note: string | null
+          note_at: string | null
+          note_by: string | null
+          note_claimed_at: string | null
+          note_source: string | null
+          pdf_path: string | null
+          recipients: string[]
+          rows: Json
+          rows_at: string
+          send_attempts: number
+          send_error: string | null
+          sending_at: string | null
+          sent_at: string | null
+          sent_by: string | null
+          sent_to: string[]
+          status: Database["public"]["Enums"]["report_status"]
+          updated_at: string
+          view_token: string | null
+          viewed_at: string | null
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          ai_error?: string | null
+          approved_at?: string | null
+          approved_by?: string | null
+          cc?: string[]
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          email_message_id?: string | null
+          id?: string
+          message?: string | null
+          note?: string | null
+          note_at?: string | null
+          note_by?: string | null
+          note_claimed_at?: string | null
+          note_source?: string | null
+          pdf_path?: string | null
+          recipients?: string[]
+          rows?: Json
+          rows_at?: string
+          send_attempts?: number
+          send_error?: string | null
+          sending_at?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          sent_to?: string[]
+          status?: Database["public"]["Enums"]["report_status"]
+          updated_at?: string
+          view_token?: string | null
+          viewed_at?: string | null
+          week_start: string
+        }
+        Update: {
+          ai_error?: string | null
+          approved_at?: string | null
+          approved_by?: string | null
+          cc?: string[]
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          email_message_id?: string | null
+          id?: string
+          message?: string | null
+          note?: string | null
+          note_at?: string | null
+          note_by?: string | null
+          note_claimed_at?: string | null
+          note_source?: string | null
+          pdf_path?: string | null
+          recipients?: string[]
+          rows?: Json
+          rows_at?: string
+          send_attempts?: number
+          send_error?: string | null
+          sending_at?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          sent_to?: string[]
+          status?: Database["public"]["Enums"]["report_status"]
+          updated_at?: string
+          view_token?: string | null
+          viewed_at?: string | null
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "backlink_weekly_reports_approved_by_fkey"
+            columns: ["approved_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_weekly_reports_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_weekly_reports_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_weekly_reports_note_by_fkey"
+            columns: ["note_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "backlink_weekly_reports_sent_by_fkey"
+            columns: ["sent_by"]
+            isOneToOne: false
+            referencedRelation: "team_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_business_profiles: {
         Row: {
           business_name: string | null
@@ -10581,6 +10717,10 @@ export type Database = {
         }
         Returns: Json
       }
+      make_weekly_report: {
+        Args: { p_client_id: string; p_week: string }
+        Returns: string
+      }
       month_progress_summary: {
         Args: { p_client_ids: string[] }
         Returns: {
@@ -11166,6 +11306,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_weekly_report_on: {
+        Args: { p_client_id: string; p_on: boolean }
+        Returns: undefined
+      }
       set_wp_page_issues: {
         Args: { p_connection_id: string; p_rows: Json }
         Returns: number
@@ -11352,6 +11496,40 @@ export type Database = {
           week_start: string
           workers: string[]
         }[]
+      }
+      weekly_report_approve: { Args: { p_id: string }; Returns: undefined }
+      weekly_report_claim_notes: {
+        Args: { p_id?: string; p_limit: number }
+        Returns: {
+          client_id: string
+          id: string
+          rows: Json
+          week_start: string
+        }[]
+      }
+      weekly_report_finish_send: {
+        Args: { p: Json; p_id: string }
+        Returns: undefined
+      }
+      weekly_report_page_get: { Args: { p_token: string }; Returns: Json }
+      weekly_report_queue: { Args: Record<PropertyKey, never>; Returns: number }
+      weekly_report_reopen: { Args: { p_id: string }; Returns: undefined }
+      weekly_report_save_note: {
+        Args: { p_id: string; p_note: string }
+        Returns: undefined
+      }
+      weekly_report_start_send: {
+        Args: {
+          p_cc: string[]
+          p_id: string
+          p_message: string
+          p_to: string[]
+        }
+        Returns: Json
+      }
+      weekly_report_store_note: {
+        Args: { p_error: string; p_id: string; p_note: string }
+        Returns: undefined
       }
       withdraw_content_approval: {
         Args: { p_id: string; p_kind: string }
@@ -11606,6 +11784,7 @@ export type Database = {
         | "weekly_links_due"
         | "weekly_report_ready"
         | "backlink_gone"
+        | "weekly_report_failed"
       onboarding_link_status: "active" | "revoked" | "expired"
       onboarding_status:
         | "not_started"
@@ -12084,6 +12263,7 @@ export const Constants = {
         "weekly_links_due",
         "weekly_report_ready",
         "backlink_gone",
+        "weekly_report_failed",
       ],
       onboarding_link_status: ["active", "revoked", "expired"],
       onboarding_status: [

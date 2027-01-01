@@ -37,6 +37,11 @@ const LINKS: Partial<Record<LinkState, { label: string; tone: Tone; means: strin
   sponsored: { label: "Sponsored link", tone: "info", means: "There is a clickable link, marked as paid. Google doesn't count it." },
 }
 
+/** The kinds of link, for the client's weekly report. */
+export const LINK_LABELS: Partial<Record<LinkState, string>> = Object.fromEntries(
+  Object.entries(LINKS).map(([state, l]) => [state, l.label]),
+)
+
 export function checkView(l: CheckedLink): CheckView {
   const view = (label: string, tone: Tone, means: string, needsLook = false): CheckView => ({
     label, tone, means, needsLook, hidden: l.pageState === "open" && l.indexable === false,

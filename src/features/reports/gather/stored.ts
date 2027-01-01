@@ -1,5 +1,7 @@
 import "server-only"
 
+import { LINK_LABELS } from "@/features/backlinks/links/check-view"
+import { POST_TYPE_LABELS, type PostType } from "@/features/backlinks/links/constants"
 import { addMonths, formatMonth } from "@/lib/dates"
 import { DELIVERABLE_META, DELIVERABLES } from "@/features/overview/constants"
 
@@ -52,8 +54,41 @@ const KIND_LABELS: Record<string, string | null> = {
   unknown: null,
 }
 
+/** The month's weekly posts that count: totals by type, and the best ones to show. */
+async function weeklyBacklinks(db: Db, clientId: string, r: MonthRange) {
+  const { data, error } = await db
+    .from("backlink_posts")
+    .select("type, site_name, live_url, live_on, link_state, page_state, site:backlink_post_sites(on_topic)")
+    .eq("client_id", clientId)
+    .eq("counted", true)
+    .gte("live_on", r.from)
+    .lte("live_on", r.to)
+    .order("live_on")
+    .limit(500)
+  if (error) throw new Error(`Could not read weekly links: ${error.message}`)
+  const score = (p: (typeof data)[number]) =>
+    (p.site?.on_topic ? 2 : 0) + (p.link_state === "followed" ? 1 : 0) - (p.page_state === "gone" ? 4 : 0)
+  return {
+    live: data.length,
+    byType: (Object.keys(POST_TYPE_LABELS) as PostType[])
+      .map((t) => ({ label: POST_TYPE_LABELS[t], count: data.filter((p) => p.type === t).length }))
+      .filter((t) => t.count > 0),
+    best: data
+      .filter((p) => p.live_url && /^https?:\/\//i.test(p.live_url) && p.live_on)
+      .sort((a, b) => score(b) - score(a))
+      .slice(0, 10)
+      .map((p) => ({
+        site: p.site_name.slice(0, 120),
+        type: POST_TYPE_LABELS[p.type],
+        kind: p.link_state ? (LINK_LABELS[p.link_state] ?? null) : null,
+        date: p.live_on!,
+        url: p.live_url!.slice(0, 500),
+      })),
+  }
+}
+
 export async function gatherBacklinks(db: Db, clientId: string, r: MonthRange): Promise<BacklinksSection> {
-  const [monthRes, totalRes, targetRes] = await Promise.all([
+  const [monthRes, totalRes, targetRes, weekly, weeklyTotal] = await Promise.all([
     db
       .from("backlink_submissions")
       .select(
@@ -70,6 +105,13 @@ export async function gatherBacklinks(db: Db, clientId: string, r: MonthRange): 
       .eq("status", "live")
       .lte("live_on", r.to),
     monthTargets(db, clientId, r.month),
+    weeklyBacklinks(db, clientId, r),
+    db
+      .from("backlink_posts")
+      .select("id", { count: "exact", head: true })
+      .eq("client_id", clientId)
+      .eq("counted", true)
+      .lte("live_on", r.to),
   ])
   if (monthRes.error) throw new Error(`Could not read backlinks: ${monthRes.error.message}`)
 
@@ -85,15 +127,18 @@ export async function gatherBacklinks(db: Db, clientId: string, r: MonthRange): 
       url: live && s.listing_url && /^https:\/\//.test(s.listing_url) ? s.listing_url.slice(0, 500) : null,
     }
   })
-  const live = rows.filter((x) => x.status === "Live").length
-  const submitted = rows.length - live
+  const oneTime = rows.filter((x) => x.status === "Live").length
+  const submitted = rows.length - oneTime
+  const live = oneTime + weekly.live
+  const any = rows.length > 0 || weekly.live > 0
   return {
-    state: rows.length ? "ok" : "no_data",
-    note: rows.length ? null : "No backlinks were submitted or went live this month.",
+    state: any ? "ok" : "no_data",
+    note: any ? null : "No backlinks were submitted or went live this month.",
     live,
     target: targetRes.get("backlinks") || null,
     submitted,
-    totalLive: totalRes.count ?? live,
+    totalLive: (totalRes.count ?? oneTime) + (weeklyTotal.count ?? weekly.live),
+    ...(weekly.live > 0 ? { weekly: { ...weekly, oneTime } } : {}),
     rows: rows.sort((a, b) => (a.status === b.status ? (a.date ?? "").localeCompare(b.date ?? "") : a.status === "Live" ? -1 : 1)),
   }
 }

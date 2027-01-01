@@ -81,6 +81,12 @@ function describe(n: NotificationItem) {
   if (n.kind === "backlink_follow_up") {
     return `Backlink listings for ${n.client?.name ?? "a client"} need a follow-up today`
   }
+  if (n.kind === "weekly_report_ready") {
+    return n.client ? `Last week's report for ${n.client.name} is ready to check` : "Last week's client reports are ready to check"
+  }
+  if (n.kind === "weekly_report_failed") {
+    return `The weekly report for ${n.client?.name ?? "a client"} wasn't emailed. Try again`
+  }
   if (n.kind === "weekly_links_due") {
     return `${n.client?.name ?? "A client"} has less than half of this week's links. Open the week and post the rest`
   }
@@ -176,6 +182,9 @@ function hrefFor(n: NotificationItem) {
   }
   if (n.kind === "backlink_follow_up" && n.client) {
     return `${clientHref(n.client.slug, "backlinks")}?mode=manual&stage=open&who=me`
+  }
+  if (n.kind === "weekly_report_ready" || n.kind === "weekly_report_failed") {
+    return n.client ? `${clientHref(n.client.slug, "backlinks")}/weekly-report` : "/weekly-links?reports=last"
   }
   if (n.kind === "weekly_links_due" && n.client) {
     return `${clientHref(n.client.slug, "backlinks")}?mode=manual&links=weekly&tab=week`

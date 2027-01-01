@@ -9,6 +9,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Notice } from "@/features/reviews/components/bits"
+import type { ActionResult } from "@/features/tasks/schemas"
 import { sendReport } from "../actions"
 
 /**
@@ -30,6 +31,9 @@ export function SendPanel({
   sent,
   emailReady,
   manager,
+  send: sendAction = sendReport,
+  title,
+  about = "The email has the PDF attached and a link to read it online.",
 }: {
   id: string
   to: string[]
@@ -40,6 +44,10 @@ export function SendPanel({
   /** SendGrid and a sender address are set on the server. */
   emailReady: boolean
   manager: { name: string; email: string } | null
+  /** The weekly report sends with its own action and words. */
+  send?: (input: { id: string; to: string[]; cc: string[]; message: string }) => Promise<ActionResult>
+  title?: string
+  about?: string
 }) {
   const [toText, setToText] = useState(to.join(", "))
   const [ccText, setCcText] = useState(cc.join(", "))
@@ -56,7 +64,7 @@ export function SendPanel({
     if (toList.length > 5 || ccList.length > 5) return setProblem("Up to 5 people in To and 5 in CC.")
     setProblem(null)
     startTransition(async () => {
-      const r = await sendReport({ id, to: toList, cc: ccList, message: note })
+      const r = await sendAction({ id, to: toList, cc: ccList, message: note })
       if (!r.ok) return void toast.error(r.error)
       toast.success("Sending the report. It takes a few seconds.")
     })
@@ -66,10 +74,10 @@ export function SendPanel({
     <section aria-labelledby="send-title" className="rounded-lg border bg-card p-4 sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="send-title" className="font-heading text-base font-semibold">
-          {sent ? "Send it again" : "Send to the client"}
+          {sent ? "Send it again" : (title ?? "Send to the client")}
         </h2>
         <p className="text-sm text-muted-foreground">
-          The email has the PDF attached and a link to read it online.
+          {about}
         </p>
       </div>
 

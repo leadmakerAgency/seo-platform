@@ -1,6 +1,6 @@
 import "server-only"
 
-import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer"
+import { Document, Image, Link, Page, StyleSheet, Text, View } from "@react-pdf/renderer"
 import type { ReactNode } from "react"
 
 import { formatMonth } from "@/lib/dates"
@@ -36,7 +36,8 @@ import { BAND_OPACITY, C, logo } from "./theme"
  * client sees, in the same order and with the same figures as the web view. LeadMaker only.
  */
 
-const s = StyleSheet.create({
+/** Shared with the weekly report (../weekly/pdf.tsx), like Watermark and Table below. */
+export const s = StyleSheet.create({
   page: { paddingTop: 44, paddingBottom: 56, paddingHorizontal: 44, fontFamily: "Plex", fontSize: 9.5, color: C.ink, lineHeight: 1.4 },
   cover: { padding: 56, fontFamily: "Plex", fontSize: 10, color: C.ink },
   eyebrow: { fontSize: 8.5, fontWeight: 600, color: C.brand, letterSpacing: 1.2, textTransform: "uppercase" },
@@ -125,7 +126,7 @@ export function ReportPdf({ data, narrative, hidden, draft }: Props) {
   )
 }
 
-function Watermark() {
+export function Watermark() {
   return (
     <Text style={s.watermark} fixed>
       DRAFT
@@ -189,9 +190,24 @@ function Tiles({ items, perRow = 4 }: { items: Figure[]; perRow?: number }) {
   )
 }
 
-type Col<T> = { label: string; flex: number; right?: boolean; cell: (row: T) => string }
+type Col<T> = {
+  label: string
+  flex: number
+  right?: boolean
+  cell: (row: T) => string
+  /** Makes the cell a link. */
+  href?: (row: T) => string
+  /** Small text under it. */
+  sub?: (row: T) => string | null
+}
 
-function Table<T>({ title, cols, rows }: { title?: string; cols: Col<T>[]; rows: T[] }) {
+/** Web addresses wrap after / . - ? = & or _ without a hyphen: an added one reads as part of the link. */
+export const breakLinks = (word: string) =>
+  /[./]/.test(word)
+    ? (word.match(/[^/.?=&_-]{1,24}[/.?=&_-]*|[/.?=&_-]+/g) ?? [word]).map((string) => ({ string, hyphen: null }))
+    : [word]
+
+export function Table<T>({ title, cols, rows }: { title?: string; cols: Col<T>[]; rows: T[] }) {
   if (!rows.length) return null
   return (
     <View style={s.block}>
@@ -210,11 +226,26 @@ function Table<T>({ title, cols, rows }: { title?: string; cols: Col<T>[]; rows:
         </View>
         {rows.map((r, i) => (
           <View key={i} style={s.tr} wrap={false}>
-            {cols.map((c) => (
-              <Text key={c.label} style={[s.cell, { flex: c.flex, textAlign: c.right ? "right" : "left" }]}>
-                {c.cell(r)}
-              </Text>
-            ))}
+            {cols.map((c) =>
+              c.href ? (
+                <View key={c.label} style={[s.cell, { flex: c.flex }]}>
+                  <Link src={c.href(r)} style={{ textDecoration: "none" }}>
+                    <Text hyphenationCallback={breakLinks} style={{ color: C.brand }}>
+                      {c.cell(r)}
+                    </Text>
+                  </Link>
+                  {c.sub?.(r) && <Text style={[s.muted, { fontSize: 7.5 }]}>{c.sub(r)}</Text>}
+                </View>
+              ) : (
+                <Text
+                  key={c.label}
+                  hyphenationCallback={breakLinks}
+                  style={[s.cell, { flex: c.flex, textAlign: c.right ? "right" : "left" }]}
+                >
+                  {c.cell(r)}
+                </Text>
+              ),
+            )}
           </View>
         ))}
       </View>
@@ -484,11 +515,34 @@ function Traffic({ data }: { data: ReportData }) {
 }
 
 function Backlinks({ data }: { data: ReportData }) {
+  const { weekly } = data.backlinks
   return (
     <View>
       <Tiles items={backlinkFigures(data)} />
+      {weekly && (
+        <>
+          <Table
+            title="Weekly links by type"
+            rows={weekly.byType}
+            cols={[
+              { label: "Type", flex: 4, cell: (r) => r.label },
+              { label: "Links", flex: 1, right: true, cell: (r) => fmt(r.count) },
+            ]}
+          />
+          <Table
+            title="Best new weekly links"
+            rows={weekly.best}
+            cols={[
+              { label: "Site", flex: 3, cell: (r) => r.site, href: (r) => r.url },
+              { label: "Type", flex: 2, cell: (r) => r.type },
+              { label: "Link", flex: 1.4, cell: (r) => r.kind ?? "–" },
+              { label: "Date", flex: 1, right: true, cell: (r) => dayLabel(r.date) },
+            ]}
+          />
+        </>
+      )}
       <Table
-        title="Backlinks this month"
+        title={weekly ? "One-time links" : "Backlinks this month"}
         rows={data.backlinks.rows}
         cols={[
           { label: "Site", flex: 4, cell: (r) => r.site },

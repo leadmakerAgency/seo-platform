@@ -497,6 +497,41 @@ function Backlinks({ data }: { data: ReportData }) {
   return (
     <div className="flex flex-col gap-5">
       <Tiles items={backlinkFigures(data)} />
+      {s.weekly && (
+        <>
+          <Sub>Weekly links by type</Sub>
+          <Table
+            caption="Weekly links by type"
+            rows={s.weekly.byType}
+            rowKey={(r) => r.label}
+            columns={[
+              { key: "type", label: "Type", cell: (r) => r.label },
+              { key: "count", label: "Links", align: "right", cell: (r) => r.count },
+            ]}
+          />
+          <Sub>Best new weekly links</Sub>
+          <Table
+            caption="Best new weekly links"
+            rows={s.weekly.best}
+            rowKey={(r, i) => `${i}-${r.url}`}
+            columns={[
+              {
+                key: "site",
+                label: "Site",
+                cell: (r) => (
+                  <a href={r.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">
+                    {r.site}
+                  </a>
+                ),
+              },
+              { key: "type", label: "Type", cell: (r) => r.type },
+              { key: "kind", label: "Link", className: "hidden @xl:table-cell", cell: (r) => r.kind ?? "–" },
+              { key: "date", label: "Date", align: "right", cell: (r) => dayLabel(r.date) },
+            ]}
+          />
+          {s.rows.length > 0 && <Sub>One-time links</Sub>}
+        </>
+      )}
       {s.rows.length > 0 && (
         <Table
           caption="Backlinks this month"

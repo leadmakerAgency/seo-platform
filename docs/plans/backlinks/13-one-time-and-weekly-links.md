@@ -1,7 +1,7 @@
 # 13 · One-time links, weekly links and the link report: master plan
 
-**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search), 4 (Shockwave AI Search), 5 (Manual Search), 6 (Link report), 7 (Link checker), 8 (Weekly plan and drafts) and 9 (Targets and reminders) are built**
-(the paid tests of Phases 3 and 4 are still open); Phase 10 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
+**Status:** version 2, 2026-12-31. **Phases 1 (database), 2 (the two tabs), 3 (Standard Search), 4 (Shockwave AI Search), 5 (Manual Search), 6 (Link report), 7 (Link checker), 8 (Weekly plan and drafts), 9 (Targets and reminders) and 10 (Weekly report) are built**
+(the paid tests of Phases 3 and 4 and the test email of Phase 10 are still open); Phase 11 is next. Version 2 follows the user's layout: the three searches stay on top, and each one
 gets two tabs, **One-time** and **Weekly**.
 **Asked for by:** the client, in a video (transcript and 5 screenshots), 2026-12-31.
 **Builds on:** `08` (AI Search), `09` and `10` (Manual Search and catalog), `11` (competitor
@@ -528,7 +528,8 @@ New permissions: `backlinks.weekly` (admin, manager, VA) and `backlinks.weekly_r
   real week, Phase 8).
 - `0137`: the weekly goal: one read for every page that shows it, the Wednesday reminder, the message for
   a gone link, prices of weekly posts in the costs (Phase 9).
-- Next free numbers: `backlink_weekly_reports`, its functions and its schedule (Phase 10).
+- `0138`, `0139`: the message for a report that wasn't emailed, then `backlink_weekly_reports` with its
+  functions (Phase 10). No schedule of its own: the reports job runs them.
 
 ---
 
@@ -1004,12 +1005,12 @@ checks), and the screens with sample data (light, dark, phone).
   checker's second miss, or when someone else marks a counted link as gone. One-time listings too.
 - **Costs** count the price of a weekly post in the month it went live.
 - **Texts:** the writer no longer uses words of its instructions, such as "A short ending", as a heading.
-- The Monthly report doesn't show weekly links apart yet; that comes with Phase 10. Its total is the same.
+- The Monthly report shows weekly links apart since Phase 10.
 
 **Tested:** `tests/weekly-goal.test.mjs`, a database test on a local copy (50 checks), and the screens with
 sample data (light, dark, phone). **Not tested yet:** a real Wednesday message, and a new AI text.
 
-### Phase 10 · Weekly report
+### Phase 10 · Weekly report (built 2027-01-01)
 
 1. `backlink_weekly_reports`: client, week, status (`draft → approved → sent`), frozen rows, short note,
    recipients, private link token, PDF path. Its own table, because `client_reports` holds one row per
@@ -1034,6 +1035,32 @@ sample data (light, dark, phone). **Not tested yet:** a real Wednesday message, 
 choose arrives. I ask before that email.
 
 **Release D.** The whole weekly job runs in Shockwave.
+
+**As built**
+
+- **Code:** `src/features/reports/weekly/` (pure helpers in `data.ts`), the team page
+  `/clients/<slug>/backlinks/weekly-report?week=` and the client's `/report/week/<token>`, both with `/pdf`
+  and `/xlsx`. Database: `0138`, `0139`.
+- **Who:** the people who can open the Monthly report can read it; admins and account managers make, approve
+  and send (`backlinks.weekly_report`).
+- **Opened from** the Link report ("Weekly report") and the "Client report" column on Weekly links.
+- **The rows are frozen** when the report is made: live links of our team and one-time listings of that week.
+  Links from the outside company and links that are gone stay out. "Refresh links" reads them again while it
+  is a draft; after that the page says when the week has changed.
+- **Monday drafts** are for clients with a weekly goal, or with a weekly link that went live, and only when
+  there is a link to show. One message per manager: to the report, or to Weekly links when there are several.
+- **The note** is written by Claude in the background and has to be there before Approve.
+- **Approve** makes the private link; Reopen stops it and the next Approve makes a new one.
+- **Emails to the client** are off per client. While off, a report only goes to addresses of the team, which is
+  also how to send a test. The email has the PDF and the Excel file attached.
+- **Monthly report:** "Went live" and "Live in total" count both kinds; weekly links by type and the ten best
+  new ones are shown, then the one-time links. Without weekly links, and in older reports, nothing changes.
+- **Also fixed:** links in the PDFs wrap without an added hyphen, and the LeadMaker logo on the Monthly
+  report's page is no longer stretched.
+
+**Tested:** `tests/weekly-report.test.mjs`, a database test on a local copy (70 checks), and the pages, PDF and
+Excel file with sample data (light, dark, phone). **Not tested yet:** a real week, Claude's note, a real Monday
+and the test email.
 
 ### Phase 11 · Pilot and handover
 
