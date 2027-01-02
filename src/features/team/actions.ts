@@ -1,5 +1,6 @@
 "use server"
 
+import type { EmailOtpType } from "@supabase/supabase-js"
 import { refresh } from "next/cache"
 import { redirect } from "next/navigation"
 
@@ -9,6 +10,7 @@ import { requestOrigin } from "@/lib/origin"
 import type { AppRole } from "@/lib/roles"
 import { createSupabaseAdminClient, hasSupabaseSecretKey } from "@/lib/supabase/admin"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
+import { clearInvite, createInviteLink, findInvite, sendInviteEmail, type InviteMail } from "./invites"
 import {
   changeRoleSchema,
   inviteMemberSchema,
@@ -55,26 +57,11 @@ async function logActivity(member: CurrentMember, action: string, meta: Record<s
   await supabase.from("activity_log").insert({ actor_id: member.id, action, meta: meta as never })
 }
 
-/** Builds a one-time sign-in link that lands on /welcome. */
-async function buildInviteLink(email: string, kind: "invite" | "magiclink", fullName?: string) {
-  const admin = createSupabaseAdminClient()
-  const origin = await requestOrigin()
-  const { data, error } = await admin.auth.admin.generateLink({
-    type: kind,
-    email,
-    options: {
-      redirectTo: `${origin}/welcome`,
-      ...(kind === "invite" && fullName ? { data: { full_name: fullName } } : {}),
-    },
-  })
-  if (error || !data.properties?.hashed_token) return { error, link: null, userId: null }
-  const link = `${origin}/auth/confirm?token_hash=${data.properties.hashed_token}&type=${data.properties.verification_type}&next=/welcome`
-  return { error: null, link, userId: data.user.id }
-}
+type InviteSent = { link: string; email: string } & InviteMail
 
 export async function inviteMember(
   input: InviteMemberInput,
-): Promise<TeamActionResult<{ link: string; email: string }>> {
+): Promise<TeamActionResult<InviteSent>> {
   const guard = await asAdmin()
   if ("error" in guard) return { ok: false, error: guard.error }
 
@@ -88,8 +75,15 @@ export async function inviteMember(
   }
   const { fullName, email, role } = parsed.data
 
-  const { error, link, userId } = await buildInviteLink(email, "invite", fullName)
-  if (error || !link || !userId) {
+  // Makes the account without emailing anything; our own email carries the link.
+  const admin = createSupabaseAdminClient()
+  const { data: created, error } = await admin.auth.admin.generateLink({
+    type: "invite",
+    email,
+    options: { data: { full_name: fullName } },
+  })
+  const userId = created?.user?.id
+  if (error || !userId) {
     const exists = error?.message?.toLowerCase().includes("already")
     return {
       ok: false,
@@ -101,19 +95,34 @@ export async function inviteMember(
   }
 
   // The sign-up trigger created an invited viewer; set the chosen role and name.
-  const admin = createSupabaseAdminClient()
-  await admin
+  const origin = await requestOrigin()
+  const { error: roleError } = await admin
     .from("team_members")
     .update({ role: role as AppRole, full_name: fullName, status: "invited" })
     .eq("id", userId)
+  const link = roleError ? null : await createInviteLink(userId, origin)
+  if (!link) {
+    // Leave nothing half made, so the same email can be invited again.
+    await admin.auth.admin.deleteUser(userId)
+    return { ok: false, error: "Couldn't create the invite. Try again." }
+  }
 
-  await logActivity(guard.member, "team.invited", { email, role, name: fullName })
+  const mail = await sendInviteEmail({
+    memberId: userId,
+    name: fullName,
+    email,
+    role: role as AppRole,
+    inviter: { name: guard.member.fullName, email: guard.member.email },
+    link,
+    origin,
+  })
+  await logActivity(guard.member, "team.invited", { email, role, name: fullName, emailed: mail.emailed })
   refresh()
-  return { ok: true, data: { link, email } }
+  return { ok: true, data: { link, email, ...mail } }
 }
 
-/** A fresh sign-in link for someone who hasn't finished setting up. */
-export async function newInviteLink(memberId: string): Promise<TeamActionResult<{ link: string }>> {
+/** A fresh invite for someone who hasn't finished setting up, emailed or just to copy. */
+export async function renewInvite(memberId: string, email: boolean): Promise<TeamActionResult<InviteSent>> {
   const guard = await asAdmin()
   if ("error" in guard) return { ok: false, error: guard.error }
   if (!memberIdSchema.safeParse(memberId).success) return { ok: false, error: "Unknown member." }
@@ -121,16 +130,61 @@ export async function newInviteLink(memberId: string): Promise<TeamActionResult<
   const admin = createSupabaseAdminClient()
   const { data: member } = await admin
     .from("team_members")
-    .select("email, status")
+    .select("email, full_name, role, status")
     .eq("id", memberId)
     .maybeSingle()
   if (!member) return { ok: false, error: "Unknown member." }
   if (member.status !== "invited")
     return { ok: false, error: "They've already set up their account." }
 
-  const { link } = await buildInviteLink(member.email, "magiclink")
+  const origin = await requestOrigin()
+  const link = await createInviteLink(memberId, origin)
   if (!link) return { ok: false, error: "Couldn't create a new link. Try again." }
-  return { ok: true, data: { link } }
+  if (!email) return { ok: true, data: { link, email: member.email, emailed: false, note: null } }
+
+  const mail = await sendInviteEmail({
+    memberId,
+    name: member.full_name,
+    email: member.email,
+    role: member.role,
+    inviter: { name: guard.member.fullName, email: guard.member.email },
+    link,
+    origin,
+  })
+  if (mail.emailed) {
+    await logActivity(guard.member, "team.invite_resent", { email: member.email, name: member.full_name })
+    refresh()
+  }
+  return { ok: true, data: { link, email: member.email, ...mail } }
+}
+
+/**
+ * /invite/<token>: the person pressed the button, so sign them in and go to /welcome. Opening the
+ * page alone does nothing, which is what keeps mail scanners from using the invite up.
+ */
+export async function openInvite(token: string): Promise<void> {
+  const failed = `/invite/${encodeURIComponent(token)}?error=1`
+  const member = await findInvite(token)
+  if (!member) redirect(failed)
+
+  const { data, error } = await createSupabaseAdminClient().auth.admin.generateLink({
+    type: "magiclink",
+    email: member.email,
+  })
+  if (error || !data.properties?.hashed_token) {
+    console.error("[team] opening the invite failed", member.id, error?.message)
+    redirect(failed)
+  }
+  const supabase = await createSupabaseServerClient()
+  const { error: signInError } = await supabase.auth.verifyOtp({
+    type: data.properties.verification_type as EmailOtpType,
+    token_hash: data.properties.hashed_token,
+  })
+  if (signInError) {
+    console.error("[team] opening the invite failed", member.id, signInError.message)
+    redirect(failed)
+  }
+  redirect("/welcome")
 }
 
 export async function changeRole(memberId: string, role: AppRole): Promise<TeamActionResult> {
@@ -257,6 +311,7 @@ export async function acceptInvite(
     .eq("id", userId)
     .eq("status", "invited")
   if (error) return { values, error: "Couldn't finish setting up your account. Try again." }
+  await clearInvite(userId)
 
   await supabase.from("activity_log").insert({ actor_id: userId, action: "team.joined", meta: {} })
   redirect(homeHref(member.role))

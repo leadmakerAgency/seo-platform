@@ -11,6 +11,7 @@ import { RoleMatrix } from "@/features/team/components/role-matrix"
 import { TeamMembersTable } from "@/features/team/components/team-members-table"
 import { getRecentActivity, getTeamMembersForAdmin } from "@/features/team/queries"
 import { getCurrentMember } from "@/lib/auth"
+import { hasReportEmail } from "@/lib/env.server"
 import { findAgencyItem } from "@/lib/navigation"
 import { hasSupabaseSecretKey } from "@/lib/supabase/admin"
 
@@ -61,7 +62,7 @@ export default function TeamPage() {
 
 async function HeaderActions() {
   await getCurrentMember()
-  return hasSupabaseSecretKey() ? <InviteMemberDialog /> : null
+  return hasSupabaseSecretKey() ? <InviteMemberDialog emailOn={hasReportEmail()} /> : null
 }
 
 async function SecretKeyNotice() {
@@ -83,7 +84,7 @@ async function SecretKeyNotice() {
 
 async function Members() {
   const [member, members] = await Promise.all([getCurrentMember(), getTeamMembersForAdmin()])
-  return <TeamMembersTable members={members} currentMemberId={member.id} />
+  return <TeamMembersTable members={members} currentMemberId={member.id} emailOn={hasReportEmail()} />
 }
 
 async function Activity() {

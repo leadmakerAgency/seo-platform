@@ -90,6 +90,8 @@ export function describeActivity(entry: ActivityLike): string {
       return `deleted the client ${str(m.name)}`.trim()
     case "team.invited":
       return `invited ${str(m.name) || str(m.email)} as ${role(m.role)}`
+    case "team.invite_resent":
+      return `emailed ${str(m.name) || str(m.email)} their invite again`
     case "team.joined":
       return "joined the team"
     case "team.role_changed":

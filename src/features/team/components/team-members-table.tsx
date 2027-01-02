@@ -1,6 +1,6 @@
 "use client"
 
-import { Ellipsis, Link2, Power, PowerOff, Trash2 } from "@/components/icons"
+import { Ellipsis, Link2, Power, PowerOff, Send, Trash2 } from "@/components/icons"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 
@@ -56,7 +56,7 @@ import {
   type MemberStatus,
 } from "@/lib/roles"
 import { cn } from "@/lib/utils"
-import { changeRole, newInviteLink, removeMember, setMemberAccess } from "../actions"
+import { changeRole, renewInvite, removeMember, setMemberAccess } from "../actions"
 import type { TeamMemberRow } from "../queries"
 import { CopyLink } from "./copy-link"
 
@@ -69,12 +69,14 @@ const STATUS_TONE: Record<MemberStatus, Tone> = {
 export function TeamMembersTable({
   members,
   currentMemberId,
+  emailOn,
 }: {
   members: TeamMemberRow[]
   currentMemberId: string
+  emailOn: boolean
 }) {
   const [pending, startTransition] = useTransition()
-  const [inviteLink, setInviteLink] = useState<{ name: string; link: string } | null>(null)
+  const [inviteLink, setInviteLink] = useState<{ name: string; link: string; note: string | null } | null>(null)
   const [removing, setRemoving] = useState<TeamMemberRow | null>(null)
   const now = new Date()
 
@@ -83,6 +85,15 @@ export function TeamMembersTable({
       const res = await action()
       if (res.ok) toast.success(success)
       else toast.error(res.error ?? "Something went wrong.")
+    })
+  }
+
+  function renew(m: TeamMemberRow, email: boolean) {
+    startTransition(async () => {
+      const res = await renewInvite(m.id, email)
+      if (!res.ok) toast.error(res.error)
+      else if (res.data.emailed) toast.success(`Invite emailed to ${res.data.email}`)
+      else setInviteLink({ name: m.name, link: res.data.link, note: res.data.note })
     })
   }
 
@@ -193,16 +204,14 @@ export function TeamMembersTable({
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-52">
+                          {m.status === "invited" && emailOn && (
+                            <DropdownMenuItem onSelect={() => renew(m, true)}>
+                              <Send />
+                              Email the invite again
+                            </DropdownMenuItem>
+                          )}
                           {m.status === "invited" && (
-                            <DropdownMenuItem
-                              onSelect={() =>
-                                startTransition(async () => {
-                                  const res = await newInviteLink(m.id)
-                                  if (res.ok) setInviteLink({ name: m.name, link: res.data.link })
-                                  else toast.error(res.error)
-                                })
-                              }
-                            >
+                            <DropdownMenuItem onSelect={() => renew(m, false)}>
                               <Link2 />
                               Copy new invite link
                             </DropdownMenuItem>
@@ -254,7 +263,8 @@ export function TeamMembersTable({
           <DialogHeader>
             <DialogTitle>New invite link for {inviteLink?.name}</DialogTitle>
             <DialogDescription>
-              Send them this link. It works once and replaces any earlier link.
+              {inviteLink?.note ?? "Send them this link."} It works for 7 days and replaces any
+              earlier link.
             </DialogDescription>
           </DialogHeader>
           {inviteLink && <CopyLink link={inviteLink.link} />}

@@ -28,6 +28,7 @@ Browser ──> src/proxy.ts ──> app routes (thin) ──> features/<module>
 | `/clients/new`                      | Add client: business, location (every country), services, contact, plan, onboarding link (admins, managers) | Built       |
 | `/tasks`                            | Task list (tabs, tiles, filters), task panel (`?task=1051`), create/edit, comments                    | Built       |
 | `/team`                             | Members, invite links, roles, access, permission matrix, activity log (admin only)                    | Built       |
+| `/invite/[token]`                   | A new member's invite: the button signs them in and opens `/welcome`                                  | Built       |
 | `/welcome`                          | Invited members set their name and password                                                           | Built       |
 | `/tasks/requests`                   | Client requests across all clients: the chase list (admins, managers)                                 | Built       |
 | `/clients/[clientSlug]/tasks`       | Tasks that include one client, tick per client                                                        | Built       |
@@ -137,9 +138,12 @@ shell (sidebar user menu, breadcrumbs) streams the same way.
 ## Team and invites
 
 Inviting needs `SUPABASE_SECRET_KEY` on the server (`src/lib/supabase/admin.ts`). An invite
-creates the auth user and returns a one-time link (`/auth/confirm?token_hash=…&type=invite`)
-that the admin sends by hand; no email setup needed. The invitee lands on `/welcome`, sets a
-password and becomes active. The database always keeps one active admin, and admins can't change
+creates the auth user and emails them our own branded invite (`features/team/invite-email.ts`)
+through SendGrid, from the reports sender; Supabase sends nothing. Without SendGrid the admin
+copies the link instead. The link (`/invite/<member id>.<secret>`) works for 7 days, until a newer
+one replaces it or the account is set up; only its hash is kept, in the auth user's
+`app_metadata.invite`. Opening it changes nothing (mail scanners open links): the button makes the
+Supabase sign-in. The invitee lands on `/welcome`, sets a password and becomes active. The database always keeps one active admin, and admins can't change
 their own role or access.
 
 ## Connections (Zernio)

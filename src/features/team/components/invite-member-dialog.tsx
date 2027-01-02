@@ -31,11 +31,11 @@ import { CopyLink } from "./copy-link"
 
 const empty: InviteMemberInput = { fullName: "", email: "", role: "va" }
 
-export function InviteMemberDialog() {
+export function InviteMemberDialog({ emailOn }: { emailOn: boolean }) {
   const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
   const [formError, setFormError] = useState<string | null>(null)
-  const [result, setResult] = useState<{ link: string; email: string } | null>(null)
+  const [result, setResult] = useState<{ link: string; email: string; emailed: boolean; note: string | null } | null>(null)
 
   const form = useForm<InviteMemberInput>({
     resolver: zodResolver(inviteMemberSchema),
@@ -80,15 +80,17 @@ export function InviteMemberDialog() {
         {result ? (
           <>
             <DialogHeader>
-              <DialogTitle>Send them this link</DialogTitle>
+              <DialogTitle>{result.emailed ? "Invite sent" : "Send them this link"}</DialogTitle>
               <DialogDescription>
-                {result.email} is on the team as invited. Send this link by email, Slack or
-                WhatsApp. It works once, and they set their own password.
+                {result.emailed
+                  ? `We emailed the invite to ${result.email}. They press the button and choose a password.`
+                  : `${result.email} is on the team as invited. ${result.note ?? ""}`}
               </DialogDescription>
             </DialogHeader>
             <CopyLink link={result.link} />
             <p className="text-xs text-muted-foreground">
-              Lost or expired? Use “Copy new invite link” on their row.
+              {result.emailed ? "You can also send this link yourself. " : ""}It works for 7 days.
+              Lost or expired? Open the menu on their row.
             </p>
             <DialogFooter>
               <Button onClick={() => onOpenChange(false)}>Done</Button>
@@ -99,7 +101,9 @@ export function InviteMemberDialog() {
             <DialogHeader>
               <DialogTitle>Invite a team member</DialogTitle>
               <DialogDescription>
-                You&apos;ll get a sign-up link to send them. No email is sent automatically.
+                {emailOn
+                  ? "We email them an invite with a link to choose a password."
+                  : "You'll get a link to send them. Email isn't set up on this server."}
               </DialogDescription>
             </DialogHeader>
             <form id="invite-form" onSubmit={onSubmit} noValidate>
@@ -158,7 +162,9 @@ export function InviteMemberDialog() {
                 Cancel
               </Button>
               <Button type="submit" form="invite-form" disabled={pending}>
-                {pending ? "Creating invite…" : "Create invite"}
+                {emailOn
+                  ? pending ? "Sending invite…" : "Send invite"
+                  : pending ? "Creating invite…" : "Create invite"}
               </Button>
             </DialogFooter>
           </>

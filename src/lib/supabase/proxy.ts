@@ -22,6 +22,8 @@ const PUBLIC_PATHS = [
   // "/report/<token>" is a client's monthly report (the link in the report email).
   "/report",
   "/onboard",
+  // "/invite/<token>" is a new team member's invite (the link in the invite email).
+  "/invite",
   "/integrations/github",
   // The LeadMaker Connector plugin zip, linked from the client's onboarding page.
   "/downloads",
